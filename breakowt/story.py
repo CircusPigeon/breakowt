@@ -280,6 +280,7 @@ class Story(DayScripts):
         self.title_buttons = []     # no second pick while the fade runs
 
         def go():
+            g.audio.music_stop(0.5)
             yield from g.fade_out(0.5)
             self.close_title()
             then()
@@ -304,6 +305,8 @@ class Story(DayScripts):
 
     def _run_day(self, n, recover_items=True):
         g = self.g
+        # whatever was on (the title theme, last night's music) leaves with the picture; the card has only its sting
+        g.audio.music_stop(1.0)
         if g.ui.fade_alpha < 0.99:
             yield from g.fade_out(0.6)
         if recover_items:
@@ -336,6 +339,10 @@ class Story(DayScripts):
         yield from g.card(info["card"], info["card_sub"], dur=3.2)
         g.cutscene_end_now()
         g.ui.show_hud(True)
+        # the day's own music, now: its opening cutscene starts this same frame, and Game._music_logic waits out
+        # cutscenes, so otherwise nothing would change it until the player has control
+        if not self.music_locked:
+            g.audio.music_play(self.base_music, 0.7, fade=2.5)
         yield from getattr(self, f"day{n}")()
 
     def clear_day(self):

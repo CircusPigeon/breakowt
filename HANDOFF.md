@@ -42,6 +42,8 @@ rounds below, newest first). This file tracks what the game is now.
 - **Quitting** goes through `app._leave`: stop all audio, then `os._exit`. A player reported music still playing
   after quitting. It didn't reproduce here (every route exits in about 0.6 s), but during that teardown nothing
   stopped the sound, so a stall on another machine would keep it playing.
+- **A day's music starts with the day**: `_run_day` fades out what was playing and starts `base_music` when the
+  card ends. The title theme (and, between days, last night's music) used to run through the opening cutscene.
 - 010a033 (character menus, the counterweight store and maintenance cabinet sheds, the peg bridge, the
   gate rig and boss assist) was reverted in b34a573 at the player's request: the sheds stood in open yard
   with no tie to the farm or story. f967d87 is kept, including its two story changes (Monday's pencil
