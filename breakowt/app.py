@@ -1,6 +1,7 @@
 """Start-up: window, first-run asset generation (with a progress screen), then the game."""
 from __future__ import annotations
 
+import os
 import sys
 import traceback
 
@@ -69,6 +70,26 @@ class Loader:
         self.on_done()
 
 
+def _leave(game, code):
+    """Silence, then end the process. A plain sys.exit left the music, ambience and every loop playing until the
+    window and audio device had been torn down: over half a second here, and for as long as it takes if a driver
+    stalls on the way out. Every way out comes through here (both Quit buttons, the close box, Alt+F4, a crash).
+    Saves are already safe: each one is written atomically when it happens."""
+    try:
+        if game is not None:
+            game.audio.stop_everything()
+        from ursina import application
+        application.base.disableAllAudio()
+    except Exception:
+        traceback.print_exc()
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except Exception:
+            pass    # no console (pythonw)
+    os._exit(code)
+
+
 def run(args):
     from .engine import gpuprobe
     from .engine.boot import create_app
@@ -96,4 +117,12 @@ def run(args):
             sys.exit(1)
 
     Loader(fonts, start)
-    app.run(info=False)
+    code = 0
+    try:
+        app.run(info=False)
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+    except BaseException:
+        traceback.print_exc()
+        code = 1
+    _leave(holder.get("game"), code)
