@@ -9,6 +9,10 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _user_dir():
+    import sys
+    if sys.platform == "darwin":
+        # a Mac app that touches ~/Documents gets a permission prompt; Application Support is the usual home
+        return Path.home() / "Library" / "Application Support" / "BREAKOWT"
     # Documents/My Games is the conventional home for game data on Windows and,
     # unlike AppData, is not virtualized for Microsoft Store Python.
     docs = Path.home() / "Documents"

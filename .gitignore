@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 screenshots/
 *.log
+dist/
+build/
