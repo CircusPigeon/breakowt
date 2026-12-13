@@ -22,6 +22,11 @@ def parse_args(argv=None):
 
 
 def main():
+    if len(sys.argv) > 2 and sys.argv[1] == "--gpuprobe":
+        # the packaged app checks the GPU by running itself in a child process (engine/gpuprobe.py)
+        from breakowt.engine import gpuprobe
+        gpuprobe._probe_main(sys.argv[2])
+        return 0
     args = parse_args()
     from breakowt.app import run
     run(args)

@@ -36,6 +36,15 @@ def screen_size():
     return 1920, 1080
 
 
+def core_profile_wanted():
+    """macOS needs an OpenGL 3.2 core profile; BREAKOWT_GL_CORE=1 forces it elsewhere (to test on Linux)."""
+    import os
+    env = os.environ.get("BREAKOWT_GL_CORE")
+    if env in ("0", "1"):
+        return env == "1"
+    return sys.platform == "darwin"
+
+
 def create_app(windowed=False, offscreen=False, size=None, msaa=True):
     """msaa: multisample the window itself. Off when the scene is drawn through the offscreen post
     buffer (engine/postfx.py), which does its own anti-aliasing; the window then only shows that
@@ -48,6 +57,10 @@ def create_app(windowed=False, offscreen=False, size=None, msaa=True):
     loadPrcFileData("", "sync-video #t")
     loadPrcFileData("", "audio-library-name p3openal_audio")
     loadPrcFileData("", "notify-level-audio error")
+    if core_profile_wanted():
+        # macOS only gives a GLSL 1.40+ context when asked for a 3.2 core profile; without it every
+        # #version 140 shader fails and the farm draws black (Windows/Linux drivers hand one out anyway)
+        loadPrcFileData("", "gl-version 3 2")
     from ursina import Ursina, application, window
     application.development_mode = False
     sw, sh = screen_size()
@@ -74,6 +87,9 @@ def create_app(windowed=False, offscreen=False, size=None, msaa=True):
             application.base.render.setAntialias(AntialiasAttrib.MMultisample)
         except Exception:
             pass
+    if core_profile_wanted():
+        from . import coreprofile
+        coreprofile.apply()
     window.color = (0, 0, 0, 1)
     application.base.setBackgroundColor(0, 0, 0, 1)
     return app

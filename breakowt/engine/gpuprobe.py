@@ -87,7 +87,10 @@ def _run_probe(feature):
     if sys.platform == "win32":
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
-        r = subprocess.run([sys.executable, "-B", "-m", "breakowt.engine.gpuprobe", feature], cwd=str(ROOT),
+        # a packaged app has no "python -m": it runs its own executable with --gpuprobe (see main.py)
+        cmd = ([sys.executable, "--gpuprobe", feature] if getattr(sys, "frozen", False)
+               else [sys.executable, "-B", "-m", "breakowt.engine.gpuprobe", feature])
+        r = subprocess.run(cmd, cwd=str(ROOT),
                            capture_output=True, text=True, timeout=60, creationflags=flags)
     except (OSError, subprocess.TimeoutExpired):
         return False

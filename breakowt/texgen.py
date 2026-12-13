@@ -13,7 +13,8 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 TEX_VERSION = "16"
 _rng = np.random.default_rng(1987)
 
-FONT_DIRS = [r"C:\Windows\Fonts", "/usr/share/fonts/truetype/dejavu", "/Library/Fonts"]
+FONT_DIRS = [r"C:\Windows\Fonts", "/usr/share/fonts/truetype/dejavu", "/Library/Fonts",
+             "/System/Library/Fonts/Supplemental", "/System/Library/Fonts", os.path.expanduser("~/Library/Fonts")]
 
 
 def font(names, size):
@@ -33,11 +34,11 @@ def font(names, size):
         return ImageFont.load_default()
 
 
-IMPACT = ["impact.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf"]
-BOLD = ["arialbd.ttf", "segoeuib.ttf", "DejaVuSans-Bold.ttf"]
-HAND = ["segoepr.ttf", "comic.ttf", "DejaVuSans.ttf"]
-HANDB = ["segoeprb.ttf", "comicbd.ttf", "DejaVuSans-Bold.ttf"]
-SERIF = ["georgiab.ttf", "timesbd.ttf", "DejaVuSerif-Bold.ttf"]
+IMPACT = ["impact.ttf", "arialbd.ttf", "Impact.ttf", "Arial Bold.ttf", "DejaVuSans-Bold.ttf"]
+BOLD = ["arialbd.ttf", "segoeuib.ttf", "Arial Bold.ttf", "DejaVuSans-Bold.ttf"]
+HAND = ["segoepr.ttf", "comic.ttf", "Comic Sans MS.ttf", "DejaVuSans.ttf"]
+HANDB = ["segoeprb.ttf", "comicbd.ttf", "Comic Sans MS Bold.ttf", "DejaVuSans-Bold.ttf"]
+SERIF = ["georgiab.ttf", "timesbd.ttf", "Georgia Bold.ttf", "Times New Roman Bold.ttf", "DejaVuSerif-Bold.ttf"]
 
 
 # --------------------------------------------------------------------------

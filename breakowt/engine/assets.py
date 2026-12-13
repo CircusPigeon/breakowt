@@ -33,17 +33,17 @@ _tex_cache: dict = {}
 FONT_CHOICES = {
     # one family for the words (Candara: warm, round, very readable), a fat friendly face for titles, and
     # handwriting you can actually read for Chuck's notes
-    "ui": ["Candarab.ttf", "seguisb.ttf", "segoeuib.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf"],     # names, headers
-    "body": ["Candara.ttf", "segoeui.ttf", "arial.ttf", "DejaVuSans.ttf"],
-    "title": ["COOPBL.TTF", "ROCKEB.TTF", "georgiab.ttf", "impact.ttf", "DejaVuSerif-Bold.ttf",
+    "ui": ["Candarab.ttf", "seguisb.ttf", "segoeuib.ttf", "arialbd.ttf", "Trebuchet MS Bold.ttf", "Arial Bold.ttf", "DejaVuSans-Bold.ttf"],     # names, headers
+    "body": ["Candara.ttf", "segoeui.ttf", "arial.ttf", "Trebuchet MS.ttf", "Arial.ttf", "DejaVuSans.ttf"],
+    "title": ["COOPBL.TTF", "ROCKEB.TTF", "georgiab.ttf", "impact.ttf", "Cooper Black.ttf", "Georgia Bold.ttf", "DejaVuSerif-Bold.ttf",
               "DejaVuSans-Bold.ttf"],                                                             # barnyard
-    "hand": ["segoepr.ttf", "Inkfree.ttf", "comic.ttf", "DejaVuSans.ttf"],                       # Chuck's notes
-    "mono": ["consola.ttf", "lucon.ttf", "cour.ttf", "DejaVuSansMono.ttf"],                      # ChuckOS
-    "serif": ["georgia.ttf", "pala.ttf", "times.ttf", "DejaVuSerif.ttf"],
-    "serif_i": ["georgiai.ttf", "palai.ttf", "timesi.ttf", "DejaVuSerif-Italic.ttf", "DejaVuSerif.ttf"],
+    "hand": ["segoepr.ttf", "Inkfree.ttf", "comic.ttf", "Bradley Hand Bold.ttf", "Comic Sans MS.ttf", "DejaVuSans.ttf"],                       # Chuck's notes
+    "mono": ["consola.ttf", "lucon.ttf", "cour.ttf", "Courier New.ttf", "DejaVuSansMono.ttf"],                      # ChuckOS
+    "serif": ["georgia.ttf", "pala.ttf", "times.ttf", "Georgia.ttf", "Times New Roman.ttf", "DejaVuSerif.ttf"],
+    "serif_i": ["georgiai.ttf", "palai.ttf", "timesi.ttf", "Georgia Italic.ttf", "Times New Roman Italic.ttf", "DejaVuSerif-Italic.ttf", "DejaVuSerif.ttf"],
 }
 FONT_SEARCH = [r"C:\Windows\Fonts", os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\Windows\Fonts"),
-               "/usr/share/fonts/truetype/dejavu", "/Library/Fonts"]
+               "/usr/share/fonts/truetype/dejavu", "/Library/Fonts", "/System/Library/Fonts/Supplemental", "/System/Library/Fonts", os.path.expanduser("~/Library/Fonts")]
 
 
 def generation_steps():
