@@ -275,9 +275,22 @@ class CowModel(Entity):
             for i in range(4):
                 lr[i] = (-80 if i < 2 else 80) * self.lying
         self.body.setY(by)
+        # visual only (no game state, no RNG): a slow breath when standing still, and now and then a
+        # quick swat of the tail. The seed just keeps a herd from breathing and swatting in unison.
+        seed = getattr(self, "_fx_seed", None)
+        if seed is None:
+            seed = self._fx_seed = (id(self) % 997) / 997.0
+        still = max(0.0, 1.0 - speed)
+        br = math.sin(self.t * (1.4 + seed * 0.4) + seed * 6.28) * 0.014 * still
+        self.body.setScale(1.0 + br * 0.6, 1.0 + br, 1.0 + br * 0.25)
+        swat = 0.0
+        cycle = 6.0 + seed * 4.0
+        ph = (self.t + seed * 11.0) % cycle
+        if ph < 0.7:
+            swat = math.sin(ph / 0.7 * math.pi * 3) * 32 * (1 - ph / 0.7)
         for i, lg in enumerate(self.legs):
             lg.setHpr(0, -lr[i], 0)
-        self.tail.setHpr(0, -12, math.sin(self.t * 2.1) * 14 + math.sin(self.t * 5.3) * 4)
+        self.tail.setHpr(0, -12 - abs(swat) * 0.3, math.sin(self.t * 2.1) * 14 + math.sin(self.t * 5.3) * 4 + swat)
         # head
         if look_target is not None:
             dx = look_target[0] - self.getX()
@@ -542,8 +555,10 @@ class FarmerModel(Entity):
                 AL.rotation_x = AR.rotation_x = -40
                 self.hips.rotation_z = 0
             else:
-                AL.rotation_x += (0 - AL.rotation_x) * min(1, dt * 6)
-                AR.rotation_x += ((-20 if self.tool_name else 0) - AR.rotation_x) * min(1, dt * 6)
+                # idle: arms hang with a slight sway in time with the breathing (visual only)
+                sway = math.sin(self.t * 2) * 3
+                AL.rotation_x += (sway - AL.rotation_x) * min(1, dt * 6)
+                AR.rotation_x += ((-20 if self.tool_name else -sway) - AR.rotation_x) * min(1, dt * 6)
                 self.head.rotation_y *= max(0, 1 - dt * 3)
 
 

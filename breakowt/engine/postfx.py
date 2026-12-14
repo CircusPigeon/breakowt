@@ -3,7 +3,8 @@
 This lets the scene render below the window's resolution (a big saving on high-DPI laptop
 screens, where the window is opened at the panel's full pixel count) while the UI stays sharp,
 since the UI has its own display region on top. The pass smooths edges (FXAA) and, when the
-scene is upscaled, sharpens a little to make up for the stretch.
+scene is upscaled, sharpens a little to make up for the stretch. It also applies a light colour
+grade and vignette (see `grade` in the shader); purely visual.
 """
 from __future__ import annotations
 
@@ -28,14 +29,30 @@ QUAD_FRAG = """
 uniform sampler2D u_scene;
 uniform float u_fxaa;
 uniform float u_sharpen;
+uniform float u_grade;
 in vec2 texcoord;
 out vec4 frag;
 const vec3 LUMA = vec3(0.299, 0.587, 0.114);
+// Colour grade + vignette (visual only). Kept gentle and kept off the darks, so nothing a player
+// needs to spot at night gets harder to see: a touch more colour, a little more contrast in the
+// mids and brights, cool shadows / warm highlights, and corners at most ~12% darker.
+vec3 grade(vec3 c, vec2 uv) {
+    if (u_grade <= 0.0) return c;
+    float l = dot(c, LUMA);
+    c = max(mix(vec3(l), c, 1.0 + 0.22 * u_grade), 0.0);
+    float k = 0.22 * u_grade * smoothstep(0.15, 0.45, l);
+    c = mix(c, c * c * (3.0 - 2.0 * c), k);
+    c += u_grade * (vec3(-0.008, 0.0, 0.016) * (1.0 - l) + vec3(0.024, 0.01, -0.016) * l);
+    vec2 d = (uv - 0.5) * vec2(1.0, 0.85);
+    float v = pow(clamp(length(d) * 1.25, 0.0, 1.0), 2.5);
+    c *= 1.0 - 0.2 * u_grade * v;
+    return clamp(c, 0.0, 1.0);
+}
 void main() {
     vec2 px = 1.0 / vec2(textureSize(u_scene, 0));
     vec3 m = texture(u_scene, texcoord).rgb;
     if (u_fxaa < 0.5 && u_sharpen <= 0.0) {
-        frag = vec4(m, 1.0);
+        frag = vec4(grade(m, texcoord), 1.0);
         return;
     }
     vec3 nw = texture(u_scene, texcoord + vec2(-1.0, -1.0) * px).rgb;
@@ -64,9 +81,18 @@ void main() {
         vec3 blur = (nw + ne + sw + se) * 0.25;
         col = clamp(col + (m - blur) * u_sharpen, 0.0, 1.0);
     }
-    frag = vec4(col, 1.0);
+    frag = vec4(grade(col, texcoord), 1.0);
 }
 """
+
+
+def grade_strength():
+    """Colour grade + vignette strength. BREAKOWT_GRADE=0 turns it off (handy for before/after shots)."""
+    import os
+    try:
+        return max(0.0, min(1.5, float(os.environ.get("BREAKOWT_GRADE", "1"))))
+    except ValueError:
+        return 1.0
 
 
 class _ScaledFilterManager(FilterManager):
@@ -136,6 +162,7 @@ class PostFX:
         if self.quad is None:
             return
         self.quad.setShaderInput("u_fxaa", 1.0 if fxaa else 0.0)
+        self.quad.setShaderInput("u_grade", grade_strength())
         # upscaled: sharpen a little, more the further below native the scene is drawn
         self.quad.setShaderInput("u_sharpen", 0.0 if self.scale >= 0.99 else min(0.6, (1.0 - self.scale) * 1.2))
 
