@@ -48,6 +48,20 @@ def gradient_quad(parent, w, h, left, right, **kw):
     return Entity(parent=parent, model=m, scale=(w, h), **kw)
 
 
+def shade_box(parent, a, **kw):
+    """A shade anchored at its top-left corner that fades out to the right and, over its last 40%, downward.
+    Scale it to (w, h); it never ends in a hard edge."""
+    from ursina import Mesh
+    vs, cs = [], []
+    for y, k in ((0, 1.0), (-0.6, 1.0), (-1, 0.0)):
+        for x in (0, 1):
+            vs.append((x, y, 0))
+            cs.append(C(0, 0, 0, a * k) if x == 0 else C(0, 0, 0, 0))
+    tris = [(0, 2, 3), (0, 3, 1), (2, 4, 5), (2, 5, 3)]
+    m = Mesh(vertices=vs, triangles=tris, colors=cs, static=True)
+    return Entity(parent=parent, model=m, **kw)
+
+
 def panel(parent, x, y, w, h, col=PANEL, radius=0.02, origin=(0, 0), z=0):
     return Entity(parent=parent, model=Quad(radius=radius, aspect=w / h if h else 1), scale=(w, h),
                   position=(x, y, z), color=col, origin=origin)
@@ -178,7 +192,9 @@ class UI:
         self.mk = makeover_ui()
         if self.mk:
             # a soft shade behind the header so it reads over a bright sky, and a brass rule under it
-            gradient_quad(self.hud, 0.62, 0.2, (0, 0, 0, 0.42), (0, 0, 0, 0), x=self.L + 0.31, y=0.43, z=0.02)
+            # it grows with the objectives list (see set_objectives) and fades out at the bottom as well as the
+            # right, so no line of text ever sits across its edge
+            self.hud_shade = shade_box(self.hud, 0.42, x=self.L, y=0.5, z=0.02, scale=(0.7, 0.2))
             Entity(parent=self.hud, model="quad", color=C(0.98, 0.78, 0.25, 0.75), scale=(0.24, 0.0025),
                    x=self.L + 0.15, y=0.402)
 
@@ -294,6 +310,8 @@ class UI:
                 y -= 0.034 * (body.count("\n") + 1)
             else:
                 t.text = ""
+        if getattr(self, "hud_shade", None) is not None:
+            self.hud_shade.scale_y = max(0.2, 0.5 - y + 0.06)
 
     def set_prompt(self, text):
         if text:

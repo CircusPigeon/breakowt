@@ -17,7 +17,7 @@ STEP_UP = 0.55          # how high a ledge you walk up (a hop adds about half a 
 HOP_VEL = 4.6
 EYE_SNEAK = 0.95
 RADIUS = 0.55
-SNOUT_Y = -0.38
+SNOUT_Y = -0.36
 
 MOO_THOUGHTS = ["Moo.", "Moo.", "Mooo.", "Moooo.", "MOO.", "Moo?", "Moo!", "Mm. Moo."]
 
@@ -181,9 +181,11 @@ class Player:
         # the muzzle: a wide, soft pink dome, mostly below the bottom of the screen
         mb.sphere((0, 0, 0), 0.2, color=P, segs=18, rings=10, scale=(1.3, 0.55, 0.95))
         mb.sphere((0, -0.02, 0.1), 0.16, color=(0.93, 0.6, 0.65, 1), segs=16, rings=8, scale=(1.35, 0.5, 0.7))
+        # nostrils: two dark ovals set into the top of the muzzle, where you can see them. (Further forward
+        # they rose above the muzzle's far edge and read as two little ears sticking up.)
         for sx in (-1, 1):
-            mb.sphere((sx * 0.085, 0.05, 0.15), 0.03, color=(0.5, 0.22, 0.27, 1), segs=10, rings=6,
-                      scale=(1.5, 0.45, 1.0))
+            mb.sphere((sx * 0.075, 0.094, 0.05), 0.03, color=(0.45, 0.2, 0.25, 1), segs=10, rings=6,
+                      scale=(1.4, 0.3, 1.0))
         e = Entity(parent=root, model=mb.build(solid_rect=models.WHITE), texture=tex("atlas"), shader=FARM_SHADER)
         e.set_shader_input("u_unlit", 0.35)
         self.stache = Entity(parent=root, enabled=False)
