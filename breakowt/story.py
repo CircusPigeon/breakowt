@@ -489,16 +489,24 @@ class Story(DayScripts):
             if save:
                 d = int(save.get("day", 1))
                 opts.append((f"Continue  ({DAYS[d]['name']})", self.continue_game))
-            opts.append(("New game", lambda: self.new_game(1)))
+            opts.append(("New game", lambda: self._new_game_checked(1, save, "main")))
             # every day is open from the start; a chapter sets up what the earlier days would have
             opts.append(("Chapter select", lambda: self.open_title("chapters")))
             opts.append(("Moo-dals", self._title_moodals))
             opts.append(("Settings", self._title_settings))
             opts.append(("Quit", self._quit))
+        elif mode == "confirm":
+            # starting over writes a new save over the one Continue loads, so ask first
+            d, back = self._confirm
+            had = DAYS[int(save.get("day", 1))]["name"] if save else ""
+            Text(f"This replaces your saved game ({had}). Continue won't go back to it.", parent=r,
+                 x=-A / 2 + 0.09, y=0.17, scale=1.0, color=CREAM, origin=(-0.5, 0))
+            opts.append(("Start over" if d == 1 else f"Start on {DAYS[d]['name']}", lambda: self.new_game(d)))
+            opts.append(("Back", lambda: self.open_title(back)))
         else:
             for d in range(1, 8):
                 opts.append((f"{DAYS[d]['name']}  ·  {DAYS[d]['card_sub'].split('·')[0].strip()}",
-                             (lambda d=d: self.new_game(d))))
+                             (lambda d=d: self._new_game_checked(d, save, "chapters"))))
             opts.append(("Back", lambda: self.open_title("main")))
         self.title_buttons = []
         gap = 0.075 if len(opts) <= 6 else 0.064
@@ -524,6 +532,14 @@ class Story(DayScripts):
         Text("F11 fullscreen", parent=r, x=A / 2 - 0.03, y=-0.46, scale=0.8, color=DIM, origin=(0.5, 0))
         from .engine.buildinfo import build_id
         Text(f"v1.0  {build_id()}".strip(), parent=r, x=-A / 2 + 0.03, y=-0.46, scale=0.8, color=DIM, origin=(-0.5, 0))
+
+    def _new_game_checked(self, day, save, back):
+        """New game or a chapter: straight in, unless that would overwrite a game Continue can still load."""
+        if save:
+            self._confirm = (day, back)
+            self.open_title("confirm")
+        else:
+            self.new_game(day)
 
     def _title_hl(self, i):
         """Light up button i (None: none lit). The highlight always marks what a click or Enter would pick."""
@@ -613,7 +629,7 @@ class Story(DayScripts):
             self.g.audio.play("blip_hi", vol=0.4)
             self.title_buttons[self.title_sel]._cb()
         elif key == "escape" and self.title_mode != "main":
-            self.open_title("main")
+            self.open_title(self._confirm[1] if self.title_mode == "confirm" else "main")
 
     # ------------------------------------------------------------------
     # steps

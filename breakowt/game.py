@@ -1218,6 +1218,9 @@ class Game(Entity):
             return
         if self.in_dialogue:
             if ui.choice_root.enabled:
+                if key == "escape":
+                    self.open_pause()   # a choice waits for you like any other line
+                    return
                 ui.choice_input(key)
                 return
             if key in ("space", "e", "left mouse down", "enter"):
@@ -1318,6 +1321,8 @@ class Game(Entity):
                 ui.close_modal()
                 self.set_mouse(True)
         elif m in ("pause", "settings", "shop", "menu", "moodals"):
+            if m in ("pause", "menu") and ui.menu_input(key):
+                return
             if key == "escape":
                 st = getattr(ui, "_modal_state", {}) or {}
                 if st.get("back_cb"):
@@ -1389,7 +1394,8 @@ class Game(Entity):
         self.ui.close_modal()
         self.state = "play"
         self.audio.music_duck = 1.0
-        self.set_mouse(True)
+        # back to a dialogue choice: keep the pointer free to click one
+        self.set_mouse(not (self.in_dialogue and self.ui.choice_root.enabled))
 
     def _restart_checkpoint(self):
         self.close_pause()

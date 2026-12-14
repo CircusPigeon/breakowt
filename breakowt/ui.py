@@ -950,11 +950,38 @@ class UI:
         txt(r, title, 0, h / 2 - 0.04, 1.8, BRASS, origin=(0, 0.5), font=self.fonts.get("title"))
         if subtitle:
             txt(r, subtitle, 0, h / 2 - 0.11, 0.9, DIM, origin=(0, 0.5))
+        buttons = []
         for i, (label, cb) in enumerate(options):
             y = h / 2 - 0.17 - i * 0.07
             b = Button(parent=r, z=-0.02, text=label, position=(0, y), scale=(0.5, 0.055), color=PANEL_LIGHT, radius=0.25)
             b.on_click = cb
-        self._modal_state = {"back": back}
+            buttons.append(b)
+        self._modal_state = {"back": back, "buttons": buttons, "sel": None}
+
+    def _menu_hl(self, i):
+        st = self._modal_state
+        st["sel"] = i
+        for k, b in enumerate(st.get("buttons", [])):
+            b.color = C(0.98, 0.78, 0.25, 0.95) if k == i else PANEL_LIGHT
+            b.text_color = C(0.1, 0.08, 0.05, 1) if k == i else CREAM
+
+    def menu_input(self, key):
+        """Arrows / W S pick, Enter / Space / E press: the pause menu works from the keyboard like the title."""
+        st = self._modal_state or {}
+        bs = st.get("buttons") or []
+        if not bs:
+            return False
+        sel = st.get("sel")
+        if key in ("w", "up arrow", "scroll up"):
+            self._menu_hl(len(bs) - 1 if sel is None else (sel - 1) % len(bs))
+        elif key in ("s", "down arrow", "scroll down"):
+            self._menu_hl(0 if sel is None else (sel + 1) % len(bs))
+        elif key in ("enter", "space", "e") and sel is not None:
+            bs[sel].on_click()
+        else:
+            return False
+        self.g.audio.play("blip", vol=0.3)
+        return True
 
     # ------------------------------------------------------------------
     # Moo-dals
