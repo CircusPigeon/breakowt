@@ -78,8 +78,6 @@ def _leave(game, code):
     try:
         if game is not None:
             game.audio.stop_everything()
-            if getattr(game, "net", None) is not None:
-                game.net.close()     # tell the others we left
         from ursina import application
         application.base.disableAllAudio()
     except Exception:
@@ -114,9 +112,6 @@ def run(args):
             g = Game(args, fonts)
             holder["game"] = g
             g.story.start(args.day)
-            if getattr(args, "host", False) or getattr(args, "join", None):
-                from . import net
-                net.attach(g, args)
         except Exception:
             traceback.print_exc()
             sys.exit(1)
