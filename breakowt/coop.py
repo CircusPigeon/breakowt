@@ -7,15 +7,16 @@ The host runs the level, Chuck and the score. Everyone (host included) sends the
 a moo counter; the host sends back one small block with everything else (netproto.set_game), and every
 machine, the host too, draws the farm from that block. So what you see is always what the host decided.
 
-Levels
-  1 Two Keys       The pasture gate has two latches, far apart. Both have to be held down at the same
-                   moment to open it. Then everyone out.
-  2 Decoy          Chuck guards three feed sacks. One cow moos from far off to lure him away while
-                   another steals the sacks, one at a time, to the cart. Get caught and you're sent back
-                   (and the sack goes back too).
-  3 Over the Grid  Night. A lever by the yard opens the main gate, but the cattle grid still stops
-                   hooves: two cows have to carry a plank over to it together (it's too heavy for one),
-                   all under Chuck's torch. Then everyone walks out.
+Levels (each one a few stages long, each with its own two-cow trick and its own way out)
+  1 Wire Cutters   Two latches open the pasture gate. The shed door springs shut unless a cow stands on the
+                   plate outside it, so one holds while the other fetches Chuck's wire cutters. Cutting through
+                   the south fence is loud and Chuck walks that fence: one cuts, the other lures him away.
+  2 Hay Loft       The loft ramp is boarded up. One cow braces under the loft edge and lifts the other up.
+                   The loft cow shoves the bales over the edge (Chuck hears them land); they get carried, one
+                   at a time and slowly, to the east fence, where three of them make steps up and over.
+  3 Lights Out     Night, and Chuck's torch is dead: you only see him up close, unless a cow is up on the hay
+                   stack keeping watch, which shows him to everyone. Hold the lever to open the main gate,
+                   then two cows carry the plank over the cattle grid (so the lookout has to come down).
 """
 from __future__ import annotations
 
@@ -41,53 +42,86 @@ NEED = 2                # cows a two-cow task needs (fewer if fewer are playing)
 MOO_REACH = 28.0        # how far off Chuck hears a moo in co-op (he sees about half that far by day)
 
 LEVELS = [
-    dict(key="keys", name="Two Keys", sub="Hold both latches at once to open the gate", sky="morning",
-         spawn=(-31.0, -35.0, 90.0), par=90,
-         hint="The two glowing latches have to be held at the same moment. One cow on each.",
+    dict(key="cutters", name="Wire Cutters", sub="Get the cutters out of the shed and cut through the south fence",
+         sky="morning", spawn=(-31.0, -35.0, 90.0), par=360,
+         hint="Latches: one cow on each. Shed: one holds the plate by the door. Fence: the cutting is loud, "
+              "so the other one keeps Chuck busy (M to moo).",
          friend=(-27.5, -39.0, 300.0),
-         line="Chuck built that gate with two latches, and he put them far apart on purpose. "
-              "One of you on each latch, at the same moment.",
-         hints=["Stand on the glowing latches, one cow on each. Both have to be lit at once. "
-                "Then everyone walks out past the flag."]),
-    dict(key="decoy", name="Decoy", sub="Lure Chuck away and steal the feed", sky="noon",
-         spawn=(-10.0, -60.0, 0.0), par=180,
-         hint="Press M to moo. Chuck walks over to see what the noise was. Moo from far off, then run.",
-         friend=(-14.0, -57.0, 60.0),
-         line="Chuck never leaves his feed sacks. Unless something moos at him. "
-              "One of you makes the noise, the other one makes off with the sacks.",
-         hints=["Moo from well away from Chuck (M), then run before he gets there. "
-                "While he's off looking, the other cow grabs a sack and takes it to the cart.",
-                "Don't gallop near him: he hears hooves. And if he's coming back, wait and moo again."]),
-    dict(key="grid", name="Over the Grid", sub="Open the gate, bridge the grid, get out", sky="night",
-         spawn=(-44.0, 50.0, 45.0), par=240,
-         hint="The lever is east of the gate. The plank needs two cows next to it to move.",
+         line="Chuck keeps his wire cutters in the shed, and that door slams shut on its spring the moment "
+              "nobody's holding the plate. Get them, then get through the south fence. Cutting wire is loud.",
+         hints=["The pasture gate has two latches. Stand on both at the same moment, one cow on each.",
+                "The shed door only stays open while a cow stands on the plate outside it. One holds, the other "
+                "goes in for the cutters on the back wall. Don't step off while your friend's inside.",
+                "Cutting is loud and Chuck walks the south fence. Whoever isn't cutting moos from far off (M) to "
+                "pull him away, and keeps doing it. Cutting picks up where you left off.",
+                "Through the hole you cut. Everyone out."]),
+    dict(key="loft", name="Hay Loft", sub="Up into the loft, throw down the bales, build a way over the fence",
+         sky="noon", spawn=(16.0, -22.0, 0.0), par=480,
+         hint="One cow stands on the brace plate under the loft, the other stands next to it to be lifted up. "
+              "Shove the bales off the loft, then carry them to the east fence.",
+         friend=(12.5, -19.5, 30.0),
+         line="Chuck nailed boards over the top of the loft ramp. But one of you can give the other a leg up "
+              "from under the loft edge. The bales up there would make good steps, and the east fence isn't "
+              "that tall.",
+         hints=["Under the loft, inside the barn: one cow on the brace plate, the other stands right next to "
+                "it and gets lifted up.",
+                "Up in the loft, walk into each bale to shove it over the edge. It lands with a thump, and Chuck "
+                "comes to see what fell.",
+                "Carry the bales one at a time to the marked spot by the east fence. Chuck walks his rounds "
+                "past the farmhouse; you're slow with a bale on your back, so go while he's round the back, or "
+                "have the other cow moo him off. The cow in the loft can drop down where the railing's broken, "
+                "over the tractor.",
+                "Three bales make the steps. Hop up and over the fence, everyone."]),
+    dict(key="dark", name="Lights Out", sub="Chuck's out there in the dark. Spot him, open the gate, bridge the grid",
+         sky="night", spawn=(-44.0, 50.0, 45.0), par=480,
+         hint="A cow up on the hay stack can see Chuck and shows him to everyone. Hold the lever to open the "
+              "gate, and carry the plank to the cattle grid together.",
          friend=(-40.0, 53.5, 120.0),
-         line="The lever for the main gate is past the yard, and the cattle grid eats hooves. "
-              "There's a plank by the hedge, but it takes two of you to carry it. Mind his torch.",
-         hints=["One cow stands at the lever, east of the yard, to open the gate. Then both of you stand by "
-                "the plank and walk it over to the cattle grid together.",
-                "Chuck walks a loop. Wait until his torch is pointing away, then cross."]),
+         line="His torch battery's dead, so he's walking his round in the dark and listening. You won't see "
+              "him either, unless somebody's up on the hay stack keeping watch. Lever opens the gate, plank "
+              "goes over the grid, two of you to carry it.",
+         hints=["Hop up the bales on the hay stack. From up there you can see Chuck, and so can everyone.",
+                "The gate lever is east of the yard. Hold it until it clunks over. Your lookout can tell you "
+                "when he's far off.",
+                "The plank takes two. If there are only two of you, the lookout has to come down, and then "
+                "nobody can see him. Go when he was last walking away, and don't gallop: he hears hooves.",
+                "Over the plank and out the main gate, everyone."]),
 ]
 
-# level 1: the pasture gate's two latches (inside the pasture, either side of the gate) and the way out
+# level 1: the pasture gate's two latches, the shed's spring door, the cutters, and the weak spot in the south fence
 L1_LATCHES = [(-21.5, -26.0), (-21.5, -44.0)]
-L1_EXIT = (-7.0, -36.0)
-# level 2: Chuck's post, the sacks round it, and the cart they go in
-L2_POST = (8.0, -40.0, 225.0)
-L2_SACKS = [(5.4, -37.6), (10.6, -37.8), (8.2, -43.6)]
-L2_CART = (-10.0, -50.0)
-# level 3: the gate lever, the plank's pile, the cattle grid, and Chuck's night round
+L1_SHED_PLATE = (-1.9, -25.2)
+L1_CUTTERS = (-10.4, -24.6)
+L1_CUT = (10.0, -76.4)
+L1_CUT_SECS = 10.0
+L1_OUT_Z = -79.0
+L1_ROUTE_SHED = [(3.0, -34.0), (3.0, -15.0), (-11.0, -15.0, 6.0, 0.0), (3.0, -15.0)]   # past the shed door; stops to look at the barn
+L1_ROUTE_SOUTH = [(28.0, -63.0), (28.0, -71.0), (-10.0, -71.0), (-10.0, -63.0)]
+# level 2: the boarded-up ramp, the brace plate under the loft, the loft's bales, where they land, and the stairs
+L2_BRACE = (13.0, 2.4)
+L2_LIFT_TO = (13.0, 3.2, 6.6)
+L2_BALES = [(15.5, 9.0), (26.5, 9.5), (12.6, 12.0)]
+L2_DROPS = [(15.0, 1.6), (17.4, 1.8), (12.2, 1.4)]
+L2_STAIR = (78.4, 6.0)
+L2_STEPS = [(78.0, 6.0, 0.0), (79.2, 6.0, 0.0), (79.2, 6.0, 0.9)]    # x, z, bottom of each bale, in the order laid
+L2_OUT_X = 80.6
+L2_ROUTE = [(38.0, 24.0), (72.0, 24.0), (72.0, 58.0), (38.0, 58.0)]   # round the farmhouse, north of the yard
+# level 3: the lookout stack, the gate lever, the plank's pile, the cattle grid, and Chuck's dark round
+L3_LOOK = [(-26.4, 58.0, 0.9), (-25.2, 58.0, 1.8)]                     # x, z, top of each step
 L3_LEVER = (34.0, 76.0)
+L3_LEVER_SECS = 4.0
 L3_PLANK = (-30.0, 71.0)
 L3_GRID = (0.0, 78.0)
 L3_OUT_Z = 89.5
 L3_ROUTE = [(-14.0, 62.0), (14.0, 62.0), (16.0, 74.0), (-16.0, 74.0)]
+L3_SEE = 8.0            # how close Chuck has to be in the dark before you see him without a lookout
 
 SKY = {"morning": "morning", "noon": "noon", "night": "night"}
 BURLAP = (0.72, 0.6, 0.4, 1)
 WOODC = (0.55, 0.38, 0.22, 1)
 DARKWOOD = (0.36, 0.25, 0.15, 1)
 BRASSC = (0.95, 0.75, 0.3, 1)
+HAYC = (0.86, 0.72, 0.38, 1)
 PLATE_OFF = (0.62, 0.5, 0.25, 1)
 PLATE_ON = (1.0, 0.85, 0.35, 1)
 
@@ -135,6 +169,8 @@ class CoopChuck(Walker):
         self.model = models.FarmerModel()
         self.col = g.phys.add_dynamic(0.0, 0.0, 0.42, 0, 1.9, owner=self)
         self.mark = _label(self.model, "", 2.5, scale=30)
+        self.tag = _label(self.model, "", 3.1, scale=34)
+        self.tag.color = color.rgba(1, 0.3, 0.22, 1)
         self.mode = "off"           # off / guard / patrol / investigate / look / chase / return
         self.post = None
         self.route = []
@@ -149,6 +185,10 @@ class CoopChuck(Walker):
         self.torch = False
         self.marker = ""
         self.night = False
+        self.pause_t = 0.0
+        self.pause_yaw = 0.0
+        self.paused_here = False
+        self.via = 0
         self.set_on(False)
 
     def set_on(self, on):
@@ -177,17 +217,36 @@ class CoopChuck(Walker):
         self.place(post[0], post[1], post[2])
         self.mode = "guard"
         self.torch = False
+        self.marker = ""
+        self.susp.clear()
 
-    def start_patrol(self, route, night):
+    def start_patrol(self, route, night, torch=None):
         self.set_on(True)
         self.post = None
         self.route = list(route)
         self.ri = 0
+        self.via = 0
+        self.pause_t = 0.0
+        self.paused_here = False
         self.place(route[0][0], route[0][1], 90.0)
         self.mode = "patrol"
+        self.marker = ""            # a new level: whatever he was after on the last one is forgotten
+        self.susp.clear()
         self.night = night
-        self.torch = night
-        self.model.set_tool("flashlight" if night else None)
+        self.torch = night if torch is None else torch
+        self.model.set_tool("flashlight" if self.torch else None)
+
+    def set_route(self, route, via=()):
+        """Walk a different round from here on (he finishes a chase first), going by way of the via points."""
+        self.post = None
+        self.route = list(via) + list(route)
+        self.via = len(via)
+        self.ri = 0
+        self.pause_t = 0.0
+        self.paused_here = False
+        if self.mode != "chase":
+            self.goto((self.route[0][0], 0.0, self.route[0][1]), speed=2.2)
+            self.mode = "return"
 
     def sees(self, p):
         """0..1 how clearly Chuck sees this cow (p: dict with x, z, crouch, gallop)."""
@@ -300,10 +359,27 @@ class CoopChuck(Walker):
             want = base + 80 * math.sin(self.t * 0.5) + (180 if (self.t % 16) > 13 else 0)
             self.yaw += ang_diff(want, self.yaw) * min(1.0, dt * 2.5)
         elif self.mode == "patrol":
-            if not self.path:
-                self.ri = (self.ri + 1) % len(self.route)
-                x, z = self.route[self.ri]
-                self.goto((x, 0.0, z), speed=2.0)
+            if self.pause_t > 0:
+                # stopped on his round to look at something (route points can say how long, and where)
+                self.pause_t -= dt
+                want = self.pause_yaw + 35 * math.sin(self.t * 0.8)
+                self.yaw += ang_diff(want, self.yaw) * min(1.0, dt * 2.0)
+            elif not self.path:
+                pt = self.route[self.ri]
+                if math.hypot(pt[0] - self.x, pt[1] - self.z) > 1.5:
+                    self.goto((pt[0], 0.0, pt[1]), speed=2.0)   # got pushed off his line (a cow in the way)
+                elif len(pt) > 2 and not self.paused_here:
+                    self.paused_here = True
+                    self.pause_t, self.pause_yaw = pt[2], pt[3]
+                else:
+                    self.paused_here = False
+                    if self.via and self.ri == 0:
+                        self.route.pop(0)               # a one-off waypoint on the way to a new round
+                        self.via -= 1
+                        self.ri = -1
+                    self.ri = (self.ri + 1) % len(self.route)
+                    pt = self.route[self.ri]
+                    self.goto((pt[0], 0.0, pt[1]), speed=2.0)
         if self.path:
             self._step(dt, self.col)
             self.pose = speed_pose
@@ -317,7 +393,7 @@ class CoopChuck(Walker):
         if self.post is not None:
             self.goto((self.post[0], 0.0, self.post[1]), speed=2.2)
         elif self.route:
-            x, z = self.route[self.ri]
+            x, z = self.route[self.ri][:2]
             self.goto((x, 0.0, z), speed=2.2)
         self.mode = "return"
 
@@ -430,6 +506,41 @@ def make_flag(x, z):
     return _ent(mb, position=(x, 0, z))
 
 
+def make_bale():
+    """A hay bale (1.2 wide, 0.9 tall, 2.2 long) with its origin at the middle of its bottom."""
+    mb = MeshBuilder()
+    mb.soft_box((0, 0.45, 0), (1.2, 0.9, 2.2), radius=0.1, color=HAYC, uv_rect=models.WHITE)
+    for zz in (-0.55, 0.55):
+        mb.box((0, 0.45, zz), (1.24, 0.94, 0.05), color=(0.55, 0.4, 0.2, 1), uv_rect=models.WHITE)
+    return _ent(mb)
+
+
+def make_cutters():
+    mb = MeshBuilder()
+    for sx in (-1, 1):
+        mb.box((sx * 0.06, 0, -0.16), (0.05, 0.05, 0.36), color=(0.8, 0.12, 0.1, 1), uv_rect=models.WHITE)
+        mb.box((sx * 0.025, 0, 0.13), (0.035, 0.04, 0.22), color=(0.55, 0.56, 0.6, 1), uv_rect=models.WHITE)
+    mb.cylinder((0, 0, 0.02), 0.04, 0.07, color=(0.35, 0.35, 0.38, 1), segs=8, rot=(0, 0, 90), caps=True)
+    return _ent(mb)
+
+
+def make_boards(x0, x1, z, y):
+    """Planks nailed across the top of the loft ramp."""
+    mb = MeshBuilder()
+    for k, yy in enumerate((0.35, 0.95, 1.5)):
+        mb.box(((x0 + x1) / 2, yy, 0), (x1 - x0 + 0.3, 0.22, 0.06), color=WOODC if k % 2 else DARKWOOD,
+               uv_rect=models.WHITE, rot=(0, 0, (-4, 3, -2)[k]))
+    return _ent(mb, position=(0, y, z))
+
+
+def make_ribbon_post(x, z, col=(0.9, 0.2, 0.15, 1)):
+    """A short post with a ribbon tied to it: marks where something happens."""
+    mb = MeshBuilder()
+    mb.box((0, 0.6, 0), (0.1, 1.2, 0.1), color=WOODC, uv_rect=models.WHITE)
+    mb.box((0.18, 1.05, 0), (0.34, 0.14, 0.02), color=col, uv_rect=models.WHITE, rot=(0, 0, -20))
+    return _ent(mb, position=(x, 0, z))
+
+
 # ----------------------------------------------------------------------------------------------------
 # the session
 # ----------------------------------------------------------------------------------------------------
@@ -449,6 +560,19 @@ class Coop:
         self.sack_ents = []
         self.plank_ent = None
         self.lever = None
+        self.bale_ents = []
+        self.cutters_ent = None
+        self.cols = []              # colliders a level adds (taken out again when it's cleared)
+        self.floors = []            # floors on top of the bales it stacks
+        self.hidden = []            # world colliders a level switches off (switched back on)
+        self.steps_laid = 0
+        self.gap_open = False
+        self.last_bales = None
+        self.last_lift = 0
+        self.last_snips = 0
+        self.last_look = False
+        self.carry_mul = 1.0
+        self._last_players = {}
         self.last_pn = None
         self.last_caught = 0
         self.esc_t = 0.0
@@ -492,6 +616,7 @@ class Coop:
         g.player.body.enabled = True
         g.player.frozen = False
         g.player.has_bell = False       # bells would give everyone away; co-op cows go without
+        g.carry_slow = lambda: self.carry_mul      # carrying a bale (or the cutters) slows you down
         g.cam_attach()
         g.set_mouse(True)
         g.ui.show_hud(True)
@@ -527,6 +652,7 @@ class Coop:
         g.ui.set_suspicion(0.0, "")
         g.ui.set_prompt(None)
         g.ui.keys_hint.text = "[Tab] journal & map    [H] hint"
+        g.__dict__.pop("carry_slow", None)
         g.coop = None
         g.state = "play"
         g.story.to_title()
@@ -534,22 +660,97 @@ class Coop:
             g.ui.toast(note)
 
     def _clear_level(self):
-        w = self.g.world
+        g = self.g
+        w = g.world
         for e in self.ents:
             destroy(e)
         self.ents = []
         self.plates = []
         self.sack_ents = []
+        self.bale_ents = []
+        self.cutters_ent = None
         self.plank_ent = None
         self.lever = None
-        w.doors["pasture_gate"].set_open(False, instant=True)
-        w.doors["main_left"].set_open(False, instant=True)
-        w.doors["main_right"].set_open(False, instant=True)
+        for s in self.cols:
+            g.phys.remove(s)
+        self.cols = []
+        for f in self.floors:
+            if f in g.phys.floors:
+                g.phys.floors.remove(f)
+        self.floors = []
+        for s in self.hidden:
+            s.enabled = True
+        self.hidden = []
+        self.steps_laid = 0
+        self.gap_open = False
+        for name in ("pasture_gate", "shed_door", "barn_left", "barn_right", "main_left", "main_right"):
+            w.doors[name].set_open(False, instant=True)
         w.colliders["cattle_grid"].enabled = True
+        w.colliders["loft_rail"].enabled = True
+        if getattr(w, "loft_rail", None) is not None:
+            w.loft_rail.enabled = True
+        self.chuck.tag.text = ""
+        self.chuck.model.visible = True
+
+    def _perimeter(self, side):
+        """The perimeter fence's long collider on one side ("east" or "south")."""
+        for s in self.g.phys.shapes:
+            if not hasattr(s, "x0"):
+                continue
+            if side == "east" and abs(s.x0 - 79.8) < 0.05 and abs(s.x1 - 80.2) < 0.05 and s.z1 - s.z0 > 100:
+                return s
+            if side == "south" and abs(s.z0 + 78.2) < 0.05 and abs(s.z1 + 77.8) < 0.05 and s.x1 - s.x0 > 100:
+                return s
+        return None
+
+    def _open_gap(self, side, a, b, low):
+        """Swap one perimeter collider for two that leave a gap from a to b (along it). low: the height of what
+        stays in the gap (0 for a hole cut through; under the top step for stairs over)."""
+        if self.gap_open:
+            return
+        s = self._perimeter(side)
+        if s is None:
+            return
+        self.gap_open = True
+        ph = self.g.phys
+        s.enabled = False
+        self.hidden.append(s)
+        if side == "east":
+            self.cols += [ph.add_box(s.x0, s.x1, s.z0, a, s.y0, s.y1), ph.add_box(s.x0, s.x1, b, s.z1, s.y0, s.y1)]
+            if low > 0:
+                self.cols.append(ph.add_box(s.x0, s.x1, a, b, 0.0, low))
+        else:
+            self.cols += [ph.add_box(s.x0, a, s.z0, s.z1, s.y0, s.y1), ph.add_box(b, s.x1, s.z0, s.z1, s.y0, s.y1)]
+            if low > 0:
+                self.cols.append(ph.add_box(a, b, s.z0, s.z1, 0.0, low))
+
+    def _bale_block(self, x, z, top):
+        """Bales stacked to height top at (x, z): solid at the sides, a floor on top you can hop up onto."""
+        ph = self.g.phys
+        self.cols.append(ph.add_box_c(x, z, 1.2, 2.2, 0.0, top, tag="climb"))
+        self.floors.append(ph.add_floor(x - 0.6, x + 0.6, z - 1.1, z + 1.1, top, surface="hay"))
+
+    def _lay_step(self, k):
+        """Bale k of the stairs by the east fence: a body to stand on, and the gap over the fence once all are down."""
+        x, z, y0 = L2_STEPS[k]
+        ph = self.g.phys
+        if y0 > 0:
+            # the third bale sits on the second: make that one step two bales tall
+            for s in self.cols:
+                if getattr(s, "tag", "") == "climb" and abs((s.x0 + s.x1) / 2 - x) < 0.1 and s.y1 < 1.0:
+                    s.y1 = y0 + 0.9
+            for f in self.floors:
+                if abs((f.x0 + f.x1) / 2 - x) < 0.1 and f.h0 < 1.0:
+                    f.h0 = y0 + 0.9
+        else:
+            self._bale_block(x, z, 0.9)
+        if k == len(L2_STEPS) - 1:
+            self._open_gap("east", z - 1.4, z + 1.4, 1.7)
 
     def _build_level(self, lv):
         """The props for level lv, on every machine."""
         g = self.g
+        w = g.world
         self._clear_level()
         L = LEVELS[lv]
         g.env.set_preset(SKY[L["sky"]])
@@ -559,20 +760,37 @@ class Coop:
                 p = make_plate(x, z, 1.5, name)
                 self.plates.append(p)
                 self.ents += [p, make_post(-18.6, z, 90)]
-            self.ents += [make_flag(L1_EXIT[0] + 2.5, L1_EXIT[1] + 2.5)]
+            p = make_plate(*L1_SHED_PLATE, 1.1, "Hold the door")
+            self.plates.append(p)
+            self.ents.append(p)
+            self.cutters_ent = make_cutters()
+            self.ents.append(self.cutters_ent)
+            self.ents.append(make_ribbon_post(L1_CUT[0] + 1.3, L1_CUT[1] - 0.2))
         elif lv == 1:
-            self.ents.append(make_cart(*L2_CART))
-            for _ in L2_SACKS:
-                s = make_sack()
-                self.sack_ents.append(s)
-                self.ents.append(s)
-            # Chuck's feed pile: a couple of sacks that are his and stay put, round the post
-            for k in range(2):
-                s = make_sack()
-                s.position = (L2_POST[0] + 0.7 * k - 0.3, 0, L2_POST[1] + 1.2)
-                s.rotation_y = 30 * k
-                self.ents.append(s)
+            w.doors["barn_left"].set_open(True, instant=True)
+            w.doors["barn_right"].set_open(True, instant=True)
+            # the ramp's top is boarded up; the stretch of railing over the tractor is gone (you drop out there)
+            self.ents.append(make_boards(29.5, 33.4, 3.9, 3.2))
+            self.cols.append(g.phys.add_box(29.4, 33.5, 3.0, 4.6, 2.5, 5.2))
+            w.colliders["loft_rail"].enabled = False
+            if getattr(w, "loft_rail", None) is not None:
+                w.loft_rail.enabled = False
+            p = make_plate(*L2_BRACE, 1.0, "Brace")
+            self.plates.append(p)
+            self.ents.append(p)
+            for _ in L2_BALES:
+                b = make_bale()
+                self.bale_ents.append(b)
+                self.ents.append(b)
+            self.ents.append(make_ribbon_post(L2_STAIR[0] - 1.6, L2_STAIR[1] - 1.8, (0.95, 0.75, 0.2, 1)))
         elif lv == 2:
+            # the lookout: a little stack of bales in the north pasture, two steps up
+            for (x, z, top) in L3_LOOK:
+                for y0 in ([0.0] if top < 1 else [0.0, 0.9]):
+                    b = make_bale()
+                    b.position = (x, y0, z)
+                    self.ents.append(b)
+                self._bale_block(x, z, top)
             self.lever = make_lever(*L3_LEVER)
             p = make_plate(L3_LEVER[0] - 1.6, L3_LEVER[1], 1.3, "Gate lever")
             self.plates.append(p)
@@ -581,6 +799,7 @@ class Coop:
             self.ents.append(self.plank_ent)
             self.ents.append(make_flag(-3.0, L3_OUT_Z + 3))
         self.level = lv
+        self.last_bales = None
         self._place_friend(lv)
 
     # ---------------------------------------------------------------- Moocrates
@@ -712,10 +931,10 @@ class Coop:
     def _players(self, peers):
         g = self.g
         p = g.player
-        out = {0: {"x": p.x, "z": p.z, "crouch": p.crouching, "gallop": p.galloping, "spd": p.speed}}
+        out = {0: {"x": p.x, "y": p.y, "z": p.z, "crouch": p.crouching, "gallop": p.galloping, "spd": p.speed}}
         for pid, st in peers.items():
             if "x" in st:
-                out[pid] = {"x": st["x"], "z": st["z"], "crouch": st.get("crouch", False),
+                out[pid] = {"x": st["x"], "y": st.get("y", 0.0), "z": st["z"], "crouch": st.get("crouch", False),
                             "gallop": st.get("gallop", False), "spd": st.get("spd", 0.0)}
         return out
 
@@ -731,17 +950,24 @@ class Coop:
         self.hint_catches = 0
         self.prog_sig = None
         self.level_start_score = self.score
-        self.st = {"gate": 0, "hold": 0.0, "sacks": [-1] * len(L2_SACKS),
-                   "plank": [L3_PLANK[0], L3_PLANK[1], 90.0, 0], "lever_t": 0.0, "laid": 0, "plate": [0, 0]}
+        self.st = {"gate": 0, "hold": 0.0, "plate": [], "stage": 0,
+                   # level 1
+                   "door": 0, "got": 0, "cut_by": -1, "cut_at": list(L1_CUTTERS) + [0.0], "cut": 0.0, "cut_done": 0,
+                   "snip_t": 0.0, "snips": 0, "south": 0,
+                   # level 2
+                   "lift": 0, "lift_t": 0.0, "lift_pid": -1, "up": [],
+                   "bales": [-1] * len(L2_BALES), "push_t": [0.0] * len(L2_BALES), "order": [],
+                   # level 3
+                   "look": 0, "lever_t": 0.0, "plank": [L3_PLANK[0], L3_PLANK[1], 90.0, 0], "laid": 0}
         self.invuln = {}
         self.gs_level = lv
         ch = self.chuck
-        if lv == 1:
-            ch.start_guard(L2_POST)
-        elif lv == 2:
-            ch.start_patrol(L3_ROUTE, night=True)
+        if lv == 0:
+            ch.start_patrol(L1_ROUTE_SHED, night=False)
+        elif lv == 1:
+            ch.start_patrol(L2_ROUTE, night=False)
         else:
-            ch.set_on(False)
+            ch.start_patrol(L3_ROUTE, night=True, torch=False)
         self._set_phase(phase)
 
     def _catch(self, pid):
@@ -749,10 +975,196 @@ class Coop:
         self.caught[pid] = self.caught.get(pid, 0) + 1
         self.hint_catches += 1
         self.invuln[pid] = 3.0
-        sk = self.st["sacks"]
-        for i, c in enumerate(sk):
+        st = self.st
+        p = self._last_players.get(pid)
+        if st.get("cut_by") == pid:             # the cutters drop where you were caught
+            st["cut_by"] = -1
+            if p is not None:
+                st["cut_at"] = [p["x"], p["z"], 0.0]
+        bl = st.get("bales", [])
+        for i, c in enumerate(bl):
             if c == pid:
-                sk[i] = -1          # the sack goes back on the pile
+                bl[i] = -2                      # the bale goes back where it landed
+        if pid in st.get("up", []):
+            st["up"].remove(pid)
+
+    def _near(self, p, xz, r):
+        return math.hypot(p["x"] - xz[0], p["z"] - xz[1]) < r
+
+    def _level1(self, dt, players, n, need):
+        st = self.st
+        play = self.phase == "play"
+        # the two latches open the pasture gate
+        occ = [[pid for pid, p in players.items() if self._near(p, (x, z), 1.6)] for x, z in L1_LATCHES]
+        both = any(a != b for a in occ[0] for b in occ[1]) or (need < 2 and occ[0] and occ[1])
+        if not st["gate"] and play:
+            st["hold"] = st["hold"] + dt if both else 0.0
+            if st["hold"] > 1.0:
+                st["gate"] = 1
+                self.score += 100
+        # the shed door stays open while someone's on its plate
+        holding = any(self._near(p, L1_SHED_PLATE, 1.2) for p in players.values())
+        st["door"] = int(holding and bool(st["gate"]))
+        st["plate"] = [int(bool(occ[0])), int(bool(occ[1])), st["door"]]
+        # the cutters: picked up from wherever they lie, carried, used at the weak spot
+        if st["cut_by"] == -1 and play:
+            cx, cz, _ = st["cut_at"]
+            for pid, p in players.items():
+                if pid not in self.invuln and self._near(p, (cx, cz), 1.3):
+                    st["cut_by"] = pid
+                    if not st["got"]:
+                        st["got"] = 1
+                        self.score += 100
+                    break
+        if st["got"] and not st["south"] and st["cut_by"] in players:
+            p = players[st["cut_by"]]
+            if not (-12.0 < p["x"] < -4.0 and -26.0 < p["z"] < -18.0):
+                st["south"] = 1                 # out of the shed with them: Chuck heads off to walk the south fence
+                c = self.chuck      # round the shed's east side, never past the hiding cows in the west
+                self.chuck.set_route(L1_ROUTE_SOUTH, via=[(3.0, -15.0), (14.0, -30.0)] if c.x < 2.0 else [(14.0, -30.0)])
+        if st["cut_by"] in players and not st["cut_done"] and play:
+            p = players[st["cut_by"]]
+            if self._near(p, L1_CUT, 1.6):
+                st["cut"] += dt
+                st["snip_t"] -= dt
+                if st["snip_t"] <= 0:
+                    st["snip_t"] = 0.8
+                    st["snips"] += 1
+                    self.chuck.hear((L1_CUT[0], 0.0, L1_CUT[1]), 18.0)
+                if st["cut"] >= L1_CUT_SECS:
+                    st["cut_done"] = 1
+                    st["cut_by"] = -1
+                    st["cut_at"] = [L1_CUT[0] - 0.8, L1_CUT[1] + 0.6, 0.0]
+                    self.score += 150
+        out = sum(1 for p in players.values() if p["z"] < L1_OUT_Z)
+        got = st["got"]
+        ob = [["Hold both latches at the same moment", bool(st["gate"])],
+              ["Hold the shed door open and fetch the wire cutters", bool(got)],
+              [f"Cut through the south fence by the red ribbon ({int(st['cut'])}/{int(L1_CUT_SECS)} s)",
+               bool(st["cut_done"])],
+              [f"Everyone out through the hole ({out}/{n})", False]]
+        st["stage"] = 0 if not st["gate"] else (1 if not got else (2 if not st["cut_done"] else 3))
+        return ob, bool(st["cut_done"]) and out == n
+
+    def _level2(self, dt, players, n, need):
+        st = self.st
+        play = self.phase == "play"
+        up = st["up"]
+        for pid in list(up):
+            if pid not in players or players[pid].get("y", 0.0) < 2.0:
+                up.remove(pid)                          # came down (or left)
+        # a leg up: one cow on the brace plate, another right beside it
+        on = [pid for pid, p in players.items() if self._near(p, L2_BRACE, 1.0) and p.get("y", 0.0) < 1.0]
+        st["plate"] = [int(bool(on))]
+        cand = None
+        if on and play:
+            bx, bz = players[on[0]]["x"], players[on[0]]["z"]
+            for pid, p in players.items():
+                if pid != on[0] and p.get("y", 0.0) < 1.0 and math.hypot(p["x"] - bx, p["z"] - bz) < 1.9:
+                    cand = pid
+                    break
+            if cand is None and need < 2:
+                cand = on[0]
+        if cand is not None and any(c == -1 for c in st["bales"]):
+            if cand == st["lift_pid"]:
+                st["lift_t"] += dt
+            else:
+                st["lift_pid"], st["lift_t"] = cand, 0.0
+            if st["lift_t"] > 1.0:
+                st["lift"] += 1
+                st["lift_pid"], st["lift_t"] = -1, 0.0
+                up.append(cand)
+                if st["lift"] == 1:
+                    self.score += 100
+        else:
+            st["lift_pid"], st["lift_t"] = -1, 0.0
+        # in the loft: walk into a bale to shove it over the edge
+        bl = st["bales"]
+        for i, (bx, bz) in enumerate(L2_BALES):
+            if bl[i] != -1:
+                continue
+            pushing = any(players[pid].get("y", 0.0) > 2.6 and self._near(players[pid], (bx, bz), 1.6)
+                          for pid in players)
+            st["push_t"][i] = st["push_t"][i] + dt if (pushing and play) else 0.0
+            if st["push_t"][i] > 0.6:
+                bl[i] = -2
+                dx, dz = L2_DROPS[i]
+                self.chuck.hear((dx, 0.0, dz), 42.0)    # a bale landing is a thump you hear across the yard
+                self.score += 50
+        # on the ground: pick a bale up, carry it to the stairs
+        carrying = {c for c in bl if c >= 0}
+        for pid, p in players.items():
+            if pid in self.invuln or p.get("y", 0.0) > 1.0 or not play:
+                continue
+            if pid not in carrying:
+                for i, c in enumerate(bl):
+                    if c == -2 and self._near(p, L2_DROPS[i], 1.5):
+                        bl[i] = pid
+                        carrying.add(pid)
+                        break
+            elif self._near(p, L2_STAIR, 2.4):
+                for i, c in enumerate(bl):
+                    if c == pid:
+                        bl[i] = -3
+                        st["order"].append(i)
+                        self.score += 100
+        laid = len(st["order"])
+        out = sum(1 for p in players.values() if p["x"] > L2_OUT_X)
+        ob = [["Give someone a leg up into the loft (brace plate)", st["lift"] > 0],
+              [f"Shove the bales off the loft ({sum(1 for c in bl if c != -1)}/{len(bl)})",
+               all(c != -1 for c in bl)],
+              [f"Carry them to the east fence, one at a time ({laid}/{len(bl)})", laid == len(bl)],
+              [f"Everyone up the steps and over ({out}/{n})", False]]
+        st["stage"] = 0 if not st["lift"] else (1 if any(c == -1 for c in bl) else (2 if laid < len(bl) else 3))
+        return ob, laid == len(bl) and out == n
+
+    def _level3(self, dt, players, n, need):
+        st = self.st
+        play = self.phase == "play"
+        lx, lz, _ = L3_LOOK[-1]
+        st["look"] = int(any(p.get("y", 0.0) > 1.4 and self._near(p, (lx, lz), 1.1) for p in players.values()))
+        lever_on = any(self._near(p, (L3_LEVER[0] - 1.6, L3_LEVER[1]), 1.4) for p in players.values())
+        st["plate"] = [int(lever_on)]
+        if not st["gate"] and play:
+            st["lever_t"] = st["lever_t"] + dt if lever_on else max(0.0, st["lever_t"] - dt * 2)
+            if st["lever_t"] > L3_LEVER_SECS:
+                st["gate"] = 1
+                self.score += 100
+        pk = st["plank"]
+        if pk[3] != 2 and play:
+            near = sorted((math.hypot(p["x"] - pk[0], p["z"] - pk[1]), pid) for pid, p in players.items()
+                          if pid not in self.invuln and p.get("y", 0.0) < 1.0)
+            near = [pid for d, pid in near if d < 3.0]
+            if len(near) >= need and need >= 1:
+                a = players[near[0]]
+                b = players[near[1]] if need >= 2 else a
+                mx, mz = (a["x"] + b["x"]) / 2, (a["z"] + b["z"]) / 2
+                dx, dz = mx - pk[0], mz - pk[1]
+                d = math.hypot(dx, dz)
+                step = min(d, 5.5 * dt)
+                if d > 1e-3:
+                    pk[0] += dx / d * step
+                    pk[1] += dz / d * step
+                if need >= 2:
+                    pk[2] = math.degrees(math.atan2(b["x"] - a["x"], b["z"] - a["z"]))
+                pk[3] = 1
+            else:
+                pk[3] = 0
+            if math.hypot(pk[0] - L3_GRID[0], pk[1] - L3_GRID[1]) < 3.5:
+                pk[3] = 2
+                st["laid"] = 1
+                self.score += 150
+        if st["look"] and not st.get("looked"):
+            st["looked"] = 1
+            self.score += 50
+        outn = sum(1 for p in players.values() if p["z"] > L3_OUT_Z)
+        ob = [["Someone up on the hay stack to keep watch", bool(st.get("looked"))],
+              [f"Hold the gate lever until it clunks ({min(int(st['lever_t']), int(L3_LEVER_SECS))}/"
+               f"{int(L3_LEVER_SECS)} s)", bool(st["gate"])],
+              ["Two cows carry the plank to the cattle grid", bool(st["laid"])],
+              [f"Everyone out the main gate ({outn}/{n})", False]]
+        st["stage"] = 0 if not st.get("looked") else (1 if not st["gate"] else (2 if not st["laid"] else 3))
+        return ob, bool(st["gate"]) and bool(st["laid"]) and outn == n
 
     def _host_update(self, dt, peers):
         lv = self.gs_level
@@ -793,86 +1205,15 @@ class Coop:
         if self.phase in ("play", "intro", "wait"):
             if self.phase == "play":
                 self.lt += dt
+            self._last_players = players
             self.chuck.host_update(dt, players, self.invuln, self._catch)
-            done = False
-            if lv == 0:
-                occ = [[pid for pid, p in players.items() if math.hypot(p["x"] - x, p["z"] - z) < 1.6]
-                       for x, z in L1_LATCHES]
-                st["plate"] = [int(bool(o)) for o in occ]
-                both = any(a != b for a in occ[0] for b in occ[1]) or (need < 2 and occ[0] and occ[1])
-                if not st["gate"] and self.phase == "play":
-                    st["hold"] = st["hold"] + dt if both else 0.0
-                    if st["hold"] > 1.0:
-                        st["gate"] = 1
-                        self.score += 100
-                out = sum(1 for p in players.values() if math.hypot(p["x"] - L1_EXIT[0], p["z"] - L1_EXIT[1]) < 5)
-                ob = [["Hold both latches at the same moment", bool(st["gate"])],
-                      [f"Everyone out by the flag ({out}/{n})", False]]
-                done = bool(st["gate"]) and out == n
-            elif lv == 1:
-                sk = st["sacks"]
-                carrying = {c for c in sk if c >= 0}
-                for pid, p in players.items():
-                    if pid in self.invuln:
-                        continue
-                    if pid not in carrying:
-                        for i, (x, z) in enumerate(L2_SACKS):
-                            if sk[i] == -1 and math.hypot(p["x"] - x, p["z"] - z) < 1.5:
-                                sk[i] = pid
-                                carrying.add(pid)
-                                break
-                    elif math.hypot(p["x"] - L2_CART[0], p["z"] - L2_CART[1]) < 2.6:
-                        for i, c in enumerate(sk):
-                            if c == pid:
-                                sk[i] = -2
-                                self.score += 100
-                got = sum(1 for c in sk if c == -2)
-                ob = [["Moo far from Chuck to lure him off", False],
-                      [f"Feed sacks in the cart: {got}/{len(sk)}", got == len(sk)]]
-                done = got == len(sk)
-            elif lv == 2:
-                lever_on = any(math.hypot(p["x"] - (L3_LEVER[0] - 1.6), p["z"] - L3_LEVER[1]) < 1.4
-                               for p in players.values())
-                st["plate"] = [int(lever_on)]
-                if not st["gate"] and self.phase == "play":
-                    st["lever_t"] = st["lever_t"] + dt if lever_on else 0.0
-                    if st["lever_t"] > 0.8:
-                        st["gate"] = 1
-                        self.score += 100
-                pk = st["plank"]
-                if not pk[3] == 2 and self.phase == "play":
-                    near = sorted((math.hypot(p["x"] - pk[0], p["z"] - pk[1]), pid) for pid, p in players.items()
-                                  if pid not in self.invuln)
-                    near = [pid for d, pid in near if d < 3.0]
-                    if len(near) >= need and need >= 1:
-                        a = players[near[0]]
-                        b = players[near[1]] if need >= 2 else a
-                        mx, mz = (a["x"] + b["x"]) / 2, (a["z"] + b["z"]) / 2
-                        dx, dz = mx - pk[0], mz - pk[1]
-                        d = math.hypot(dx, dz)
-                        step = min(d, 5.5 * dt)
-                        if d > 1e-3:
-                            pk[0] += dx / d * step
-                            pk[1] += dz / d * step
-                        if need >= 2:
-                            pk[2] = math.degrees(math.atan2(b["x"] - a["x"], b["z"] - a["z"]))
-                        pk[3] = 1
-                    else:
-                        pk[3] = 0
-                    if math.hypot(pk[0] - L3_GRID[0], pk[1] - L3_GRID[1]) < 3.5:
-                        pk[3] = 2
-                        st["laid"] = 1
-                        self.score += 150
-                outn = sum(1 for p in players.values() if p["z"] > L3_OUT_Z)
-                ob = [["Stand at the lever to open the gate", bool(st["gate"])],
-                      ["Two cows carry the plank to the cattle grid", bool(st["laid"])],
-                      [f"Everyone out the gate ({outn}/{n})", False]]
-                done = bool(st["gate"]) and bool(st["laid"]) and outn == n
+            ob, done = (self._level1, self._level2, self._level3)[lv](dt, players, n, need)
             if self.phase == "play" and not done:
                 # stuck? anything that moves the level on counts as progress
                 pk = st["plank"]
-                sig = (st["gate"], st["laid"], tuple(st["sacks"]), pk[3], round(pk[0]), round(pk[1]),
-                       tuple(st.get("plate", [])))
+                sig = (st["stage"], st["gate"], st["door"], st["cut_by"], int(st["cut"]), st["lift"],
+                       tuple(st["bales"]), len(st["order"]), st["look"], int(st["lever_t"]), st["laid"], pk[3],
+                       round(pk[0]), round(pk[1]), tuple(st.get("plate", [])))
                 if sig != self.prog_sig:
                     self.prog_sig = sig
                     self.stuck_t = 0.0
@@ -891,19 +1232,27 @@ class Coop:
                 self._set_phase("clear")
         if self.phase == "wait":
             ob = [[f"Waiting for another cow to join. Your address: {self.address}", False]]
-        self.gs = {
+        gs = {
             "lv": lv, "ph": self.phase, "pn": self.pn, "sc": self.score, "gn": self.gain,
             "tm": int(self.lt), "n": n,
             "cg": {str(k): v for k, v in self.caught.items()},
             "ch": self.chuck.state_block(),
             "su": {str(k): round(v, 2) for k, v in self.chuck.susp.items() if v > 0.01},
             "pl": list(st.get("plate", [])),
-            "gt": int(st["gate"]), "ld": int(st["laid"]),
-            "sk": list(st["sacks"]) if lv == 1 else [],
-            "pk": [round(v, 2) for v in st["plank"][:3]] + [st["plank"][3]] if lv == 2 else [],
+            "gt": int(st["gate"]), "sg": st["stage"],
             "ob": ob,
             "hn": self.hn, "hl": self.hl,
         }
+        if lv == 0:
+            gs.update({"dr": st["door"], "cb": st["cut_by"], "ca": [round(v, 2) for v in st["cut_at"][:2]],
+                       "cd": st["cut_done"], "sn": st["snips"]})
+        elif lv == 1:
+            gs.update({"bu": [st["lift"], st["up"][-1] if st["up"] else -1], "bl": list(st["bales"]),
+                       "bo": list(st["order"])})
+        elif lv == 2:
+            gs.update({"lk": st["look"], "ld": int(st["laid"]),
+                       "pk": [round(v, 2) for v in st["plank"][:3]] + [st["plank"][3]]})
+        self.gs = gs
 
     # ---------------------------------------------------------------- everyone: draw what the host says
     def _pos_of(self, pid):
@@ -945,7 +1294,7 @@ class Coop:
         if hn != self.last_hn:
             if hn > self.last_hn and ph == "play":
                 hints = LEVELS[lv]["hints"]
-                self._friend_says(hints[(max(1, gs.get("hl", 1)) - 1) % len(hints)])
+                self._friend_says(hints[min(gs.get("sg", 0), len(hints) - 1)])
             self.last_hn = hn
         f = self.friend
         if f is not None and f.visible:
@@ -970,18 +1319,91 @@ class Coop:
         su = gs.get("su", {}).get(str(me), 0.0)
         chasing_me = len(gs.get("ch", [])) > 7 and gs["ch"][7] == me
         g.ui.set_suspicion(su, "!" if chasing_me else ("?" if su > 0 else ""))
-        # plates, gates, sacks, plank
+        # plates, doors, gates and things
         for p, on in zip(self.plates, gs.get("pl", [])):
             for c in p.children:
                 if hasattr(c, "set_shader_input"):
                     c.set_shader_input("u_emissive", 0.7 if on else 0.0)
             p.set_shader_input("u_emissive", 0.7 if on else 0.0)
         w = g.world
-        if lv == 0 and gs.get("gt") and not w.doors["pasture_gate"].is_open:
-            w.doors["pasture_gate"].set_open(True)
-            g.audio.play("ding", vol=0.6)
-            g.ui.toast("The gate's open!")
-        if lv == 2:
+        carrying_me = False
+        if lv == 0:
+            if gs.get("gt") and not w.doors["pasture_gate"].is_open:
+                w.doors["pasture_gate"].set_open(True)
+                g.audio.play("ding", vol=0.6)
+                g.ui.toast("The pasture gate's open. Now the shed.")
+            sd = w.doors["shed_door"]
+            if bool(gs.get("dr")) != sd.is_open:
+                sd.set_open(bool(gs.get("dr")))
+                g.audio.play("door_creak" if gs.get("dr") else "door_close", vol=0.7, pos=(-4.0, 1.2, -22.0), rng=30)
+            cb = gs.get("cb", -1)
+            # (the cutters are light: they don't slow you down)
+            if self.cutters_ent is not None:
+                pos = self._pos_of(cb) if cb is not None and cb >= 0 else None
+                if pos is not None:
+                    x, y, z, yaw = pos
+                    r = math.radians(yaw)
+                    self.cutters_ent.position = (x - math.sin(r) * 0.2, y + 1.55, z - math.cos(r) * 0.2)
+                    self.cutters_ent.rotation = (0, yaw + 90, 0)
+                else:
+                    ca = gs.get("ca", list(L1_CUTTERS))
+                    y = 0.75 if (abs(ca[0] - L1_CUTTERS[0]) < 0.01 and abs(ca[1] - L1_CUTTERS[1]) < 0.01) else 0.05
+                    self.cutters_ent.position = (ca[0], y, ca[1])
+                    self.cutters_ent.rotation = (0, 30, 0)
+            sn = gs.get("sn", 0)
+            if sn != self.last_snips:
+                if sn > self.last_snips:
+                    g.audio.play("chain", vol=0.55, pitch=1.6 + 0.2 * (sn % 3), pos=(L1_CUT[0], 1.0, L1_CUT[1]), rng=40)
+                self.last_snips = sn
+            if gs.get("cd") and not self.gap_open:
+                self._open_gap("south", L1_CUT[0] - 1.1, L1_CUT[0] + 1.1, 0.0)
+                g.audio.play("metal_clang", vol=0.8, pos=(L1_CUT[0], 1.0, L1_CUT[1]), rng=50)
+                g.ui.toast("You're through the wire. Everyone out!")
+        elif lv == 1:
+            bu = gs.get("bu", [0, -1])
+            if bu[0] != self.last_lift:
+                if bu[0] > self.last_lift and bu[1] == me:
+                    g.player.teleport(*L2_LIFT_TO, 0.0)
+                    g.audio.play("boing", vol=0.6)
+                    g.ui.toast("Up you go! Walk into the bales to shove them off.")
+                self.last_lift = bu[0]
+            bl = gs.get("bl", [])
+            order = gs.get("bo", [])
+            for k in range(len(order)):
+                if k >= self.steps_laid:
+                    self._lay_step(k)
+                    self.steps_laid = k + 1
+                    g.audio.play("bonk", vol=0.7, pos=(L2_STAIR[0], 0.5, L2_STAIR[1]), rng=40)
+                    if k == len(L2_BALES) - 1:
+                        g.ui.toast("That's the steps. Hop up and over!")
+            prev = self.last_bales or [-1] * len(bl)
+            for i, (e, c) in enumerate(zip(self.bale_ents, bl)):
+                if c == -1:
+                    bx, bz = L2_BALES[i]
+                    e.position = (bx, 3.2, bz)
+                    e.rotation_y = 90 * (i % 2)
+                elif c == -2:
+                    dx, dz = L2_DROPS[i]
+                    if prev[i] == -1:
+                        g.audio.play("headbutt", vol=0.9, pos=(dx, 0.5, dz), rng=45)
+                        e.position = (dx, 2.6, dz)
+                    cur = e.position
+                    e.position = (dx, max(0.0, cur[1] - dt * 9), dz)
+                    e.rotation_y = 15 * i
+                elif c == -3:
+                    k = order.index(i) if i in order else 0
+                    x, z, y0 = L2_STEPS[k]
+                    e.position = (x, y0, z)
+                    e.rotation_y = 0
+                else:
+                    carrying_me = carrying_me or c == me
+                    pos = self._pos_of(c)
+                    if pos is not None:
+                        x, y, z, yaw = pos
+                        e.position = (x, y + 1.25, z)
+                        e.rotation_y = yaw
+            self.last_bales = list(bl)
+        elif lv == 2:
             if gs.get("gt") and not w.doors["main_left"].is_open:
                 w.doors["main_left"].set_open(True)
                 w.doors["main_right"].set_open(True)
@@ -1006,22 +1428,19 @@ class Coop:
                     self.plank_ent.position = (cur[0] + (tgt[0] - cur[0]) * k, cur[1] + (tgt[1] - cur[1]) * k,
                                                cur[2] + (tgt[2] - cur[2]) * k)
                     self.plank_ent.rotation_y += ang_diff(yaw, self.plank_ent.rotation_y) * k
-        if lv == 1:
-            for i, (e, c) in enumerate(zip(self.sack_ents, gs.get("sk", []))):
-                if c == -1:
-                    hx, hz = L2_SACKS[i]
-                    e.position = (hx, 0.0, hz)
-                    e.rotation_y = 20 * i
-                elif c == -2:
-                    k = i - 1
-                    e.position = (L2_CART[0] + k * 0.45, 0.76, L2_CART[1] + k * 0.3)
-                else:
-                    pos = self._pos_of(c)
-                    if pos is not None:
-                        x, y, z, yaw = pos
-                        r = math.radians(yaw)
-                        e.position = (x - math.sin(r) * 0.25, y + 1.62, z - math.cos(r) * 0.25)
-                        e.rotation_y = yaw
+            # in the dark you only see Chuck up close, unless somebody's on the hay stack keeping watch
+            c = self.chuck
+            if c.model.enabled:
+                look = bool(gs.get("lk"))
+                p = g.player
+                close = math.hypot(c.x - p.x, c.z - p.z) < L3_SEE
+                c.model.visible = look or close or chasing_me
+                c.tag.text = "CHUCK" if look else ""
+                if look != self.last_look:
+                    self.last_look = look
+                    if look:
+                        g.ui.toast("Lookout's up: you can all see Chuck now.")
+        self.carry_mul = 0.6 if carrying_me else 1.0
         # HUD
         L = LEVELS[lv]
         sc = gs.get("sc", 0)

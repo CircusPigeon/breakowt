@@ -18,14 +18,17 @@ Same farm, same Chuck. The story cows and the herd sit out, except Moocrates, wh
 of each level with a line about what to do. Everyone shares one score: points for each step, a time bonus
 for each level, and 75 off each time Chuck catches someone (that cow goes back to the start).
 
-1. **Two Keys** (morning). The pasture gate has two latches far apart, and both have to be held down at
-   the same moment. Then everyone walks out past the flag.
-2. **Decoy** (noon). Chuck guards three feed sacks. A moo makes him walk over to look, so one cow moos
-   from far off while another steals the sacks, one at a time, to the cart. Get caught with a sack and it
-   goes back on the pile.
-3. **Over the Grid** (night). Chuck walks a loop with his torch. One cow holds the gate lever east of the
-   yard, then two cows carry a plank together (it won't move for one) to bridge the cattle grid. Then
-   everyone walks out.
+1. **Wire Cutters** (morning). Two latches far apart open the pasture gate, but only if both are held at
+   the same moment. The bolt cutters are in the tool shed, whose door only stays open while someone stands
+   on the plate outside it, in sight of Chuck's round. Then one cow cuts through the south fence (ten
+   seconds of snipping that Chuck can hear) while the other moos him away from it. Out through the hole.
+2. **Hay Loft** (noon). The loft ramp is boarded up, so one cow braces on the plate under the loft and
+   gives the other a leg up. Up there, shove three bales over the edge; each lands with a thump that brings
+   Chuck to look. Carry them one at a time (slowly) to the east fence while Chuck walks his round past the
+   farmhouse, stack them into steps, and hop over.
+3. **Lights Out** (night). Chuck has no torch and you can't see him in the dark unless he's close. A cow
+   up on the hay stack lookout can see him and marks him for everyone. Then one cow holds the gate lever
+   while two carry a plank together (it won't move for one) to bridge the cattle grid, and everyone walks out.
 
 ## Help in the game
 
