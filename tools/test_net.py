@@ -1,0 +1,115 @@
+"""Tests for the multiplayer prototype's network layer (breakowt/netproto.py), over real UDP on localhost.
+No game engine needed:  python -m unittest tools.test_net"""
+import sys
+import time
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from breakowt import netproto  # noqa: E402
+from breakowt.netproto import NetCore  # noqa: E402
+
+
+class FakeClock:
+    def __init__(self):
+        self.t = 100.0
+
+    def __call__(self):
+        return self.t
+
+
+def pump(cores, clock, rounds=12, dt=0.06):
+    for _ in range(rounds):
+        clock.t += dt
+        for c in cores:
+            c.poll()
+        time.sleep(0.002)      # let the loopback deliver
+
+
+class NetTests(unittest.TestCase):
+    def setUp(self):
+        self.clock = FakeClock()
+        self.host = NetCore("host", ("127.0.0.1", 0), name="Host", clock=self.clock)
+        self.port = self.host.sock.getsockname()[1]
+        self.cores = [self.host]
+
+    def tearDown(self):
+        for c in self.cores:
+            c.sock.close()
+
+    def join(self, name):
+        c = NetCore("join", ("127.0.0.1", self.port), name=name, clock=self.clock)
+        self.cores.append(c)
+        return c
+
+    def test_join_and_see_each_other(self):
+        a = self.join("A")
+        self.host.set_local({"x": 1.0, "y": 0.0, "z": 2.0, "yaw": 90.0, "spd": 0.0, "day": 1})
+        a.set_local({"x": 5.0, "y": 0.0, "z": 6.0, "yaw": 10.0, "spd": 2.0, "day": 1})
+        pump(self.cores, self.clock)
+        self.assertEqual(a.my_id, 1)
+        self.assertEqual(self.host.peers()[1]["x"], 5.0)
+        self.assertEqual(a.peers()[0]["z"], 2.0)
+        self.assertEqual(a.peers()[0]["name"], "Host")
+
+    def test_three_players_relay(self):
+        a, b = self.join("A"), self.join("B")
+        for i, c in enumerate(self.cores):
+            c.set_local({"x": float(i), "y": 0.0, "z": 0.0, "yaw": 0.0, "spd": 0.0, "day": 2})
+        pump(self.cores, self.clock, rounds=20)
+        self.assertEqual(sorted(a.peers()), [0, b.my_id])
+        self.assertEqual(sorted(b.peers()), [0, a.my_id])
+        self.assertEqual(b.peers()[a.my_id]["x"], 1.0)
+
+    def test_full(self):
+        joiners = [self.join(str(i)) for i in range(netproto.MAX_PLAYERS)]
+        pump(self.cores, self.clock, rounds=20)
+        ids = [j.my_id for j in joiners]
+        self.assertEqual(sum(i is not None for i in ids), netproto.MAX_PLAYERS - 1)
+        self.assertIn(("full", None), joiners[-1].events)
+
+    def test_timeout_and_leave(self):
+        a = self.join("A")
+        pump(self.cores, self.clock)
+        self.assertIn(1, self.host.players)
+        self.cores.remove(a)
+        a.sock.close()
+        pump([self.host], self.clock, rounds=2)      # drain what A sent before it vanished
+        self.clock.t += netproto.TIMEOUT + 1
+        self.host.poll()
+        self.assertNotIn(1, self.host.players)
+        self.assertIn(("left", 1), self.host.events)
+
+    def test_bye(self):
+        a = self.join("A")
+        pump(self.cores, self.clock)
+        a.close()
+        self.cores.remove(a)
+        pump([self.host], self.clock, rounds=3)
+        self.assertNotIn(1, self.host.players)
+
+    def test_bad_packets_ignored(self):
+        a = self.join("A")
+        pump(self.cores, self.clock)
+        raw = NetCore("join", ("127.0.0.1", self.port), clock=self.clock)
+        self.cores.append(raw)
+        for junk in (b"\xff\xfe", b"[]", b'{"v":1}', b'{"v":99,"t":"hello"}',
+                     b'{"v":1,"t":"state","id":1,"seq":999,"s":{"x":1}}'):
+            raw.sock.sendto(junk, ("127.0.0.1", self.port))
+        a.set_local({"x": 3.0, "y": 0.0, "z": 0.0, "yaw": 0.0, "spd": 0.0, "day": 1})
+        pump(self.cores, self.clock)
+        self.assertEqual(self.host.peers()[1]["x"], 3.0)     # the spoofed state from another address was dropped
+
+    def test_clean_state(self):
+        s = netproto.clean_state({"x": float("nan"), "y": 1e9, "z": 2, "yaw": "a", "crouch": 1, "day": 3,
+                                  "name": "x" * 99, "evil": "rm -rf"})
+        self.assertEqual(s, {"z": 2.0, "crouch": True, "day": 3, "name": "x" * 24})
+
+    def test_parse_join(self):
+        self.assertEqual(netproto.parse_join("10.0.0.5"), ("10.0.0.5", netproto.DEFAULT_PORT))
+        self.assertEqual(netproto.parse_join("10.0.0.5:5000"), ("10.0.0.5", 5000))
+
+
+if __name__ == "__main__":
+    unittest.main()
