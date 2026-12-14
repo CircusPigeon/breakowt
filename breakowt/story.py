@@ -490,19 +490,36 @@ class Story(DayScripts):
             opts.append(("New game", lambda: self.new_game(1)))
             # every day is open from the start; a chapter sets up what the earlier days would have
             opts.append(("Chapter select", lambda: self.open_title("chapters")))
+            opts.append(("Co-op", lambda: self.open_title("coop")))
             opts.append(("Moo-dals", self._title_moodals))
             opts.append(("Settings", self._title_settings))
             opts.append(("Quit", self._quit))
+        elif mode == "coop":
+            Text("Two to four cows, one farm, three levels. Everyone needs to be on the same network.",
+                 parent=r, x=-A / 2 + 0.09, y=0.17, scale=0.9, color=CREAM, origin=(-0.5, 0))
+            opts.append(("Host a co-op game", self._coop_host))
+            opts.append(("Join a co-op game", lambda: self.open_title("coop_join")))
+            opts.append(("Back", lambda: self.open_title("main")))
+        elif mode == "coop_join":
+            from ursina import InputField
+            Text("The host's address (it's on their screen):", parent=r, x=-A / 2 + 0.09, y=0.17, scale=0.9,
+                 color=CREAM, origin=(-0.5, 0))
+            self.title_field = InputField(default_value=getattr(self, "coop_addr", ""), parent=r, x=-A / 2 + 0.3,
+                                          y=0.1, scale=(0.46, 0.054), limit_content_to="0123456789.:abcdefghijklmnopqrstuvwxyz-")
+            self.title_field.active = True
+            opts.append(("Join", self._coop_join))
+            opts.append(("Back", lambda: self.open_title("coop")))
         else:
             for d in range(1, 8):
                 opts.append((f"{DAYS[d]['name']}  ·  {DAYS[d]['card_sub'].split('·')[0].strip()}",
                              (lambda d=d: self.new_game(d))))
             opts.append(("Back", lambda: self.open_title("main")))
         self.title_buttons = []
-        gap = 0.075 if len(opts) <= 6 else 0.064
+        gap = 0.075 if len(opts) <= 7 else 0.064
         bh = 0.054
+        top = 0.1 - (gap if mode == "coop_join" else 0.0)
         for i, (label, cb) in enumerate(opts):
-            b = Button(parent=r, text=label, x=-A / 2 + 0.3, y=0.1 - i * gap, scale=(0.46, bh),
+            b = Button(parent=r, text=label, x=-A / 2 + 0.3, y=top - i * gap, scale=(0.46, bh),
                        color=PANEL_LIGHT, radius=0.25, text_origin=(-0.5, 0))
             if mk:
                 # a brass tick at the button's left edge that shows when it's lit
@@ -522,6 +539,20 @@ class Story(DayScripts):
         Text("F11 fullscreen", parent=r, x=A / 2 - 0.03, y=-0.46, scale=0.8, color=DIM, origin=(0.5, 0))
         from .engine.buildinfo import build_id
         Text(f"v1.0  {build_id()}".strip(), parent=r, x=-A / 2 + 0.03, y=-0.46, scale=0.8, color=DIM, origin=(-0.5, 0))
+
+    def _coop_host(self):
+        from . import coop
+        coop.begin(self.g, "host")
+
+    def _coop_join(self):
+        from . import coop
+        f = getattr(self, "title_field", None)
+        addr = (f.text if f is not None else "").strip()
+        if not addr:
+            self.g.ui.toast("Type the host's address first.")
+            return
+        self.coop_addr = addr
+        coop.begin(self.g, "join", addr)
 
     def _title_hl(self, i):
         """Light up button i (None: none lit). The highlight always marks what a click or Enter would pick."""
@@ -569,6 +600,7 @@ class Story(DayScripts):
         if self.title_root is not None:
             destroy(self.title_root)
         self.title_root = None
+        self.title_field = None
         self.title_buttons = []
 
     def close_title(self):
@@ -595,6 +627,14 @@ class Story(DayScripts):
                     st["back_cb"]()
             return
         if not self.title_buttons:
+            return
+        if self.title_mode == "coop_join":
+            # the address box takes the typing; only Enter and Esc are the menu's
+            if key == "enter":
+                self.g.audio.play("blip_hi", vol=0.4)
+                self._coop_join()
+            elif key == "escape":
+                self.open_title("coop")
             return
         n = len(self.title_buttons)
         lit = getattr(self, "title_lit", None)

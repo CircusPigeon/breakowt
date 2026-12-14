@@ -97,6 +97,7 @@ class Game(Entity):
         self.stats: dict = {}
         self.inv = Inventory(self)
         self.state = "loading"
+        self.coop = None            # a co-op session (coop.py) while state is "coop"
         self.in_dialogue = False
         self.cutscene = False
         self.busy = False           # an interaction script is running
@@ -279,7 +280,7 @@ class Game(Entity):
         return self.quality
 
     def controls_enabled(self):
-        return (self.state == "play" and not self.in_dialogue and not self.cutscene and self.ui.modal is None
+        return (self.state in ("play", "coop") and not self.in_dialogue and not self.cutscene and self.ui.modal is None
                 and not self.cam_free)
 
     def toggle_fullscreen(self):
@@ -424,6 +425,10 @@ class Game(Entity):
         return False
 
     def noise(self, pos, radius, source="misc"):
+        if self.state == "coop":
+            if self.coop is not None:
+                self.coop.on_noise(pos, radius, source)
+            return
         if self.farmer is not None:
             self.farmer.hear(pos, radius, source)
         self.story.on_noise(pos, radius, source)
@@ -1106,6 +1111,9 @@ class Game(Entity):
         if self.state == "paused":
             self.audio.update(0, (self.player.x, self.player.y + 1.4, self.player.z), self.player.yaw)
             return
+        if self.state == "coop":
+            self._update_coop(dt)
+            return
         self.env.update(dt)
         self.world.update(dt)
         # smooth look at speaker during dialogue
@@ -1166,6 +1174,23 @@ class Game(Entity):
         self.ui.set_suspicion(f.susp if f.visible else 0.0, state if f.visible else "")
         self._music_logic()
 
+    def _update_coop(self, dt):
+        """A co-op frame (coop.py): the farm and your own cow as usual; the story, Chuck and the herd sit out."""
+        self.env.update(dt)
+        self.world.update(dt)
+        p = self.player
+        p.update(dt)
+        p.sync_body(dt, False)
+        for h in self.hens:
+            h.update(dt)
+        self.runner.update(dt)
+        if self.coop is not None:
+            self.coop.update(dt)
+        lis = camera.world_position
+        self.audio.update(dt, (lis.x, lis.y, lis.z), p.yaw)
+        if self.state == "coop":
+            self.ui.set_stamina(p.stamina, self.controls_enabled())
+
     def _update_herd(self, dt):
         cam = camera.world_position
         # update a third of the herd each frame (staggered), everyone moves
@@ -1196,6 +1221,10 @@ class Game(Entity):
             return
         if self.state == "title":
             self.story.title_input(key)
+            return
+        if self.state == "coop":
+            if self.coop is not None:
+                self.coop.input(key)
             return
         ui = self.ui
         if ui.modal is not None:
