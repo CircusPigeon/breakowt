@@ -22,6 +22,7 @@ def parse_args(argv=None):
     ap.add_argument("--size", default=None, help="window size, e.g. 1600x900 (with --windowed)")
     ap.add_argument("--coop-host", action="store_true", help="host a co-op game")
     ap.add_argument("--coop-join", default=None, metavar="ADDRESS", help="join a co-op game at ADDRESS[:port]")
+    ap.add_argument("--coop-solo", action="store_true", help="test the co-op levels alone: two cows, Tab swaps")
     ap.add_argument("--name", default=None, help="your name in co-op")
     ap.add_argument("--port", type=int, default=None, help="co-op port (default 47474)")
     return ap.parse_args(argv)

@@ -572,6 +572,40 @@ def make_ribbon_post(x, z, col=(0.9, 0.2, 0.15, 1)):
 # ----------------------------------------------------------------------------------------------------
 # the session
 # ----------------------------------------------------------------------------------------------------
+class SoloCore:
+    """Co-op for one person on one computer: no network. You play both cows; Tab swaps which one you're
+    in, and the other one stays put (still on its plate, still on the lever) or follows you (F)."""
+    role = "host"
+    server = "solo"
+    sock = None
+
+    def __init__(self):
+        self.events = []
+        self.game = None
+        self.my_id = 0
+        self.other_pid = 1
+        self.other = {}
+
+    def set_local(self, state):
+        pass
+
+    def set_game(self, d):
+        self.game = d
+
+    def peers(self):
+        return {self.other_pid: self.other} if self.other else {}
+
+    def poll(self):
+        pass
+
+    def close(self):
+        pass
+
+
+SOLO_KEYS = "[Tab] swap cows    [F] other cow follows / stays    [G] other cow moos    [M] moo    [H] hint    [Esc] twice to leave"
+FOLLOW_GAP = 2.2            # how far behind you the other cow walks, along the way you went
+
+
 class Coop:
     def __init__(self, g, core):
         from .net import RemoteCow
@@ -632,7 +666,16 @@ class Coop:
         self.stuck_t = 0.0
         self.hint_catches = 0
         self.prog_sig = None
-        self.address = local_address() if self.host else ""
+        self.address = local_address() if self.host and not isinstance(core, SoloCore) else ""
+        # solo test mode: you play both cows (see SoloCore)
+        self.solo = isinstance(core, SoloCore)
+        self.active = 0             # which of the two cows you're in
+        self.follow = False
+        self.trail = []             # where you've walked since the other cow started following: (x, y, z)
+        self.solo_lv = None
+        self.solo_rs = 0
+        self.solo_caught = 0
+        self.solo_lift = 0
 
     # ---------------------------------------------------------------- set-up and tear-down
     def start(self):
@@ -655,7 +698,7 @@ class Coop:
         g.set_mouse(True)
         g.ui.show_hud(True)
         g.ui.set_health(0, 0, False)
-        g.ui.keys_hint.text = "[M] moo    [H] hint    [Esc] twice to leave"
+        g.ui.keys_hint.text = SOLO_KEYS if self.solo else "[M] moo    [H] hint    [Esc] twice to leave"
         g.ambience("day")
         g.audio.music_play("music_title", 0.5, fade=2.0)
         if self.host:
@@ -665,6 +708,11 @@ class Coop:
             g.set_objectives([])
         # a first spot to stand in while the first level loads
         g.player.teleport(*self._spawn(0, 1 if self.host else 2))
+        if self.solo:
+            x, y, z, yaw = self._spawn(0, 2)
+            self.core.other = {"x": x, "y": y, "z": z, "yaw": yaw, "spd": 0.0, "crouch": False, "gallop": False,
+                               "bell": False, "disguise": False, "day": COOP_DAY, "moo": 0, "name": "Your other cow"}
+            g.ui.toast("Solo test: you play both cows. Tab swaps, F makes the other one follow you.")
         g.runner.start(g.fade_in(0.8), name="coop_fade")
 
     def leave(self, note=None):
@@ -877,6 +925,8 @@ class Coop:
         return (sx + math.sin(r) * k * 2.2, 0.0, sz + math.cos(r) * k * 2.2, yaw)
 
     def my_id(self):
+        if self.solo:
+            return self.active
         return 0 if self.host else self.core.my_id
 
     # ---------------------------------------------------------------- input and noise
@@ -891,6 +941,9 @@ class Coop:
                 g.ui.toast("Press Esc again to leave co-op")
             return
         if not g.controls_enabled():
+            return
+        if self.solo and key in ("tab", "f", "g"):
+            self._solo_key(key)
             return
         if key == "m":
             p.moo()
@@ -944,6 +997,8 @@ class Coop:
                 self.leave("That co-op game is full.")
                 return
         core.events.clear()
+        if self.solo:
+            self._solo_update(dt)
         peers = core.peers()
         for pid in [k for k in self.remotes if k not in peers]:
             self.remotes.pop(pid).destroy()
@@ -969,12 +1024,125 @@ class Coop:
                 return
             self.no_host_t = 0.0
         self._show(dt, gs)
+        if self.solo:
+            self._solo_after(gs)
+
+    # ---------------------------------------------------------------- solo test mode
+    def _solo_key(self, key):
+        g = self.g
+        p = g.player
+        o = self.core.other
+        if not o:
+            return
+        if key == "tab":
+            # you go into the other cow; this one stays exactly where it is, doing what it was doing
+            here = {"x": p.x, "y": p.y, "z": p.z, "yaw": p.yaw}
+            p.teleport(o["x"], o["y"], o["z"], o.get("yaw", 0.0))
+            o.update(here)
+            o["spd"] = 0.0
+            self.active = 1 - self.active
+            self.core.other_pid = 1 - self.active
+            self.follow = False
+            self.trail = []
+            g.ui.toast(f"You're cow {self.active + 1} now.")
+        elif key == "f":
+            if self.follow:
+                self.follow = False
+                g.ui.toast("Your other cow stays put.")
+            elif math.hypot(o["x"] - p.x, o["z"] - p.z) > 8.0 or abs(o["y"] - p.y) > 1.0:
+                g.ui.toast("Your other cow is too far off to follow you. Walk over to it first.")
+            else:
+                self.follow = True
+                self.trail = [(o["x"], o["y"], o["z"]), (p.x, p.y, p.z)]
+                g.ui.toast("Your other cow follows you (F again: stay).")
+        elif key == "g":
+            o["moo"] = o.get("moo", 0) + 1
+            g.audio.play("moo", vol=0.7, pos=(o["x"], 1.4, o["z"]), rng=40)
+            g.ui.toast("Your other cow moos.")
+
+    def _solo_update(self, dt):
+        """Walk the other cow along the way you went (never straight through a fence), a little behind you."""
+        o = self.core.other
+        p = self.g.player
+        o["spd"] = 0.0
+        if not (self.follow and o):
+            return
+        tr = self.trail
+        if not tr or math.hypot(p.x - tr[-1][0], p.z - tr[-1][2]) > 0.3 or abs(p.y - tr[-1][1]) > 0.3:
+            tr.append((p.x, p.y, p.z))
+
+        def left():         # how far the other cow is behind you, along the trail
+            pts = [(o["x"], o["z"])] + [(q[0], q[2]) for q in tr] + [(p.x, p.z)]
+            return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:]))
+
+        budget, moved = 7.4 * dt, 0.0
+        while budget > 1e-6:
+            go = min(budget, left() - FOLLOW_GAP)
+            if go <= 1e-6:
+                break
+            tx, ty, tz = tr[0] if tr else (p.x, p.y, p.z)
+            d = math.hypot(tx - o["x"], tz - o["z"])
+            if d > 0.05:
+                o["yaw"] = math.degrees(math.atan2(tx - o["x"], tz - o["z"]))
+            if d <= go:
+                o["x"], o["y"], o["z"] = tx, ty, tz
+                budget -= d
+                moved += d
+                if tr:
+                    tr.pop(0)
+                    continue
+                break
+            o["x"] += (tx - o["x"]) / d * go
+            o["z"] += (tz - o["z"]) / d * go
+            o["y"] = ty
+            moved += go
+            budget = 0.0
+        o["spd"] = moved / dt if dt > 0 else 0.0
+
+    def _solo_after(self, gs):
+        """The other cow goes where the rules send it: the start, a reset, a catch, a leg up into the loft."""
+        o = self.core.other
+        if not o:
+            return
+        lv = gs.get("lv", 0)
+        if not 0 <= lv < len(LEVELS):
+            return
+        oid = 1 - self.active
+        back = False
+        if lv != self.solo_lv:
+            self.solo_lv = lv
+            self.solo_lift = 0
+            back = True
+        if gs.get("rs", 0) != self.solo_rs:
+            self.solo_rs = gs.get("rs", 0)
+            back = True
+        cg = gs.get("cg", {})
+        n = sum(v for k, v in cg.items() if k != str(self.active))
+        if n > self.solo_caught:
+            back = True
+            self.g.ui.toast("Chuck caught your other cow! It's back at the start.")
+        self.solo_caught = n
+        if back:
+            x, y, z, yaw = self._spawn(lv, oid + 1)
+            o.update({"x": x, "y": y, "z": z, "yaw": yaw})
+            self.follow = False
+            self.trail = []
+        if lv == 1:
+            bu = gs.get("bu", [0, -1])
+            if bu[0] > self.solo_lift and bu[1] == oid:
+                x, y, z = L2_LIFT_TO
+                o.update({"x": x, "y": y, "z": z})
+                self.follow = False
+                self.trail = []
+                self.g.ui.toast("Your other cow's up in the loft. Tab to go up there as it.")
+            self.solo_lift = bu[0]
 
     # ---------------------------------------------------------------- host: the rules
     def _players(self, peers):
         g = self.g
         p = g.player
-        out = {0: {"x": p.x, "y": p.y, "z": p.z, "crouch": p.crouching, "gallop": p.galloping, "spd": p.speed}}
+        out = {self.my_id(): {"x": p.x, "y": p.y, "z": p.z, "crouch": p.crouching, "gallop": p.galloping,
+                              "spd": p.speed}}
         for pid, st in peers.items():
             if "x" in st:
                 out[pid] = {"x": st["x"], "y": st.get("y", 0.0), "z": st["z"], "crouch": st.get("crouch", False),
@@ -1608,7 +1776,9 @@ def begin(g, role, addr=None, name=None, port=None):
     """Start a co-op session (from the title screen or the command line). Returns the NetCore or None."""
     name = (name or default_name())[:24]
     try:
-        if role == "host":
+        if role == "solo":
+            core = SoloCore()
+        elif role == "host":
             core = netproto.NetCore("host", ("0.0.0.0", port or netproto.DEFAULT_PORT), name=name)
         else:
             host, jport = netproto.parse_join(addr or "127.0.0.1")

@@ -12,6 +12,19 @@ unless you pick **Co-op** on the title screen (or start with `--coop-host` / `--
 
 The game starts once a second cow has joined. Press Esc twice to leave.
 
+## Testing alone
+
+`python main.py --coop-solo --windowed` (or title screen → Co-op → Practice alone) plays the co-op levels on
+one computer with two cows, both yours:
+
+- **Tab** swaps which cow you're in. The other one stays exactly where it is, so it keeps holding a plate,
+  the breaker or the lever, and stays up in the loft or on the lookout.
+- **F** makes the other cow follow a couple of metres behind you, along the way you walked (for carrying the
+  plank together); F again and it stays put. It has to be within 8 m when you press F.
+- **G** makes the other cow moo where it stands (to lure Chuck from there).
+
+Chuck sees and catches the other cow too, so leave it somewhere safe.
+
 ## The levels
 
 Same farm, same Chuck. The story cows and the herd sit out, except Moocrates, who meets you at the start
@@ -57,3 +70,5 @@ that block. Guests only send their cow's position and how many times they've moo
 - `breakowt/net.py`: draws the other players' cows.
 - `tools/coopcheck.py`: two real copies of the game, a host and a guest, play all three levels with bots
   and take screenshots: `xvfb-run -a python tools/coopcheck.py SHOT_DIR`.
+- `tools/solocheck.py`: the solo test mode (swap, follow, the leg up, the plank):
+  `xvfb-run -a python tools/solocheck.py SHOT_DIR`.

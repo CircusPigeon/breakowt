@@ -112,7 +112,10 @@ def run(args):
             g = Game(args, fonts)
             holder["game"] = g
             g.story.start(args.day)
-            if getattr(args, "coop_host", False) or getattr(args, "coop_join", None):
+            if getattr(args, "coop_solo", False):
+                from . import coop
+                coop.begin(g, "solo")
+            elif getattr(args, "coop_host", False) or getattr(args, "coop_join", None):
                 from . import coop
                 coop.begin(g, "host" if args.coop_host else "join", getattr(args, "coop_join", None),
                            name=getattr(args, "name", None), port=getattr(args, "port", None))

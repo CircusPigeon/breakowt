@@ -499,6 +499,7 @@ class Story(DayScripts):
                  parent=r, x=-A / 2 + 0.09, y=0.17, scale=0.9, color=CREAM, origin=(-0.5, 0))
             opts.append(("Host a co-op game", self._coop_host))
             opts.append(("Join a co-op game", lambda: self.open_title("coop_join")))
+            opts.append(("Practice alone (play both cows)", self._coop_solo))
             opts.append(("Back", lambda: self.open_title("main")))
         elif mode == "coop_join":
             from ursina import InputField
@@ -543,6 +544,10 @@ class Story(DayScripts):
     def _coop_host(self):
         from . import coop
         coop.begin(self.g, "host")
+
+    def _coop_solo(self):
+        from . import coop
+        coop.begin(self.g, "solo")
 
     def _coop_join(self):
         from . import coop
