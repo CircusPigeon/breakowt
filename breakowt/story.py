@@ -30,6 +30,8 @@ def save_has_progress(save):
     save with no finished steps; the title screen shouldn't offer Continue for that."""
     if not isinstance(save, dict) or not isinstance(save.get("flags"), dict):
         return False
+    if save["flags"].get("game_finished"):
+        return False    # the story's over: Continue would only replay the escape and the epilogue, again and again
     try:
         if int(save.get("day", 1)) > 1:
             return True

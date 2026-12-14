@@ -255,6 +255,15 @@ class Game(Entity):
             self.apply_quality(rescale_only=True)
             if getattr(self, "ui", None) is not None:
                 self.ui.relayout()
+            # the title menu is pinned to the left edge it was built for: rebuild it for the new shape, or a
+            # narrower window cuts the logo and the buttons off
+            story = getattr(self, "story", None)
+            if self.state == "title" and story is not None and story.title_root is not None and story.title_buttons \
+                    and self.ui.modal is None:
+                sel, lit = story.title_sel, getattr(story, "title_lit", None)
+                story.open_title(story.title_mode)
+                if lit is not None and sel < len(story.title_buttons):
+                    story._title_hl(sel)
 
     def apply_quality(self, name=None, rescale_only=False):
         if name in QUALITY:
@@ -777,6 +786,10 @@ class Game(Entity):
             f.fall_timer = 5.0
             self.examine("Chuck lunges... and trips on Big Ajax's lucky horseshoe! RUN!")
             return
+        # whatever was open (a keypad, a note, the journal) goes the way Esc would take it, so the script waiting on
+        # it backs off here instead of finishing later from the pasture (a code typed after the walk of shame
+        # used to open the door from across the farm)
+        self.cancel_modal()
         self.stats["caught"] = self.stats.get("caught", 0) + 1
         self.event("caught")
         self.cutscene = True
@@ -1156,9 +1169,9 @@ class Game(Entity):
             else:
                 self.ui.set_prompt(None)
         else:
+            # nothing to press E on mid-conversation either: "[E] Talk to Moocrates" used to stay up the whole talk
             self.target = None
-            if not self.in_dialogue:
-                self.ui.set_prompt(None)
+            self.ui.set_prompt(None)
         # meters
         self.ui.set_stamina(p.stamina, self.controls_enabled())
         f = self.farmer
@@ -1311,6 +1324,28 @@ class Game(Entity):
                     st["back_cb"]()
                 elif m == "pause":
                     self.close_pause()
+
+    def cancel_modal(self):
+        """Back out of the open screen as Esc would, so a script waiting on it gets its 'gave up' answer."""
+        ui = self.ui
+        m = ui.modal
+        if m is None:
+            return
+        st = ui._modal_state or {}
+        if m in ("combo", "password"):
+            if st.get("result") is None:
+                st["result"] = False
+        elif m == "mail":
+            st["closed"] = True
+        elif m == "document":
+            ui.close_modal()
+            self.set_mouse(True)
+            self._doc_closed = True
+        elif m == "journal":
+            ui.close_modal()
+            self.set_mouse(True)
+        elif st.get("back_cb"):
+            st["back_cb"]()
 
     def show_document(self, title, body, paper=True, style=None):
         """Generator: show a document and wait until it is closed."""
