@@ -677,7 +677,7 @@ def player(role, shots, size, fps):
     lobby_shot = False
     t0 = time.monotonic()
     try:
-        while time.monotonic() - t0 < 1500:
+        while time.monotonic() - t0 < float(os.environ.get("COOPCHECK_LIMIT", "1500")):
             app.step()
             time.sleep(0.003)
             if role == "host" and not lobby_shot and g.coop is not None and g.coop.gs.get("ph") == "wait" \

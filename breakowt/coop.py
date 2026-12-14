@@ -452,8 +452,7 @@ def make_plate(x, z, r=1.5, label=""):
     mb.cylinder((0, 0.0, 0), r, 0.06, color=PLATE_OFF, segs=28, caps=True)
     mb.cylinder((0, 0.0, 0), r * 0.82, 0.08, color=(0.9, 0.78, 0.45, 1), segs=28, caps=True)
     e = _ent(mb, position=(x, 0.0, z))
-    if label:
-        _label(e, label, 1.3)
+    e.label = _label(e, label, 1.3) if label else None
     return e
 
 
@@ -698,6 +697,7 @@ class Coop:
         g.set_mouse(True)
         g.ui.show_hud(True)
         g.ui.set_health(0, 0, False)
+        g.ui.clover_text.enabled = False      # single-player's Golden Clovers mean nothing in co-op
         g.ui.keys_hint.text = SOLO_KEYS if self.solo else "[M] moo    [H] hint    [Esc] twice to leave"
         g.ambience("day")
         g.audio.music_play("music_title", 0.5, fade=2.0)
@@ -734,6 +734,7 @@ class Coop:
         g.ui.set_suspicion(0.0, "")
         g.ui.set_prompt(None)
         g.ui.keys_hint.text = "[Tab] journal & map    [H] hint"
+        g.ui.clover_text.enabled = True
         g.__dict__.pop("carry_slow", None)
         g.coop = None
         g.state = "play"
@@ -1597,6 +1598,11 @@ class Coop:
         chasing_me = len(gs.get("ch", [])) > 7 and gs["ch"][7] == me
         g.ui.set_suspicion(su, "!" if chasing_me else ("?" if su > 0 else ""))
         # plates, doors, gates and things
+        pl_ = g.player
+        for p in self.plates:       # a billboard label fills the screen up close: hide it once you're on top of it
+            lab = getattr(p, "label", None)
+            if lab is not None:
+                lab.enabled = math.hypot(p.x - pl_.x, p.z - pl_.z) > 3.2
         for p, on in zip(self.plates, gs.get("pl", [])):
             for c in p.children:
                 if hasattr(c, "set_shader_input"):
