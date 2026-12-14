@@ -260,21 +260,9 @@ class Bot:
                 yield from self.walk(*hide, route=[(-3.0, -27.8)])
         if not gs().get("cd"):
             if host:
-                stage = (-10.0, -44.0)
-                yield from self.walk(*stage)
-                while not gs().get("cd") and gs().get("lv") == 0:
-                    yield from self.wait_until(self._chuck_east, 120, "Chuck lured east")
-                    yield from self.walk(*coop.L1_CUT, tol=0.8, run=True)
-                    self.say("cutting")
-                    yield from self.wait_until(lambda: gs().get("cd") or not self._chuck_east(), 20, "the cut")
-                    if "l1_cut" not in self.taken:
-                        self.taken.add("l1_cut")
-                        self.shot("1_cutting", face=(coop.L1_CUT[0], coop.L1_CUT[1] - 2))
-                    if not gs().get("cd"):
-                        yield from self.walk(*stage, run=True)
+                yield from self._cutter()
             else:
-                yield from self._pingpong([(38.0, -50.0), (60.0, -72.0)], lambda: gs().get("cd") or
-                                          gs().get("lv") != 0, route=[(-4.0, -34.0), (20.0, -45.0)])
+                yield from self._breaker()
         cx, cz = coop.L1_CUT
         yield from self.walk(cx + (0.4 if host else -0.4), cz + 0.8, run=True)
         yield from self.walk(cx + (0.4 if host else -0.4), cz - 5.0, direct=True)
@@ -283,9 +271,107 @@ class Bot:
             self.overview("1_out_overview", (10, 8, -88), (10, 0, -72))
         yield from self.wait_until(lambda: gs().get("lv") != 0, 60, "level 2")
 
+    def _live(self):
+        return bool((self.gs().get("lv1") or [1])[0])
+
+    def _brk_held(self):
+        pl = self.gs().get("pl") or []
+        return len(pl) > 3 and bool(pl[3])
+
+    def _cut_ok(self):
+        from breakowt import coop
+        ch = self.chuck()
+        if not (not self._live() and self._brk_held() and bool(ch) and ch[5] != "!"):
+            return False
+        # far from the cut, and far from the whole run down to it from cover
+        (ax, az), (bx, bz) = (-24.0, -56.0), coop.L1_CUT
+        vx, vz = bx - ax, bz - az
+        k = max(0.0, min(1.0, ((ch[0] - ax) * vx + (ch[1] - az) * vz) / (vx * vx + vz * vz)))
+        d_run = math.hypot(ch[0] - (ax + k * vx), ch[1] - (az + k * vz))
+        d_brk = math.hypot(ch[0] - coop.L1_BREAKER[0], ch[1] - coop.L1_BREAKER[1])
+        return math.hypot(ch[0] - bx, ch[1] - bz) > 20.0 and d_run > 15.0 and d_brk > 16.0
+
+    def _cutter(self):
+        """Wait out of sight; cut only while the breaker's held and Chuck's far off; back off the wire the
+        moment the breaker cow lets go (a live fence zaps)."""
+        from breakowt import coop
+        gs = self.gs
+        stage = (-24.0, -56.0)      # west of his round, out of his way
+        cx, cz = coop.L1_CUT
+        back = (cx, cz + 3.5)
+        yield from self.walk(*stage)
+        while not gs().get("cd") and gs().get("lv") == 0:
+            yield from self.wait_until(self._cut_ok, 150, "the breaker off and Chuck lured north")
+            yield from self.walk(*back, run=True, tol=0.8)
+            if not self._cut_ok():
+                yield from self.walk(*stage, run=True)      # not by the wire: it's on his round
+                continue
+            yield from self.walk(cx, cz, tol=0.8, direct=True)
+            self.say("cutting")
+            t = 0.0
+            while not gs().get("cd") and self._brk_held() and t < 30.0:
+                ch = self.chuck()
+                if ch and math.hypot(ch[0] - cx, ch[1] - cz) < 19.0:
+                    break
+                yield
+                t += DT
+            if "l1_cut" not in self.taken:
+                self.taken.add("l1_cut")
+                self.shot("1_cutting", face=(cx, cz - 2))
+            if gs().get("cd"):
+                break
+            yield from self.walk(*back, direct=True, tol=0.8)       # off the wire before it comes back on
+            ch = self.chuck()      # never wait by the wire: it's on his round
+            yield from self.walk(*stage, run=bool(ch and math.hypot(ch[0] - cx, ch[1] - cz) < 24.0))
+
+    def _breaker(self):
+        """Lean on the breaker; moo Chuck north when he's down by the cut; let go and slip off before he gets
+        here; come back once he's gone back to his round."""
+        from breakowt import coop
+        gs = self.gs
+        bx, bz = coop.L1_BREAKER[0], coop.L1_BREAKER[1] + 1.4
+        hides = [(30.0, -30.0), (-2.0, -32.0)]
+        p = self.g.player
+        yield from self.walk(-4.0, -34.0)
+        yield from self.wait_until(lambda: self.chuck() and math.hypot(self.chuck()[0] - bx,
+                                   self.chuck()[1] - bz) > 18.0 and self.chuck()[5] == "", 90,
+                                   "Chuck clear of the breaker")
+        yield from self.walk(bx, bz, tol=0.5)
+        moo_t = 0.0
+        while not gs().get("cd") and gs().get("lv") == 0:
+            ch = self.chuck()
+            if not ch:
+                yield
+                continue
+            d_me = math.hypot(ch[0] - bx, ch[1] - bz)
+            if (ch[5] == "!" and ch[7] == self.me()) or d_me < 14.0:
+                h = max(hides, key=lambda q: math.hypot(q[0] - ch[0], q[1] - ch[1]))
+                self.say("letting go of the breaker: Chuck's coming")
+                yield from self.walk(*h, run=d_me < 9.0)
+                yield from self.wait_until(lambda: self.chuck() and math.hypot(self.chuck()[0] - bx,
+                                           self.chuck()[1] - bz) > 18.0 and self.chuck()[5] == "", 60,
+                                           "Chuck back on his round")
+                yield from self.walk(bx, bz, tol=0.5)
+                continue
+            if math.hypot(p.x - bx, p.z - bz) > 0.9:
+                yield from self.walk(bx, bz, tol=0.5)
+            moo_t -= DT
+            d_cut = math.hypot(ch[0] - coop.L1_CUT[0], ch[1] - coop.L1_CUT[1])
+            o = self.other()
+            cutting = bool(o) and math.hypot(o["x"] - coop.L1_CUT[0], o["z"] - coop.L1_CUT[1]) < 5.0
+            if moo_t <= 0 and cutting and d_cut < 24.0 and d_me < coop.MOO_REACH - 3.0 and ch[5] == "":
+                self.g.input("m")
+                moo_t = 9.0
+                self.say("moo from the breaker, to pull Chuck north")
+                if "decoy" not in self.taken:
+                    self.taken.add("decoy")
+                    yield from self.stand(1.0)
+                    self.shot("1_breaker_moo", face=(ch[0], ch[1]))
+            yield
+
     def _cutters_out(self):
         gs = self.gs()
-        return gs.get("ob") and gs["ob"][1][1]
+        return gs.get("cb", -1) >= 0 or (gs.get("ob") and len(gs["ob"]) > 1 and gs["ob"][1][1])
 
     def _chuck_north(self):
         ch = self.chuck()
@@ -347,7 +433,8 @@ class Bot:
         gs = self.gs
         p = self.g.player
         bl = lambda: gs().get("bl") or [-1] * len(coop.L2_BALES)
-        if any(c == -1 for c in bl()):
+        down = lambda: sum(1 for c in bl() if c != -1)
+        if down() < coop.L2_NEED:
             if host:
                 if p.y < 2.5:
                     bx, bz = coop.L2_BRACE
@@ -359,8 +446,11 @@ class Bot:
                         self.taken.add("l2_lift")
                         yield from self.frames(10)
                         self.shot("2_loft_up", face=(15.5, 9.0))
-                for i, (x, z) in enumerate(coop.L2_BALES):
+                for i, (x, z) in enumerate(coop.L2_BALES[:coop.L2_NEED]):
                     if bl()[i] == -1:
+                        dx, dz = coop.L2_DROPS[i]
+                        yield from self.wait_until(lambda: self.chuck() and self.chuck()[5] == "" and math.hypot(
+                            self.chuck()[0] - dx, self.chuck()[1] - dz) > 46.0, 120, "Chuck too far off to hear")
                         yield from self.walk(x, z - 1.0 if z > 7 else z, tol=0.8, direct=True)
                         yield from self.wait_until(lambda: bl()[i] != -1, 4, f"bale {i} to go over")
                         self.say(f"shoved bale {i}")
@@ -373,10 +463,10 @@ class Bot:
                 self.say("bracing")
                 yield from self.wait_until(lambda: (gs().get("bu") or [0])[0] > 0, 40, "the lift")
                 yield from self.walk(4.0, 24.0, route=[(19.0, -12.0), (4.0, -12.0)])
-                yield from self.wait_until(lambda: all(c != -1 for c in bl()), 90, "the bales down")
-        if len(gs().get("bo") or []) < len(coop.L2_BALES):
+                yield from self.wait_until(lambda: down() >= coop.L2_NEED, 240, "the bales down")
+        if len(gs().get("bo") or []) < coop.L2_NEED:
             if host:
-                while len(gs().get("bo") or []) < len(coop.L2_BALES) and gs().get("lv") == 1:
+                while len(gs().get("bo") or []) < coop.L2_NEED and gs().get("lv") == 1:
                     left = [i for i, c in enumerate(bl()) if c == -2]
                     if not left:
                         yield
@@ -391,14 +481,14 @@ class Bot:
                     if "l2_carry" not in self.taken:
                         self.taken.add("l2_carry")
                         self.overview("2_stairs_overview", (66, 7, -4), (79, 0, 6))
-                    if len(gs().get("bo") or []) < len(coop.L2_BALES):
+                    if len(gs().get("bo") or []) < coop.L2_NEED:
                         yield from self.walk(77.0, 1.0)      # out of his sight by the fence until he's lured off again
                         yield from self.wait_until(self._chuck_north_of_barn, 150, "Chuck lured north again")
                         yield from self.walk(36.0, -9.0, route=[(66.0, 0.0)])
             else:
                 # wait out of sight north-west of the barn; moo him back north if he comes to the yard
                 yield from self.walk(4.0, 24.0)
-                while len(gs().get("bo") or []) < len(coop.L2_BALES) and gs().get("lv") == 1:
+                while len(gs().get("bo") or []) < coop.L2_NEED and gs().get("lv") == 1:
                     ch = self.chuck()
                     if ch and ch[1] < 14 and ch[5] != "!" and math.hypot(ch[0] - p.x, ch[1] - p.z) < 24.0:
                         self.g.input("m")
@@ -471,29 +561,9 @@ class Bot:
         p = self.g.player
         pk = lambda: gs().get("pk") or [coop.L3_PLANK[0], coop.L3_PLANK[1], 90, 0]
         lx, lz, ltop = coop.L3_LOOK[-1]
-        if not gs().get("gt"):
-            if not host:
-                ax, az, _ = coop.L3_LOOK[0]
-                yield from self.walk(ax - 1.4, az, tol=0.5)
-                yield from self.climb_to(ax, az, 0.9)
-                yield from self.climb_to(lx, lz, ltop)
-                self.say("on lookout")
-                if "l3_look" not in self.taken:
-                    self.taken.add("l3_look")
-                    yield from self.frames(15)
-                    ch = self.chuck()
-                    self.shot("3_lookout_sees_chuck", face=(ch[0], ch[1]) if ch else (0.0, 68.0))
-                yield from self.wait_until(lambda: gs().get("gt"), 120, "the gate")
-            else:
-                yield from self.wait_until(lambda: gs().get("lk"), 60, "the lookout")
-                yield from self.walk(coop.L3_LEVER[0] - 1.6, coop.L3_LEVER[1], tol=0.5,
-                                     route=[(-20.0, 44.0), (30.0, 44.0)])
-                self.say("on the lever")
-                yield from self.wait_until(lambda: gs().get("gt"), 20, "the gate to open")
-                if "l3_lever" not in self.taken:
-                    self.taken.add("l3_lever")
-                    self.shot("3_lever_gate_open", face=(0.0, 86.0))
+        ch = self.chuck
         if not gs().get("ld"):
+            # 1. the plank first, both of them, in the dark: go while Chuck's on the far (east) side
             x0, z0 = pk()[0], pk()[1]
             if p.y > 0.5:
                 yield from self.walk(lx - 3.0, lz - 1.5, direct=True)
@@ -501,9 +571,9 @@ class Bot:
             yield from self.walk(*me, route=[(30.0, 44.0), (-20.0, 44.0)] if p.x > 0 else None)
             self.say("at the plank")
             yield from self.wait_until(lambda: (self.other() and math.hypot(self.other()["x"] - pk()[0],
-                                                                            self.other()["z"] - pk()[1]) < 3.0
-                                                 and gs().get("gt")), 120, "the other cow at the plank")
-            yield from self.wait_until(lambda: self.chuck() and self.chuck()[0] > 9, 90, "Chuck on the far side")
+                                                                            self.other()["z"] - pk()[1]) < 3.0),
+                                       120, "the other cow at the plank")
+            yield from self.wait_until(lambda: ch() and ch()[0] > 9, 90, "Chuck on the far side")
             self.say("carrying the plank in the dark")
             gx, gz = coop.L3_GRID
             off = -1.0 if host else 1.0
@@ -519,7 +589,57 @@ class Bot:
                 yield
             yield from self.wait_until(lambda: gs().get("ld") or gs().get("lv") != 2, 20, "the plank to go down")
             self.say("plank laid")
-        yield from self.walk(0.0 + (1.0 if host else -1.0), 94.0, run=True)
+        if not host:
+            # 2. the lookout: up the hay stack while Chuck's east, then call the lever, start down before it clunks
+            if not gs().get("gt"):
+                if p.y < 1.4:
+                    yield from self.wait_until(lambda: ch() and ch()[0] > 9, 90, "Chuck east, to cross to the stack")
+                    ax, az, _ = coop.L3_LOOK[0]
+                    yield from self.walk(ax - 1.4, az, tol=0.5)
+                    yield from self.climb_to(ax, az, 0.9)
+                    yield from self.climb_to(lx, lz, ltop)
+                    self.say("on lookout")
+                    if "l3_look" not in self.taken:
+                        self.taken.add("l3_look")
+                        yield from self.frames(15)
+                        c = ch()
+                        self.shot("3_lookout_sees_chuck", face=(c[0], c[1]) if c else (0.0, 68.0))
+                yield from self.wait_until(lambda: (gs().get("pl") or [0])[0] or gs().get("gt"), 240,
+                                           "the lever cow on the lever")
+                self.say("lever's going: heading for the gate")
+            yield from self.walk(lx - 3.0, lz - 1.5, direct=True)
+        else:
+            # 3. the lever: wait near it till Chuck's on his south leg, then hold it till it clunks
+            if not gs().get("gt"):
+                # straight off the grid while Chuck's still east; along the north side, clear of his north leg
+                if p.x < 10:
+                    yield from self.wait_until(lambda: ch() and ch()[0] > 9, 120, "Chuck east, to cross north of him")
+                    route = [(-8.0, 79.0), (8.0, 85.0), (22.0, 85.0)]
+                    if p.z < 70:
+                        route = [(-30.0, 79.0)] + route
+                    yield from self.walk(coop.L3_LEVER[0] - 1.6, coop.L3_LEVER[1] + 3.0, tol=0.8, route=route)
+                else:
+                    yield from self.walk(coop.L3_LEVER[0] - 1.6, coop.L3_LEVER[1] + 3.0, tol=0.8)
+                yield from self.wait_until(lambda: gs().get("lk") and ch() and ch()[1] < 64.5 and -12 < ch()[0] < 4,
+                                           240, "the lookout's call: Chuck on his south leg")
+                yield from self.walk(coop.L3_LEVER[0] - 1.6, coop.L3_LEVER[1], tol=0.5)
+                self.say("on the lever")
+                yield from self.wait_until(lambda: gs().get("gt"), 20, "the gate to open")
+                if "l3_lever" not in self.taken:
+                    self.taken.add("l3_lever")
+                    self.shot("3_lever_gate_open", face=(0.0, 86.0))
+        # 4. everyone out before the spring pulls it shut (if it shut first: work the lever yourself and run)
+        gx = 0.0 + (1.0 if host else -1.0)
+        if p.x < -5:        # from the lookout: straight along the north side, galloping (Chuck's far south)
+            yield from self.walk(-6.0, 80.0, direct=True, run=True)
+        yield from self.walk(gx, 84.0, tol=1.2, run=not host)
+        if not gs().get("gt") and p.z < coop.L3_OUT_Z:
+            self.say("the gate shut before I got there: back to the lever")
+            yield from self.wait_until(lambda: ch() and ch()[1] < 64.5 and -12 < ch()[0] < 4, 240, "Chuck south")
+            yield from self.walk(coop.L3_LEVER[0] - 1.6, coop.L3_LEVER[1], tol=0.5, route=[(14.0, 82.0)])
+            yield from self.wait_until(lambda: gs().get("gt"), 20, "the gate to open")
+            yield from self.walk(gx, 84.0, tol=1.2, run=True)
+        yield from self.walk(gx, 94.0, direct=True)
         if host and "l3_out" not in self.taken:
             self.taken.add("l3_out")
             self.overview("3_out_overview", (10, 9, 102), (0, 0, 82))

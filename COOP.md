@@ -20,15 +20,22 @@ for each level, and 75 off each time Chuck catches someone (that cow goes back t
 
 1. **Wire Cutters** (morning). Two latches far apart open the pasture gate, but only if both are held at
    the same moment. The bolt cutters are in the tool shed, whose door only stays open while someone stands
-   on the plate outside it, in sight of Chuck's round. Then one cow cuts through the south fence (ten
-   seconds of snipping that Chuck can hear) while the other moos him away from it. Out through the hole.
+   on the plate outside it, in sight of Chuck's round. The south fence is electric: it's only off while one
+   cow stands on the breaker by the barn, and it comes back on a second and a half after she steps off.
+   Cutting a live wire zaps you (lost progress, and Chuck hears it). So one cow holds the breaker and moos
+   Chuck away when he heads for the cutter; the cutter snips only while the breaker is held, and both have
+   to leave their posts when Chuck comes close. Out through the hole.
 2. **Hay Loft** (noon). The loft ramp is boarded up, so one cow braces on the plate under the loft and
-   gives the other a leg up. Up there, shove three bales over the edge; each lands with a thump that brings
-   Chuck to look. Carry them one at a time (slowly) to the east fence while Chuck walks his round past the
+   gives the other a leg up. Up there are four bales; each one shoved over lands with a thump that brings
+   Chuck to look, and a bale he finds lying around he takes back (lose two and the level starts over).
+   Carry three of them one at a time (slowly) to the east fence while Chuck walks his round past the
    farmhouse, stack them into steps, and hop over.
-3. **Lights Out** (night). Chuck has no torch and you can't see him in the dark unless he's close. A cow
-   up on the hay stack lookout can see him and marks him for everyone. Then one cow holds the gate lever
-   while two carry a plank together (it won't move for one) to bridge the cattle grid, and everyone walks out.
+3. **Lights Out** (night). Chuck has no torch and you can't see him in the dark unless he's close. First two
+   cows carry a plank together (it won't move for one) to bridge the cattle grid. Then one cow climbs the
+   hay stack lookout by the grid, which shows Chuck to everyone, while the other sneaks round to the gate
+   lever east of the gate. The lever takes four seconds to clunk, and the gate springs shut 15 seconds
+   later, so the lookout has to call it while Chuck is on the far side and start down before it opens.
+   Everyone has to be through before it shuts.
 
 ## Help in the game
 
