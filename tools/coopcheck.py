@@ -101,6 +101,8 @@ class Bot:
 
     def wait_until(self, cond, timeout=120.0, what=""):
         t = 0.0
+        if self.g.coop is not None and self.g.coop.level == 0:
+            self.g.player.crouch_toggle = True      # waiting in the open pasture: down in the grass
         while not cond():
             yield
             t += DT
@@ -120,6 +122,7 @@ class Bot:
         from ursina import held_keys
         g = self.g
         p = g.player
+        p.crouch_toggle = False
         self.last_pos = (p.x, p.z)
         pts = list(route or []) + [(x, z)]
         t = 0.0
@@ -310,6 +313,7 @@ class Bot:
             self.say("cutting")
             t = 0.0
             while not gs().get("cd") and self._brk_held() and t < 30.0:
+                self.g.player.crouch_toggle = True
                 ch = self.chuck()
                 if ch and math.hypot(ch[0] - cx, ch[1] - cz) < 19.0:
                     break
@@ -355,6 +359,7 @@ class Bot:
                 continue
             if math.hypot(p.x - bx, p.z - bz) > 0.9:
                 yield from self.walk(bx, bz, tol=0.5)
+            p.crouch_toggle = True
             moo_t -= DT
             d_cut = math.hypot(ch[0] - coop.L1_CUT[0], ch[1] - coop.L1_CUT[1])
             o = self.other()

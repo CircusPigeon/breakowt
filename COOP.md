@@ -56,10 +56,14 @@ for each level, and 75 off each time Chuck catches someone (that cow goes back t
 - The checklist (top left) shows each step and its progress.
 - The spots to stand on are trampled patches; what they work moves when someone's there (a gate bar lifts,
   the shed door opens, the breaker's lamp goes green, the lever swings).
-- Chuck: a faint wedge on the ground shows what he can see (18 m and 120 degrees by day, 8.5 m at night).
-  It turns orange when he's noticed something: he stops, turns to stare, and if he loses you he walks over
-  to where he last saw you. Stay in it for a moment and it turns red: he's coming. The meter shows how
-  close he is to making you out.
+- Chuck: by day he sees anything in his line of sight up to 55 m (barns, hay, sheds and walls block him); the
+  farther off you are, the longer he takes to make you out. The wedge on the ground is bright out to 20 m, where
+  he spots you fast, and fades out to his full range. At night he sees 8.5 m (16 m with a torch).
+  He hears moos up to 42 m, a galloping cow 15 m, wire snips 26 m, a zap 32 m, a falling bale 60 m, and the hens
+  80 m; through a wall a sound carries half as far. Crouched (C) and keeping still, you are much harder to make out
+  from far off. He walks over to look. Edges of the screen go red while he's
+  making you out, and throb in a chase.
+- Level 1 also has the hen house (east of the barn): kick its door and the hens keep Chuck busy for a while.
 - H shows a one-line hint. If nobody makes progress for a minute, or Chuck catches cows twice, Moocrates
   offers a hint by himself.
 

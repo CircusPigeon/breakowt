@@ -39,7 +39,8 @@ FRIEND = "cowleen"      # Moocrates, the story's first friend, sees co-op cows o
 STUCK_HINT = 60.0       # seconds with no progress before Moocrates offers a hint
 CATCH_HINT = 2          # ... or this many catches since the last hint
 NEED = 2                # cows a two-cow task needs (fewer if fewer are playing)
-MOO_REACH = 28.0        # how far off Chuck hears a moo in co-op (he sees about half that far by day)
+MOO_REACH = 42.0        # how far off Chuck hears a moo in co-op (half that through a wall)
+GALLOP_REACH = 15.0     # a galloping cow's hooves
 
 LEVELS = [
     dict(key="cutters", name="Wire Cutters", sub="Out through the south fence. Chuck has the only cutters",
@@ -56,7 +57,8 @@ LEVELS = [
                 "The south fence is live. The breaker on the post in the middle of the pasture switches it "
                 "off, but only while a cow leans on it. Cutting is loud and Chuck walks the south fence, so "
                 "whoever's on the breaker moos to pull him north (M), then lets go before he gets there. "
-                "Cutting picks up where you left off; cutting live wire doesn't.",
+                "Cutting picks up where you left off; cutting live wire doesn't. Or kick the hen house door "
+                "(east of the barn): the racket keeps Chuck busy over there for a good while.",
                 "Through the hole you cut. Everyone out."]),
     dict(key="loft", name="Hay Loft", sub="The east fence isn't that tall, if you had something to stand on",
          sky="noon", spawn=(16.0, -22.0, 0.0), par=600,
@@ -99,6 +101,9 @@ L1_CUT = (10.0, -76.4)
 L1_CUT_SECS = 10.0
 L1_OUT_Z = -79.0
 L1_BREAKER = (14.0, -40.0)     # the electric fence's breaker: off only while a cow leans on it
+L1_HENS = (35.3, -29.5)        # the hen house door: kick it and the hens go off like an alarm
+L1_HENS_SECS, L1_HENS_WAIT = 9.0, 30.0   # how long the racket lasts, and before they'll do it again
+L1_HENS_3D = (40.0, 1.2, -29.5)
 L1_LIVE_LAG = 1.5               # seconds the fence takes to come back on after you let go
 L1_ROUTE_SHED = [(3.0, -34.0), (3.0, -15.0), (-11.0, -15.0, 6.0, 0.0), (3.0, -15.0)]   # past the shed door; stops to look at the barn
 # the south fence, then up past the breaker to check the shed and back: he's near the cut about half the time
@@ -170,10 +175,21 @@ def _label(parent, text, y, scale=14):
 # ----------------------------------------------------------------------------------------------------
 # Chuck, co-op edition: same farmer to look at, a much simpler mind, and he watches every cow
 # ----------------------------------------------------------------------------------------------------
-SIGHT_DAY, FOV_DAY = 18.0, 120.0       # how far and how wide Chuck sees by day
-SIGHT_NIGHT = 8.5                       # ... and at night without a torch
-SUSP_NEAR, SUSP_FAR = 2.4, 1.0          # how fast he makes you out (per second, fully seen), within 8 m / beyond
+SIGHT_DAY, FOV_DAY = 55.0, 120.0       # by day he sees anything in his line of sight across the yard...
+SIGHT_NIGHT = 8.5                       # ... at night without a torch, only what's close
+SUSP_NEAR, SUSP_FAR = 2.4, 1.0          # how fast he makes you out (per second, fully seen), within 8 m / to 20 m
+FAR_FROM = 20.0                         # beyond this it takes him longer the farther you are
 NOTICE_AT = 0.25                        # suspicion where he stops and stares
+MUFFLE = 0.5                            # a wall between Chuck and a noise: it carries this fraction as far
+
+
+def susp_rate(d):
+    """How fast Chuck makes out a cow he can see fully, d metres off."""
+    if d < 8:
+        return SUSP_NEAR
+    if d < FAR_FROM:
+        return SUSP_FAR
+    return SUSP_FAR * (FAR_FROM / d) ** 2
 
 
 class CoopChuck(Walker):
@@ -206,6 +222,10 @@ class CoopChuck(Walker):
         self.via = 0
         self.seen_at = None         # where he last saw the cow he's staring at
         self.notice_pid = None
+        self.notice_t = 0.0
+        self.calm_t = 0.0
+        self.linger = 4.0           # how long he stands looking round where he heard something
+        self.step_t = 0.0
         self.cone = make_view_cone()
         self.set_on(False)
 
@@ -292,20 +312,29 @@ class CoopChuck(Walker):
         if not self.g.phys.line_of_sight(eye, (p["x"], 1.0, p["z"]), tuple(ignore)):
             return 0.0, d
         v = 1.0
+        far = d > FAR_FROM
         if p.get("crouch"):
-            v *= 0.5
+            v *= 0.3 if far else 0.5        # down in the grass you're hard to make out from across the yard
+        if far and p.get("spd", 1.0) < 0.5:
+            v *= 0.6                        # ... and a cow standing still is harder to pick out than one moving
         if p.get("gallop"):
             v *= 1.4
         return v, d
 
-    def hear(self, pos, radius):
+    def hear(self, pos, radius, linger=4.0):
+        """A noise at pos that carries radius metres in the open (MUFFLE of that through a wall or a building)."""
         if self.mode in ("off", "chase"):
             return False
-        if math.hypot(pos[0] - self.x, pos[2] - self.z) > radius:
+        d = math.hypot(pos[0] - self.x, pos[2] - self.z)
+        if d > radius:
+            return False
+        if d > radius * MUFFLE and not self.g.phys.line_of_sight((self.x, 1.65, self.z), (pos[0], 1.2, pos[2]),
+                                                                 (self.col,), include_dynamic=False):
             return False
         self.goto((pos[0], 0.0, pos[2]), speed=2.9)
         self.mode = "investigate"
         self.marker = "?"
+        self.linger = linger
         return True
 
     def host_update(self, dt, players, invuln, on_catch):
@@ -323,7 +352,7 @@ class CoopChuck(Walker):
                 v, d = self.sees(p)
             sees_now[pid] = v > 0
             if v > 0:
-                s += v * dt * (SUSP_NEAR if d < 8 else SUSP_FAR)
+                s += v * dt * susp_rate(d)
                 if pid == self.notice_pid or self.notice_pid is None:
                     self.seen_at = (p["x"], p["z"])
             else:
@@ -335,9 +364,11 @@ class CoopChuck(Walker):
         for pid in [k for k in self.susp if k not in players]:
             del self.susp[pid]
         # a glimpse: he stops, turns to stare, and either makes you out or goes to look where you were
-        if self.mode in ("patrol", "return", "guard", "investigate", "look") and best >= NOTICE_AT \
-                and sees_now.get(best_pid):
+        self.calm_t = max(0.0, self.calm_t - dt)
+        if self.mode in ("patrol", "return", "guard", "look") and best >= NOTICE_AT \
+                and sees_now.get(best_pid) and self.calm_t <= 0:
             self.mode = "notice"
+            self.notice_t = 0.0
             self.notice_pid = best_pid
             self.path = []
             self.lost_t = 0.0
@@ -366,8 +397,10 @@ class CoopChuck(Walker):
                     self.susp[self.target] = 0.0
                     self._go_home()
                     self.marker = ""
-                elif self.lost_t > 2.5 or d > 24:
+                elif self.lost_t > 2.5 or d > SIGHT_DAY + 5 or p.get("y", 0.0) > 2.2 or not self.path:
+                    # out of sight, out of reach (up in the loft, on the bales): he gives up, grumbling
                     self.susp[self.target] = 0.5
+                    self.calm_t = 10.0
                     self._go_home()
                     self.marker = "?"
         elif self.mode == "notice":
@@ -376,17 +409,31 @@ class CoopChuck(Walker):
                 want = math.degrees(math.atan2(sa[0] - self.x, sa[1] - self.z))
                 self.yaw += ang_diff(want, self.yaw) * min(1.0, dt * 5.0)
             self.lost_t = 0.0 if sees_now.get(self.notice_pid) else self.lost_t + dt
-            if self.lost_t > 1.2:
-                self.notice_pid = None
+            self.notice_t += dt
+            if self.lost_t > 1.2 or self.notice_t > 2.5:     # lost sight of her, or can't make her out from here
+                if self.lost_t > 1.2:
+                    self.notice_pid = None
                 if sa is not None:
                     self.goto((sa[0], 0.0, sa[1]), speed=2.9)       # where was that cow?
                     self.mode = "investigate"
-                else:
+                if not self.path:               # somewhere he can't walk to (up in the loft): back to his round
+                    self.calm_t = 12.0
+                    self.notice_pid = None
                     self._go_home()
+                    self.marker = ""
         elif self.mode == "investigate":
+            self.repath_t -= dt
+            if self.notice_pid is not None and sees_now.get(self.notice_pid) and self.repath_t <= 0 \
+                    and self.seen_at is not None:       # still has her in sight: keeps walking at her
+                self.repath_t = 1.0
+                self.goto((self.seen_at[0], 0.0, self.seen_at[1]), speed=2.9)
             if not self.path:
                 self.mode = "look"
-                self.look_t = 4.0
+                if self.notice_pid is not None:
+                    self.calm_t = 12.0      # went to look and found nothing: he won't stop for a glimpse for a bit
+                self.notice_pid = None
+                self.look_t = self.linger
+                self.linger = 4.0
         elif self.mode == "look":
             self.look_t -= dt
             self.yaw += math.sin(self.t * 1.3) * 80 * dt
@@ -484,10 +531,20 @@ class CoopChuck(Walker):
         a = 0.2 if mark == "!" else (0.17 if mark == "?" else 0.1)
         col = (1.0, 0.2, 0.15) if mark == "!" else ((1.0, 0.6, 0.15) if mark == "?" else (1.0, 0.92, 0.55))
         c.color = color.rgba(col[0], col[1], col[2], a)
+        if spd > 0.4 and pose in ("walk", "run"):        # his boots on the dirt: you hear him before you see him
+            self.step_t -= dt * spd
+            if self.step_t <= 0:
+                self.step_t = 1.45
+                self.g.audio.play(f"step_dirt_{random.randrange(4)}", vol=0.55, pitch=0.8 + random.random() * 0.1,
+                                  pos=(self.x, 0.2, self.z), rng=26)
         if self.mark.text != mark:
-            if mark and not self.mark.text:
-                self.g.audio.play("dun_dun" if mark == "!" else "ding", vol=0.35 if mark == "?" else 0.5,
-                                  pitch=0.7 if mark == "?" else 1.0, pos=(self.x, 1.6, self.z), rng=40)
+            if mark == "!" and self.mark.text != "!":
+                self.g.audio.play("alert", vol=0.8)
+                self.g.audio.play(f"farmer_angry_{random.randrange(2)}", vol=0.8, pos=(self.x, 1.6, self.z), rng=60)
+            elif mark == "?" and not self.mark.text:
+                self.g.audio.play("question", vol=0.5)
+                self.g.audio.play(f"farmer_question_{random.randrange(2)}", vol=0.7, pos=(self.x, 1.6, self.z),
+                                  rng=45)
             self.mark.text = mark
             self.mark.color = color.rgba(1, 0.25, 0.2, 1) if mark == "!" else color.rgba(1, 0.85, 0.3, 1)
 
@@ -504,17 +561,49 @@ def make_view_cone():
     """What Chuck can see: a faint wedge on the ground in front of him (unit radius, 120 degrees; scaled to his
     range). Yellow when he's calm, orange when something's caught his eye, red in a chase."""
     from panda3d.core import TransparencyAttrib
+    import numpy as np
     half = math.radians(FOV_DAY / 2)
-    pts = [(0.0, 0.0, 0.0)] + [(math.sin(a), 0.0, math.cos(a))
-                               for a in [-half + 2 * half * k / 16 for k in range(17)]]
+    angs = [-half + 2 * half * k / 16 for k in range(17)]
+    inner = FAR_FROM / SIGHT_DAY        # bright out to where he still makes you out quickly
+    verts, cols = [(0.0, 0.0, 0.0)], [(1, 1, 1, 1)]
+    for a in angs:
+        verts.append((inner * math.sin(a), 0.0, inner * math.cos(a)))
+        cols.append((1, 1, 1, 1))
+    for a in angs:
+        verts.append((math.sin(a), 0.0, math.cos(a)))
+        cols.append((1, 1, 1, 0.0))
+    n = len(angs)
+    tris = [(0, 1 + k, 2 + k) for k in range(n - 1)]
+    for k in range(n - 1):
+        i0, i1, o0, o1 = 1 + k, 2 + k, 1 + n + k, 2 + n + k
+        tris += [(i0, o0, o1), (i0, o1, i1)]
+    tris += [(c, b, a) for a, b, c in tris]
     mb = MeshBuilder()
-    mb.poly(pts, color=(1, 1, 1, 1))
+    mb._push(verts, [(0, 1, 0)] * len(verts), [(0, 0)] * len(verts), np.array(cols), tris, mapped=False)
     e = models.part(scene_root(), mb)
     e.set_shader_input("u_unlit", 1.0)
     e.setTransparency(TransparencyAttrib.MAlpha)
     e.setDepthWrite(False)
     e.setBin("transparent", 0)
     e.hide(SHADOW_MASK)
+    e.enabled = False
+    return e
+
+
+def make_danger_edge():
+    """A red glow round the screen's edges (white texture, alpha rises toward the corners; tinted by its color)."""
+    import numpy as np
+    from PIL import Image
+    from ursina import Texture, camera, window
+    size = 256
+    y, x = np.mgrid[0:size, 0:size]
+    r = np.sqrt(((x - size / 2 + 0.5) / (size / 2)) ** 2 + ((y - size / 2 + 0.5) / (size / 2)) ** 2)
+    t = np.clip((r - 0.72) / 0.7, 0, 1)
+    img = np.full((size, size, 4), 255.0)
+    img[..., 3] = t * t * (3 - 2 * t) * 0.6 * 255
+    tx = Texture(Image.fromarray(img.astype(np.uint8), "RGBA"))
+    e = Entity(parent=camera.ui, model="quad", texture=tx, scale=(window.aspect_ratio + 0.02, 1.02), z=0.5,
+               color=color.rgba(0.85, 0.06, 0.03, 0))
     e.enabled = False
     return e
 
@@ -721,6 +810,11 @@ class Coop:
         self.last_zaps = 0
         self.last_lost = 0
         self.last_rs = 0
+        self.last_hens = 0
+        self.hen_k = 0.0
+        self.last_on = []
+        self.danger = make_danger_edge()
+        self.danger_a = 0.0
         self.cols = []              # colliders a level adds (taken out again when it's cleared)
         self.floors = []            # floors on top of the bales it stacks
         self.hidden = []            # world colliders a level switches off (switched back on)
@@ -823,6 +917,7 @@ class Coop:
             r.destroy()
         self.remotes = {}
         self.chuck.destroy()
+        destroy(self.danger)
         g.env.flash = None
         g.ui.set_center_text("")
         g.ui.set_suspicion(0.0, "")
@@ -852,6 +947,7 @@ class Coop:
         self.breaker = None
         self.last_zaps = 0
         self.last_lost = 0
+        self.last_on = []
         for s in self.cols:
             g.phys.remove(s)
         self.cols = []
@@ -950,6 +1046,9 @@ class Coop:
             self.cutters_ent = make_cutters()
             self.ents.append(self.cutters_ent)
             self.ents.append(make_ribbon_post(L1_CUT[0] + 1.3, L1_CUT[1] - 0.2))
+            p = make_plate(*L1_HENS, 1.0, "Hen house")
+            self.plates.append(p)
+            self.ents.append(p)
             p = make_plate(L1_BREAKER[0], L1_BREAKER[1] + 1.4, 1.1, "Breaker")
             self.plates.append(p)
             self.breaker = make_breaker(*L1_BREAKER)
@@ -1065,7 +1164,7 @@ class Coop:
             if self.host:
                 self.chuck.hear(pos, MOO_REACH)
         elif self.host and source == "steps":
-            self.chuck.hear(pos, 10.0)          # only a gallop makes steps you can hear (no bells in co-op)
+            self.chuck.hear(pos, GALLOP_REACH)  # only a gallop makes steps you can hear (no bells in co-op)
         elif self.host and source == "thrown":
             self.chuck.hear(pos, radius)
 
@@ -1266,7 +1365,7 @@ class Coop:
                    # level 1
                    "door": 0, "got": 0, "cut_by": -1, "cut_at": list(L1_CUTTERS) + [0.0], "cut": 0.0, "cut_done": 0,
                    "snip_t": 0.0, "snips": 0, "south": 0, "live": 1, "live_t": 0.0, "zaps": 0, "zap_t": 0.0,
-                   "brk": 0,
+                   "brk": 0, "hens_t": 0.0, "hens_cd": 0.0, "hens": 0, "hens_k": 0.0,
                    # level 2
                    "lift": 0, "lift_t": 0.0, "lift_pid": -1, "up": [],
                    "bales": [-1] * len(L2_BALES), "push_t": [0.0] * len(L2_BALES), "order": [], "lost": 0,
@@ -1308,6 +1407,17 @@ class Coop:
     def _level1(self, dt, players, n, need):
         st = self.st
         play = self.phase == "play"
+        # the hen house: kick the door and the hens squawk the yard down; Chuck goes over to sort them out
+        st["hens_cd"] = max(0.0, st["hens_cd"] - dt)
+        if play and st["hens_cd"] <= 0 and any(self._near(p, L1_HENS, 1.7) for p in players.values()):
+            st["hens"] += 1
+            st["hens_t"], st["hens_cd"], st["hens_k"] = L1_HENS_SECS, L1_HENS_WAIT, 0.0
+        if st["hens_t"] > 0:
+            st["hens_t"] -= dt
+            st["hens_k"] -= dt
+            if st["hens_k"] <= 0:
+                st["hens_k"] = 1.5
+                self.chuck.hear((41.0, 0.0, -29.5), 80.0, linger=8.0)
         # the two latches open the pasture gate
         occ = [[pid for pid, p in players.items() if self._near(p, (x, z), 1.6)] for x, z in L1_LATCHES]
         both = any(a != b for a in occ[0] for b in occ[1]) or (need < 2 and occ[0] and occ[1])
@@ -1352,14 +1462,14 @@ class Coop:
                 st["zaps"] += 1
                 st["zap_t"] = 2.5
                 st["cut"] = max(0.0, st["cut"] - 3.0)
-                self.chuck.hear((L1_CUT[0], 0.0, L1_CUT[1]), 22.0)
+                self.chuck.hear((L1_CUT[0], 0.0, L1_CUT[1]), 32.0)
             elif self._near(p, L1_CUT, 1.6):
                 st["cut"] += dt
                 st["snip_t"] -= dt
                 if st["snip_t"] <= 0:
                     st["snip_t"] = 0.8
                     st["snips"] += 1
-                    self.chuck.hear((L1_CUT[0], 0.0, L1_CUT[1]), 18.0)
+                    self.chuck.hear((L1_CUT[0], 0.0, L1_CUT[1]), 26.0)
                 if st["cut"] >= L1_CUT_SECS:
                     st["cut_done"] = 1
                     st["cut_by"] = -1
@@ -1424,7 +1534,7 @@ class Coop:
             if st["push_t"][i] > 0.6:
                 bl[i] = -2
                 dx, dz = L2_DROPS[i]
-                self.chuck.hear((dx, 0.0, dz), 42.0)    # a bale landing is a thump you hear across the yard
+                self.chuck.hear((dx, 0.0, dz), 60.0)    # a bale landing is a thump you hear across the yard
                 self.score += 50
         # Chuck tidies away a bale he finds lying where it fell; lose more than the spare and it's over
         ch = self.chuck
@@ -1554,7 +1664,7 @@ class Coop:
                 self.gallop_t[pid] = self.gallop_t.get(pid, 0.0) - dt
                 if self.gallop_t[pid] <= 0:
                     self.gallop_t[pid] = 0.6
-                    self.chuck.hear((st["x"], 0.0, st["z"]), 10.0)
+                    self.chuck.hear((st["x"], 0.0, st["z"]), GALLOP_REACH)
         st = self.st
         ob = []
         if self.phase == "wait":
@@ -1613,7 +1723,8 @@ class Coop:
         }
         if lv == 0:
             gs.update({"dr": st["door"], "cb": st["cut_by"], "ca": [round(v, 2) for v in st["cut_at"][:2]],
-                       "cd": st["cut_done"], "sn": st["snips"], "lv1": [st["live"], st["zaps"]]})
+                       "cd": st["cut_done"], "sn": st["snips"], "lv1": [st["live"], st["zaps"]],
+                       "hc": [st["hens"], int(st["hens_t"] > 0)]})
         elif lv == 1:
             gs.update({"bu": [st["lift"], st["up"][-1] if st["up"] else -1], "bl": list(st["bales"]),
                        "bo": list(st["order"]), "bx": st["lost"]})
@@ -1661,7 +1772,9 @@ class Coop:
             elif ph == "play":
                 self._friend_says(L["line"])
             elif ph == "clear":
-                g.audio.play("ding", vol=0.7)
+                g.audio.play("fanfare", vol=0.7)
+                g.audio.play(f"moo_herd_{random.randrange(10)}", vol=0.8)
+                g.player.hop()
                 g.runner.start(g.card("Level cleared!", f"+{gs.get('gn', 0)} points  ·  Score {gs.get('sc', 0)}",
                                       4.5, sting=False), name="coop_card")
             elif ph == "end":
@@ -1695,6 +1808,11 @@ class Coop:
         su = gs.get("su", {}).get(str(me), 0.0)
         chasing_me = len(gs.get("ch", [])) > 7 and gs["ch"][7] == me
         g.ui.set_suspicion(su, "!" if chasing_me else ("?" if su > 0 else ""))
+        # the screen's edges go red while Chuck's making you out, and throb while he's after you
+        want = 0.8 + 0.2 * math.sin(self.t * 9) if chasing_me else min(0.55, max(0.0, su - 0.1) * 0.7)
+        self.danger_a += (want - self.danger_a) * min(1.0, dt * 6)
+        self.danger.color = color.rgba(0.85, 0.06, 0.03, self.danger_a)
+        self.danger.enabled = self.danger_a > 0.01
         # plates, doors, gates and things
         pl_ = g.player
         for p in self.plates:       # a billboard label fills the screen up close: hide it once you're on top of it
@@ -1703,14 +1821,34 @@ class Coop:
                 lab.enabled = 3.2 < math.hypot(p.x - pl_.x, p.z - pl_.z) < 14.0
         on_list = gs.get("pl", [])
         for i, h in enumerate(getattr(self, "hooks", []) if lv == 0 else []):
+            on = bool(i < len(on_list) and on_list[i])
+            was = bool(i < len(self.last_on) and self.last_on[i])
+            if on != was and not gs.get("gt"):
+                g.audio.play("door_creak" if on else "thump", vol=0.5, pitch=1.4 if on else 1.0,
+                             pos=(h.x, 1.2, h.z), rng=25)
             want = -55.0 if (i < len(on_list) and on_list[i]) or gs.get("gt") else 0.0
             h.bar.rotation_x += (want - h.bar.rotation_x) * min(1.0, dt * 8)
+        self.last_on = list(on_list)
         w = g.world
         carrying_me = False
         if lv == 0:
+            hens, loud = (gs.get("hc") or [0, 0])[:2]
+            if hens != self.last_hens:
+                if hens > self.last_hens:
+                    g.audio.play("door_close", vol=0.8, pos=L1_HENS_3D, rng=50)
+                    g.audio.play("squawk", vol=1.0, pos=L1_HENS_3D, rng=70)
+                    g.ui.toast("The hens are going mad. That'll bring Chuck over.")
+                self.last_hens = hens
+            if loud:
+                self.hen_k -= dt
+                if self.hen_k <= 0:
+                    self.hen_k = 0.35 + random.random() * 0.4
+                    g.audio.play(random.choice(["squawk", "cluck_0", "cluck_1", "cluck_2", "bird_flutter"]),
+                                 vol=0.8, pitch=0.9 + random.random() * 0.3, pos=L1_HENS_3D, rng=70)
             if gs.get("gt") and not w.doors["pasture_gate"].is_open:
                 w.doors["pasture_gate"].set_open(True)
-                g.audio.play("ding", vol=0.6)
+                g.audio.play("metal_clang", vol=0.8, pos=(-19.0, 1.2, -35.0), rng=50)
+                g.audio.play("door_creak", vol=0.7, pitch=0.8, pos=(-19.0, 1.2, -35.0), rng=40)
                 g.ui.toast("The pasture gate's open. Now the shed.")
             sd = w.doors["shed_door"]
             if bool(gs.get("dr")) != sd.is_open:
@@ -1807,6 +1945,8 @@ class Coop:
                 w.doors["main_right"].set_open(True)
                 g.audio.play("ding", vol=0.6)
                 g.ui.toast(f"The main gate's open, for {int(L3_GATE_SECS)} seconds. Go!")
+                g.audio.play("metal_clang", vol=0.9, pos=(0.0, 1.5, 86.0), rng=70)
+                g.audio.play("chain", vol=0.6, pitch=0.8, pos=(0.0, 1.5, 86.0), rng=60)
                 if self.lever is not None:
                     self.lever.arm.rotation_x = 35
             elif not gs.get("gt") and w.doors["main_left"].is_open:
