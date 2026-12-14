@@ -10,7 +10,7 @@ import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-TEX_VERSION = "16"
+TEX_VERSION = "17"
 _rng = np.random.default_rng(1987)
 
 FONT_DIRS = [r"C:\Windows\Fonts", "/usr/share/fonts/truetype/dejavu", "/Library/Fonts",
@@ -452,6 +452,15 @@ def centered(d, box, text, fnt, fill, spacing=4):
     x0, y0, x1, y1 = box
     bb = d.multiline_textbbox((0, 0), text, font=fnt, spacing=spacing, align="center")
     w, h = bb[2] - bb[0], bb[3] - bb[1]
+    # shrink to fit: the fallback fonts (e.g. DejaVu Sans Bold where there's no Impact) run wider, and a
+    # sign that ran off both edges read "OWSHE"
+    bw, bh = (x1 - x0) * 0.92, (y1 - y0) * 0.96
+    size = getattr(fnt, "size", None)
+    while size and (w > bw or h > bh) and size > 8 and hasattr(fnt, "font_variant"):
+        size = max(8, int(size * min(bw / max(w, 1), bh / max(h, 1), 0.95)))
+        fnt = fnt.font_variant(size=size)
+        bb = d.multiline_textbbox((0, 0), text, font=fnt, spacing=spacing, align="center")
+        w, h = bb[2] - bb[0], bb[3] - bb[1]
     d.multiline_text(((x0 + x1 - w) / 2 - bb[0], (y0 + y1 - h) / 2 - bb[1]), text, font=fnt, fill=fill,
                      spacing=spacing, align="center")
 

@@ -135,7 +135,8 @@ class CowModel(Entity):
         rb((0, 1.06, 0), (0.92 * sz, 0.8 * sz, 1.68 * sz), 0.22, uv_rect=H)
         rb((0, 1.14, -0.72 * sz), (0.88 * sz, 0.72 * sz, 0.36), 0.16, uv_rect=H)
         rb((0, 0.72, 0.05), (0.8 * sz, 0.22, 1.3 * sz), 0.1, uv_rect=H)
-        rb((0, 1.27, 0.86 * sz), (0.54 * sz, 0.58 * sz, 0.42), 0.14, uv_rect=H)
+        # the neck (narrower than the head with the makeover, or its top shows as a rim round the head)
+        rb((0, 1.27, 0.86 * sz), ((0.44 if MK else 0.54) * sz, 0.58 * sz, 0.42), 0.14, uv_rect=H)
         if MK:
             # a little shoulder hump and hip bones, so the silhouette reads as a cow and not a crate
             rb((0, 1.43, 0.5 * sz), (0.7 * sz, 0.16, 0.5), 0.07, uv_rect=H)
@@ -149,7 +150,16 @@ class CowModel(Entity):
         if self.bell:
             mb.box((0, 1.0, 1.12 * sz), (0.18, 0.2, 0.12), color=BRASS, uv_rect=WHITE)
             mb.box((0, 1.16, 1.06 * sz), (0.5, 0.05, 0.05), color=(0.35, 0.22, 0.12, 1), uv_rect=WHITE)
-        if "shawl" in self.acc:
+        if "shawl" in self.acc and MK:
+            # a blanket draped over the shoulders: a rounded shell a little bigger than the body, so it
+            # follows the curve of the back and only shows above the flanks, with a fringe along each hem
+            mb.soft_box((0, 1.255, 0.45), (0.97 * sz, 0.55, 0.6), radius=0.24, color=(0.55, 0.3, 0.6, 1),
+                        uv_rect=WHITE)
+            for sx in (-1, 1):
+                for i in range(6):
+                    mb.box((sx * (0.46 * sz + 0.012), 1.17, 0.2 + i * 0.1), (0.025, 0.12, 0.03),
+                           color=(0.6, 0.35, 0.65, 1), uv_rect=WHITE)
+        elif "shawl" in self.acc:
             mb.box((0, 1.4, 0.72), (1.0, 0.18, 0.7), color=(0.55, 0.3, 0.6, 1), uv_rect=WHITE)
             for i in range(5):
                 mb.box((-0.4 + i * 0.2, 1.22, 1.0), (0.05, 0.3, 0.05), color=(0.6, 0.35, 0.65, 1), uv_rect=WHITE)
@@ -183,8 +193,7 @@ class CowModel(Entity):
             lrb((0, -0.36, 0), (0.2, 0.72, 0.22), 0.07, uv_rect=leg_uv)
             lrb((0, -0.72, 0.01), (0.23, 0.12, 0.26), 0.035, color=HOOF, uv_rect=WHITE)
             if MK:
-                # a knee, and the split in the hoof
-                lrb((0, -0.34, 0.02), (0.22, 0.12, 0.23), 0.05, uv_rect=leg_uv)
+                # the split in the hoof
                 lm.box((0, -0.72, 0.13), (0.015, 0.11, 0.02), color=(0.08, 0.07, 0.06, 1), uv_rect=WHITE)
             part(pv, lm)
             self.legs.append(pv)
@@ -207,16 +216,18 @@ class CowModel(Entity):
         hm = MeshBuilder()
         MK = makeover_on()
         rb = _rounded(hm, MK)
-        rb((0, 0.02, 0.28), (0.52, 0.52, 0.6), 0.13, uv_rect=H)
+        rb((0, 0.02, 0.28), (0.52, 0.52, 0.6), 0.1, uv_rect=H)
         rb((0, -0.13, 0.65), (0.48, 0.32, 0.24), 0.1, color=PINK, uv_rect=WHITE)
         if MK:
             for nx in (-0.11, 0.11):
                 hm.sphere((nx, -0.1, 0.77), 0.042, color=NOSTRIL, segs=8, rings=5, scale=(1, 0.75, 0.4))
-            hm.box((0, -0.24, 0.765), (0.3, 0.022, 0.02), color=NOSTRIL, uv_rect=WHITE)
-            # a soft brow and a tuft of hair between the ears
-            rb((0, 0.24, 0.38), (0.5, 0.08, 0.3), 0.035, uv_rect=H)
-            for k, (tx, ty) in enumerate([(-0.06, 0.3), (0.03, 0.32), (0.09, 0.29)]):
-                hm.box((tx, ty, 0.3), (0.08, 0.1, 0.06), uv_rect=H, rot=(15, 0, (k - 1) * 25))
+            # the mouth sits up on the flat of the muzzle (lower down it poked out under the rounded edge)
+            hm.soft_box((0, -0.185, 0.766), (0.26, 0.022, 0.02), radius=0.008, color=NOSTRIL, uv_rect=WHITE)
+            # a tuft of hair between the ears, in the hide's base colour
+            tuft = _LID.get(self.hide_key, (0.9, 0.88, 0.85, 1))
+            for k, (tx, ty) in enumerate([(-0.06, 0.29), (0.025, 0.305), (0.09, 0.285)]):
+                hm.sphere((tx, ty, 0.3), 0.055, color=tuft, segs=7, rings=5, scale=(1, 1.25, 0.8),
+                          rot=(15, 0, (k - 1) * 25))
         else:
             for nx in (-0.11, 0.11):
                 hm.box((nx, -0.1, 0.775), (0.08, 0.06, 0.02), color=NOSTRIL, uv_rect=WHITE)
@@ -245,28 +256,39 @@ class CowModel(Entity):
                     hm.cone((sx * 0.5, 0.33, 0.18), 0.04, 0.2, color=HORN, segs=6, rot=(0, 0, -sx * 10))
                 else:
                     hm.cone((sx * 0.16, 0.26, 0.18), 0.055, L, color=HORN, segs=6, rot=(0, 0, -sx * 22))
-        # googly eyes
+        # googly eyes (the makeover sets them a little in and smaller, so they sit on the face instead of
+        # poking out past the rounded sides of the head)
+        EX, ER, EZ = (0.155, 0.097, 0.53) if MK else (0.19, 0.105, 0.52)
         for i, sx in enumerate((-1, 1)):
-            hm.sphere((sx * 0.19, 0.17, 0.52), 0.105, color=EYEW, segs=10, rings=7, scale=(1, 1, 0.55))
+            hm.sphere((sx * EX, 0.17, EZ), ER, color=EYEW, segs=10, rings=7, scale=(1, 1, 0.55))
             ox, oy = self.pupil_off[i]
-            hm.sphere((sx * 0.19 + ox, 0.155 + oy, 0.575), 0.05, color=PUPIL, segs=8, rings=5, scale=(1, 1, 0.5))
+            if MK:
+                ox *= 0.85
+            hm.sphere((sx * EX + ox, 0.155 + oy, EZ + 0.055), 0.05 if not MK else 0.046, color=PUPIL, segs=8,
+                      rings=5, scale=(1, 1, 0.5))
             if MK:
                 # a shine in each eye
-                hm.sphere((sx * 0.19 + ox + 0.018, 0.175 + oy, 0.6), 0.014, color=(1, 1, 1, 1), segs=6, rings=4,
+                hm.sphere((sx * EX + ox + 0.016, 0.173 + oy, EZ + 0.077), 0.013, color=(1, 1, 1, 1), segs=6, rings=4,
                           scale=(1, 1, 0.4))
         self.lids = []
         if MK:
             # eyelids: a pivot at the top of each eye; scaling it down the eye is a blink
             for sx in (-1, 1):
-                pv = Entity(parent=self.head, position=(sx * 0.19, 0.28, 0.52))
+                pv = Entity(parent=self.head, position=(sx * EX, 0.17 + ER + 0.004, EZ))
                 lm = MeshBuilder()
-                lm.sphere((0, -0.11, 0.004), 0.113, color=_LID.get(self.hide_key, (0.9, 0.88, 0.85, 1)), segs=10,
+                lm.sphere((0, -(ER + 0.004), 0.003), ER + 0.004, color=_LID.get(self.hide_key, (0.9, 0.88, 0.85, 1)), segs=10,
                           rings=7, scale=(1, 1, 0.6))
                 part(pv, lm)
-                pv.setScale(1, 0.12, 1)
+                # hidden while the eye is open (squashed flat, the lid showed as a rim along the top of the head)
+                pv.hide()
                 self.lids.append(pv)
         # ear tag
-        if self.tag:
+        if self.tag and MK and self.ears:
+            # on the ear's own pivot, so it moves with the ear instead of floating when the ear flicks
+            tm_ = MeshBuilder()
+            tm_.box((0.19, -0.08, 0.04), (0.02, 0.14, 0.14), uv_rect=uvr(self.tag, 0.05), rot=(0, 0, 18))
+            part(self.ears[1], tm_)
+        elif self.tag:
             hm.box((0.44, 0.06, 0.24), (0.02, 0.14, 0.14), uv_rect=uvr(self.tag, 0.05), rot=(0, 0, 18))
         if "wig" in self.acc:
             W = (0.97, 0.96, 0.93, 1)
@@ -286,7 +308,7 @@ class CowModel(Entity):
                 hm.box((lx, 0.29, lz), (0.1, 0.035, 0.05), color=LG, uv_rect=WHITE,
                        rot=(0, -math.degrees(a) + 35, 15 if k % 2 else -15))
         if "daisy" in self.acc:
-            cx, cy, cz = 0.3, 0.3, 0.12
+            cx, cy, cz = (0.2, 0.3, 0.15) if MK else (0.3, 0.3, 0.12)
             for k in range(7):
                 a = k / 7 * 6.283
                 hm.box((cx + math.cos(a) * 0.07, cy + math.sin(a) * 0.07, cz), (0.07, 0.04, 0.02),
@@ -294,7 +316,7 @@ class CowModel(Entity):
             hm.sphere((cx, cy, cz + 0.01), 0.04, color=(1, 0.8, 0.1, 1), segs=6, rings=4)
         if "clover" in self.acc:
             # a Golden Clover tucked behind the ear: the Garden's currency, worn like a shop sign
-            cx, cy, cz = -0.32, 0.28, 0.14
+            cx, cy, cz = (-0.21, 0.29, 0.15) if MK else (-0.32, 0.28, 0.14)
             G = (1.0, 0.82, 0.15, 1)
             for k in range(3):
                 a = k / 3 * 6.283 + 0.4
@@ -304,8 +326,9 @@ class CowModel(Entity):
                    rot=(0, 0, -15))
         if "glasses" in self.acc:
             for sx in (-1, 1):
-                hm.cylinder((sx * 0.19, 0.17, 0.60), 0.12, 0.02, color=DARK, segs=12, rot=(90, 0, 0), caps=True)
-            hm.box((0, 0.2, 0.61), (0.16, 0.025, 0.02), color=DARK, uv_rect=WHITE)
+                hm.cylinder((sx * EX, 0.17, EZ + 0.08), ER + 0.015, 0.02, color=DARK, segs=12, rot=(90, 0, 0),
+                            caps=True)
+            hm.box((0, 0.2, EZ + 0.09), (max(0.06, 2 * EX - 2 * ER) if MK else 0.16, 0.025, 0.02), color=DARK, uv_rect=WHITE)
         if "bucket" in self.acc:
             # upside down on top of his head, at a jaunty angle, sitting between the horns
             hm.cylinder((0, 0.27, 0.27), 0.17, 0.27, color=METAL, segs=14, radius_top=0.135, rot=(-6, 0, 10))
@@ -314,7 +337,11 @@ class CowModel(Entity):
                 hm.box((sx * 0.17, 0.33, 0.27), (0.02, 0.06, 0.02), color=DARK, uv_rect=WHITE, rot=(0, 0, 10))
             hm.box((0.005, 0.47, 0.27), (0.36, 0.015, 0.015), color=DARK, uv_rect=WHITE, rot=(0, 0, 10))
         if "moustache" in self.acc:
-            hm.box((0, -0.02, 0.78), (0.44, 0.08, 0.05), color=MUSTACHE, uv_rect=WHITE)
+            if MK:
+                # narrower and rounded, to sit on the rounded muzzle instead of past its corners
+                hm.soft_box((0, -0.02, 0.775), (0.38, 0.08, 0.05), radius=0.025, color=MUSTACHE, uv_rect=WHITE)
+            else:
+                hm.box((0, -0.02, 0.78), (0.44, 0.08, 0.05), color=MUSTACHE, uv_rect=WHITE)
         if "chuckhat" in self.acc:
             hm.cylinder((0, 0.27, 0.22), 0.42, 0.03, color=(0.86, 0.75, 0.45, 1), segs=14)
             hm.cylinder((0, 0.29, 0.22), 0.24, 0.2, color=(0.9, 0.78, 0.48, 1), segs=12)
@@ -382,9 +409,12 @@ class CowModel(Entity):
                 e.setHpr(flick * 18 * which * sx, flick * 10 * which, sx * (droop + flick * 30 * which))
             bcyc = 3.2 + seed * 2.6
             bph = (self.t + seed * 5.0) % bcyc
-            lid = 1.0 if bph < 0.13 else 0.12
+            shut = bph < 0.13
             for l in self.lids:
-                l.setScale(1, lid, 1)
+                if shut:
+                    l.show()
+                else:
+                    l.hide()
         swat = 0.0
         cycle = 6.0 + seed * 4.0
         ph = (self.t + seed * 11.0) % cycle
@@ -483,15 +513,27 @@ class FarmerModel(Entity):
         self.hand_r = Entity(parent=self.arms[1], position=(0, -0.68, 0.06))
         self.head = Entity(parent=self.hips, position=(0, 0.92, 0))
         hm = _mb()
+        MK = makeover_on()
+        # finer spheres with the makeover, so where the hair meets the face it's a clean line, not a jagged one
+        hs, hr = (20, 14) if MK else (12, 9)
         hm.box((0, 0.04, 0), (0.18, 0.1, 0.18), color=SKIN, uv_rect=WHITE)
-        hm.sphere((0, 0.26, 0.0), 0.2, color=SKIN, segs=12, rings=9, scale=(0.95, 1.15, 1.0))
+        hm.sphere((0, 0.26, 0.0), 0.2, color=SKIN, segs=hs, rings=hr, scale=(0.95, 1.15, 1.0))
         hm.sphere((0, 0.24, 0.2), 0.065, color=(0.93, 0.55, 0.5, 1), segs=8, rings=5)
         # what's left of his hair, round the back and sides
-        hm.sphere((0, 0.22, -0.04), 0.2, color=(0.42, 0.33, 0.25, 1), segs=12, rings=8, scale=(1.0, 0.75, 0.95))
+        hm.sphere((0, 0.22, -0.04), 0.2, color=(0.42, 0.33, 0.25, 1), segs=hs, rings=hr - 1, scale=(1.0, 0.75, 0.95))
         # huge mustache
-        hm.box((0, 0.16, 0.2), (0.34, 0.08, 0.08), color=MUSTACHE, uv_rect=WHITE)
-        for sx in (-1, 1):
-            hm.box((sx * 0.19, 0.11, 0.18), (0.08, 0.14, 0.07), color=MUSTACHE, uv_rect=WHITE, rot=(0, 0, sx * 15))
+        if MK:
+            # two halves that sweep back round the face (one straight bar floated in front of the cheeks)
+            for sx in (-1, 1):
+                hm.box((sx * 0.075, 0.16, 0.175), (0.17, 0.08, 0.08), color=MUSTACHE, uv_rect=WHITE,
+                       rot=(0, sx * 28, 0))
+                hm.box((sx * 0.148, 0.115, 0.115), (0.07, 0.13, 0.07), color=MUSTACHE, uv_rect=WHITE,
+                       rot=(0, sx * 35, sx * 12))
+        else:
+            hm.box((0, 0.16, 0.2), (0.34, 0.08, 0.08), color=MUSTACHE, uv_rect=WHITE)
+            for sx in (-1, 1):
+                hm.box((sx * 0.19, 0.11, 0.18), (0.08, 0.14, 0.07), color=MUSTACHE, uv_rect=WHITE,
+                       rot=(0, 0, sx * 15))
         for sx in (-1, 1):
             hm.sphere((sx * 0.075, 0.32, 0.18), 0.03, color=PUPIL, segs=6, rings=4)
             hm.box((sx * 0.08, 0.38, 0.18), (0.1, 0.03, 0.03), color=MUSTACHE, uv_rect=WHITE, rot=(0, 0, -sx * 12))

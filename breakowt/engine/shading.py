@@ -103,12 +103,30 @@ float sun_visibility() {
     float edge = min(min(sc.x, 1.0 - sc.x), min(sc.y, 1.0 - sc.y));
     if (edge <= 0.0 || sc.z >= 1.0) return 1.0;
     float z = sc.z - 0.0008;
+#ifdef MAKEOVER
+    // smooth filter over a 4x4 block of shadow texels (tent weights), so shadow edges blend
+    // instead of showing the map's square texels as a sawtooth on grazing walls and signs
+    vec2 tp = sc.xy / u_shadow_texel - 0.5;
+    vec2 b0 = floor(tp);
+    vec2 f = tp - b0;
+    float s = 0.0;
+    for (int j = 0; j < 4; j++) {
+        float wy = j == 0 ? 1.0 - f.y : (j == 3 ? f.y : 1.0);
+        for (int i = 0; i < 4; i++) {
+            float wx = i == 0 ? 1.0 - f.x : (i == 3 ? f.x : 1.0);
+            vec2 uv = (b0 + vec2(float(i) - 0.5, float(j) - 0.5)) * u_shadow_texel;
+            s += wx * wy * step(z, occluder(uv));
+        }
+    }
+    s *= 1.0 / 9.0;
+#else
     float o = u_shadow_texel * 0.75;
     float s = step(z, occluder(sc.xy + vec2(-o, -o)));
     s += step(z, occluder(sc.xy + vec2(o, -o)));
     s += step(z, occluder(sc.xy + vec2(-o, o)));
     s += step(z, occluder(sc.xy + vec2(o, o)));
     s *= 0.25;
+#endif
     // fade out towards the edge of the shadowed area so there's no hard line
     return mix(1.0, s, smoothstep(0.0, 0.06, edge));
 }
