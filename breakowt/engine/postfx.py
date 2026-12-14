@@ -36,16 +36,32 @@ const vec3 LUMA = vec3(0.299, 0.587, 0.114);
 // Colour grade + vignette (visual only). Kept gentle and kept off the darks, so nothing a player
 // needs to spot at night gets harder to see: a touch more colour, a little more contrast in the
 // mids and brights, cool shadows / warm highlights, and corners at most ~12% darker.
+uniform float u_bloom;
+vec3 bright(vec2 p) {
+    vec3 s = texture(u_scene, p).rgb;
+    return s * smoothstep(0.78, 1.0, dot(s, LUMA));
+}
 vec3 grade(vec3 c, vec2 uv) {
     if (u_grade <= 0.0) return c;
+    if (u_bloom > 0.0) {
+        // a soft glow around the brightest things (sky, sunlit hay, lamps): 12 taps on two rings
+        vec2 px = 1.0 / vec2(textureSize(u_scene, 0));
+        vec3 b = vec3(0.0);
+        for (int i = 0; i < 6; i++) {
+            float a = float(i) * 1.0472;
+            vec2 o = vec2(cos(a), sin(a));
+            b += bright(uv + o * px * 5.0) + bright(uv + o.yx * vec2(1.0, -1.0) * px * 13.0) * 0.7;
+        }
+        c += b / 10.2 * 0.4 * u_bloom;
+    }
     float l = dot(c, LUMA);
-    c = max(mix(vec3(l), c, 1.0 + 0.22 * u_grade), 0.0);
+    c = max(mix(vec3(l), c, 1.0 + 0.14 * u_grade), 0.0);
     float k = 0.22 * u_grade * smoothstep(0.15, 0.45, l);
     c = mix(c, c * c * (3.0 - 2.0 * c), k);
-    c += u_grade * (vec3(-0.008, 0.0, 0.016) * (1.0 - l) + vec3(0.024, 0.01, -0.016) * l);
+    c += u_grade * (vec3(-0.008, 0.0, 0.016) * (1.0 - l) + vec3(0.016, 0.008, -0.011) * l);
     vec2 d = (uv - 0.5) * vec2(1.0, 0.85);
     float v = pow(clamp(length(d) * 1.25, 0.0, 1.0), 2.5);
-    c *= 1.0 - 0.2 * u_grade * v;
+    c *= 1.0 - min(0.2 * u_grade, 0.26) * v;
     return clamp(c, 0.0, 1.0);
 }
 void main() {
@@ -89,8 +105,10 @@ void main() {
 def grade_strength():
     """Colour grade + vignette strength. BREAKOWT_GRADE=0 turns it off (handy for before/after shots)."""
     import os
+    from .shading import makeover_on
+    default = "1.45" if makeover_on() else "1"
     try:
-        return max(0.0, min(1.5, float(os.environ.get("BREAKOWT_GRADE", "1"))))
+        return max(0.0, min(2.5, float(os.environ.get("BREAKOWT_GRADE", default))))
     except ValueError:
         return 1.0
 
@@ -163,6 +181,8 @@ class PostFX:
             return
         self.quad.setShaderInput("u_fxaa", 1.0 if fxaa else 0.0)
         self.quad.setShaderInput("u_grade", grade_strength())
+        from .shading import makeover_on
+        self.quad.setShaderInput("u_bloom", 1.0 if makeover_on() and grade_strength() > 0 else 0.0)
         # upscaled: sharpen a little, more the further below native the scene is drawn
         self.quad.setShaderInput("u_sharpen", 0.0 if self.scale >= 0.99 else min(0.6, (1.0 - self.scale) * 1.2))
 

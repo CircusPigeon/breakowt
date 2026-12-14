@@ -43,6 +43,63 @@ _FACES = [
 ]
 
 
+_SOFT_CACHE: dict = {}
+
+
+def _soft_shape(h, r, faces):
+    """The unrotated rounded box with half-size h: vertices, normals, flat face coords, triangles, and per
+    vertex the (min, span) of its face's flat coords for uv_rect mapping."""
+    inner = h - r
+
+    def samples(hh, ii):
+        s = [-hh, -ii - r * 0.414, -ii]
+        if ii > r * 0.5:
+            s += [-ii * 0.33, ii * 0.33]
+        s += [ii, ii + r * 0.414, hh]
+        return np.array(s)
+
+    V, N, F, T, S = [], [], [], [], []
+    k = 0
+    for fi, (nrm, corners) in enumerate(_FACES):
+        if faces is not None and fi not in faces:
+            continue
+        nrm_a = np.array(nrm, dtype=np.float64)
+        ax = int(np.argmax(np.abs(nrm_a)))
+        c = np.array(corners, dtype=np.float64)
+        e_u, e_v = (c[1] - c[0]) / 2, (c[3] - c[0]) / 2
+        iu, iv = int(np.argmax(np.abs(e_u))), int(np.argmax(np.abs(e_v)))
+        su, sv = np.sign(e_u[iu]), np.sign(e_v[iv])
+        us, vs = samples(h[iu], inner[iu]), samples(h[iv], inner[iv])
+        nu, nv = len(us), len(vs)
+        A, B = np.meshgrid(us, vs)            # rows: v, columns: u
+        p = np.zeros((nu * nv, 3))
+        p[:, ax] = nrm_a[ax] * h[ax]
+        p[:, iu] = su * A.ravel()
+        p[:, iv] = sv * B.ravel()
+        q = np.clip(p, -inner, inner)
+        d = p - q
+        dn = np.linalg.norm(d, axis=1, keepdims=True)
+        n_ = np.where(dn > 1e-9, d / np.maximum(dn, 1e-12), nrm_a)
+        V.append(q + n_ * r)
+        N.append(n_)
+        if abs(nrm[1]) > 0.5:
+            uu, vv = p[:, 0], p[:, 2]
+        elif abs(nrm[0]) > 0.5:
+            uu, vv = p[:, 2] * (-nrm[0]), p[:, 1]
+        else:
+            uu, vv = p[:, 0] * nrm[2], p[:, 1]
+        F.append(np.stack([uu, vv], axis=1))
+        su_ = (uu.max() - uu.min()) or 1.0
+        sv_ = (vv.max() - vv.min()) or 1.0
+        S.append(np.tile([uu.min(), su_, vv.min(), sv_], (nu * nv, 1)))
+        jj, ii = np.meshgrid(np.arange(nv - 1), np.arange(nu - 1), indexing="ij")
+        a0 = (k + jj * nu + ii).ravel()
+        T.append(np.stack([a0, a0 + 1, a0 + nu + 1], axis=1))
+        T.append(np.stack([a0, a0 + nu + 1, a0 + nu], axis=1))
+        k += nu * nv
+    return np.concatenate(V), np.concatenate(N), np.concatenate(F), np.concatenate(T), np.concatenate(S)
+
+
 class MeshBuilder:
     def __init__(self):
         self.v: list[np.ndarray] = []
@@ -133,6 +190,36 @@ class MeshBuilder:
         if k:
             self._push(np.concatenate(verts), np.concatenate(norms), np.concatenate(uvs), color, tris,
                        mapped=uv_rect is not None)
+        return self
+
+    def soft_box(self, pos, size, color=(1, 1, 1, 1), rot=(0, 0, 0), radius=0.08, uv_rect=None,
+                 uv_density=0.5, faces=None):
+        """Like box(), but with rounded edges and corners and smooth normals (visual only).
+
+        Each face is a small grid; points near an edge are pushed onto a quarter-round of the given
+        radius, so light rolls over the edges instead of snapping. UVs follow the flat face, so a
+        uv_rect maps exactly as it does on box(). The unrotated shape is cached by size and radius."""
+        h = tuple(float(s) / 2 for s in size)
+        r = min(radius, min(h) * 0.95)
+        if r <= 1e-4:
+            return MeshBuilder.box(self, pos, size, color=color, rot=rot, uv_rect=uv_rect, uv_density=uv_density,
+                                   faces=faces)
+        key = (tuple(round(x, 5) for x in h), round(r, 5), tuple(faces) if faces is not None else None)
+        shape = _SOFT_CACHE.get(key)
+        if shape is None:
+            shape = _SOFT_CACHE[key] = _soft_shape(np.array(h), r, faces)
+        verts, norms, flat, tris, spans = shape
+        R = rot_matrix(*rot) if isinstance(rot, (tuple, list)) else rot_matrix(0, rot, 0)
+        wv = verts @ R.T + np.asarray(pos, dtype=np.float64)
+        wn = norms @ R.T
+        if uv_rect is not None:
+            u0, v0, u1, v1 = uv_rect
+            fu = (flat[:, 0] - spans[:, 0]) / spans[:, 1]
+            fv = (flat[:, 1] - spans[:, 2]) / spans[:, 3]
+            uv = np.stack([u0 + fu * (u1 - u0), v0 + fv * (v1 - v0)], axis=1)
+        else:
+            uv = flat * uv_density
+        self._push(wv, wn, uv, color, tris, mapped=uv_rect is not None)
         return self
 
     def quad(self, pos, size, color=(1, 1, 1, 1), rot=(0, 0, 0), uv_rect=(0, 0, 1, 1), double=False):

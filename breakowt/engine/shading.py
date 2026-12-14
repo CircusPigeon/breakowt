@@ -148,12 +148,40 @@ void main() {
         float hz = vnoise2(q + vec2(0, e) + vec2(u_time * 0.35, u_time * 0.2)) + 0.5 * vnoise2((q + vec2(0, e)) * 2.3 - vec2(u_time * 0.5, 0.0));
         n = normalize(vec3(-(hx - h0) / e * 0.08, 1.0, -(hz - h0) / e * 0.08));
     }
+    float lit_k = 1.0 - u_unlit;
+#ifdef MAKEOVER
+    // ground detail: large soft patches plus fine speckle on upward faces, so fields and floors
+    // don't read as one flat colour (world-space, so it costs no texture memory)
+    if (u_water <= 0.0) {
+        float up = smoothstep(0.55, 0.9, n.y) * lit_k;
+        float patchy = vnoise2(wpos.xz * 0.11) * 0.65 + vnoise2(wpos.xz * 0.37) * 0.35;
+        float speck = vnoise2(wpos.xz * 3.1);
+        base.rgb *= mix(1.0, 0.8 + 0.34 * patchy + 0.1 * (speck - 0.5), up);
+    }
+    float ndl_raw = dot(n, u_sun_dir);
+    // wrapped diffuse: a softer terminator, the painterly look
+    float ndl = max((ndl_raw + 0.3) / 1.3, 0.0);
+    ndl = mix(max(ndl_raw, 0.0), ndl, lit_k);
+#else
     float ndl = max(dot(n, u_sun_dir), 0.0);
+#endif
     float hemi = n.y * 0.5 + 0.5;
     float vis = ndl > 0.0 ? sun_visibility() : 1.0;
+#ifdef MAKEOVER
+    // warm sun, cool shade: shadows pick up the sky's blue, lit faces a little extra warmth
+    vec3 sunc = u_sun_col * vec3(1.05, 1.0, 0.93);
+    vec3 shade = mix(u_amb_ground * vec3(1.05, 1.0, 0.92), u_amb_sky * vec3(0.92, 1.0, 1.12), hemi);
+    vec3 light = shade + sunc * ndl * vis;
+    // bounce light from the ground onto the undersides of things
+    light += u_amb_ground * vec3(0.35, 0.4, 0.2) * clamp(-n.y, 0.0, 1.0) * lit_k;
+#else
     vec3 light = mix(u_amb_ground, u_amb_sky, hemi) + u_sun_col * ndl * vis;
+#endif
     // contact shadow where upright surfaces meet the ground
     float ao = mix(0.62, 1.0, smoothstep(0.0, 0.85, wpos.y));
+#ifdef MAKEOVER
+    ao = mix(0.48, 1.0, smoothstep(0.0, 1.1, wpos.y));
+#endif
     light *= mix(1.0, ao, (1.0 - abs(n.y)) * (1.0 - u_unlit));
     if (u_flash.w > 0.0) {
         vec3 fl = wpos - u_flash_pos;
@@ -179,6 +207,18 @@ void main() {
         }
     }
     vec3 lit = base.rgb * light;
+#ifdef MAKEOVER
+    {
+        // rim light: a sky-coloured edge that lifts characters and props off the background
+        float fres = pow(1.0 - max(dot(n, V), 0.0), 4.0);
+        vec3 rimc = mix(u_sky_hor, u_sun_col, 0.45) * (0.16 + 0.3 * vis * max(dot(-V, u_sun_dir) + 0.2, 0.0));
+        lit += rimc * fres * lit_k * (0.4 + 0.6 * base.rgb);
+        // a soft sheen where the sun catches a surface
+        vec3 H = normalize(u_sun_dir + V);
+        float spec = pow(max(dot(n, H), 0.0), 16.0) * max(ndl_raw, 0.0) * vis;
+        lit += sunc * spec * 0.045 * lit_k;
+    }
+#endif
     vec3 col = mix(lit, base.rgb, u_unlit) + base.rgb * u_emissive;
     if (u_water > 0.0) {
         // sky reflection at grazing angles plus a sun glint
@@ -192,13 +232,33 @@ void main() {
     col = tonemap(col);
     float dist = length(wpos - u_cam);
     float f = clamp((dist - u_fog.x) / max(u_fog.y - u_fog.x, 0.01), 0.0, 1.0);
+#ifdef MAKEOVER
+    // aerial perspective: distant things fade toward the horizon colour, glowing where the sun is
+    vec3 fogc = mix(u_fog_col, u_sky_hor, 0.35);
+    fogc += u_sun_disc * pow(max(dot(-V, u_sun_dir), 0.0), 6.0) * 0.35;
+    float fd = f * f * (3.0 - 2.0 * f);
+    fd = max(fd, clamp((dist - 25.0) / 400.0, 0.0, 0.22));
+    col = mix(col, fogc, fd);
+#else
     col = mix(col, u_fog_col, f * f * (3.0 - 2.0 * f));
+#endif
     frag = vec4(col, base.a);
 }
 """
 
+def makeover_on():
+    """The visual makeover (lighting, sky, particles, grade). BREAKOWT_CLASSIC=1 shows the original look."""
+    import os
+    return os.environ.get("BREAKOWT_CLASSIC", "0") != "1"
+
+
+def _with_makeover(src):
+    return src.replace("#version 140\n", "#version 140\n#define MAKEOVER 1\n", 1) if makeover_on() else src
+
+
 def _variant(src, shadows):
     """The shader source with or without the shadow-map code (a #define after the #version line)."""
+    src = _with_makeover(src)
     return src.replace("#version 140\n", "#version 140\n#define SHADOWS 1\n", 1) if shadows else src
 
 
@@ -296,8 +356,14 @@ void main() {
     vec3 d = normalize(wpos - u_cam);
     float h = d.y;
     vec3 col = mix(u_sky_hor, u_sky_top, pow(clamp(h, 0.0, 1.0), 0.55));
-    col = mix(col, u_sky_ground, clamp(-h * 5.0, 0.0, 1.0));
     float sd = max(dot(d, u_sun_dir), 0.0);
+#ifdef MAKEOVER
+    // deeper zenith, a bright haze band on the horizon, and a broad glow around the sun
+    col = mix(u_sky_hor * 1.08 + vec3(0.03), u_sky_top * 0.92, pow(clamp(h, 0.0, 1.0), 0.42));
+    col += u_sky_hor * 0.18 * exp(-abs(h) * 14.0);
+    col += u_sun_disc * (pow(sd, 4.0) * 0.18 + pow(sd, 24.0) * 0.25) * (1.0 - u_moon * 0.7);
+#endif
+    col = mix(col, u_sky_ground, clamp(-h * 5.0, 0.0, 1.0));
     float disc = u_moon > 0.5 ? smoothstep(0.9993, 0.9996, sd) : smoothstep(0.9990, 0.9994, sd);
     col += u_sun_disc * (disc * 2.5 + pow(sd, 10.0) * 0.3 + pow(sd, 90.0) * 0.4);
     if (u_stars > 0.0 && h > 0.0) {
@@ -311,13 +377,23 @@ void main() {
         float c = vnoise(cp) * 0.55 + vnoise(cp * 2.1) * 0.3 + vnoise(cp * 4.3) * 0.15;
         c = smoothstep(1.0 - u_clouds, 1.05 - u_clouds * 0.6, c) * clamp(h * 6.0, 0.0, 1.0);
         vec3 ccol = mix(u_sky_hor * 1.05 + vec3(0.08), u_sun_disc * 0.25 + u_sky_top * 0.6, 0.35);
+#ifdef MAKEOVER
+        // puffier clouds: bright sunlit tops, shaded bellies, a silver lining toward the sun
+        float c2 = vnoise(cp * 2.1 + vec2(0.07, 0.11)) * 0.6 + vnoise(cp * 4.3 + vec2(0.05)) * 0.4;
+        float lit_c = clamp(0.55 + (c2 - 0.45) * 1.4, 0.0, 1.0);
+        float hl = dot(u_sky_hor, vec3(0.3, 0.5, 0.2));
+        vec3 belly = mix(u_sky_top, vec3(hl), 0.45) * 0.82;
+        vec3 ctop = mix(u_sky_hor, vec3(hl * 1.2), 0.55) + u_sun_disc * 0.08;
+        ccol = mix(belly, ctop, lit_c) + u_sun_disc * pow(sd, 12.0) * 0.12;
+        c = smoothstep(0.0, 1.0, c);
+#endif
         col = mix(col, ccol, c * 0.85);
     }
     frag = vec4(col, 1.0);
 }
 """
 
-SKY_SHADER = Shader(name="sky_shader", language=Shader.GLSL, vertex=SKY_VERT, fragment=SKY_FRAG)
+SKY_SHADER = Shader(name="sky_shader", language=Shader.GLSL, vertex=SKY_VERT, fragment=_with_makeover(SKY_FRAG))
 
 
 def _v(c):
@@ -436,6 +512,11 @@ class Environment:
         self.sky.setDepthWrite(False)
         self.sky.setDepthTest(False)
         no_shadow(self.sky)
+        self.motes = None
+        if makeover_on():
+            from .motes import Motes
+            self.motes = Motes(self.render)
+            no_shadow(self.motes.np)
         self.set_shadows(shadows)
         self._apply()
 
@@ -619,6 +700,8 @@ class Environment:
         r.set_shader_input("u_lamp_pos", lp)
         r.set_shader_input("u_lamp_col", lc)
         self.sky.position = cam
+        if self.motes is not None:
+            self.motes.update(cam, camera.right, camera.up, s)
         self._place_sun()
 
     @property

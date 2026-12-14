@@ -10,7 +10,7 @@ from ursina import Entity, scene
 
 from .engine.assets import tex
 from .engine.meshbuilder import MeshBuilder, rot_matrix
-from .engine.shading import FARM_SHADER, no_shadow
+from .engine.shading import FARM_SHADER, makeover_on, no_shadow
 from .texgen import ATLAS, ATLAS_H, ATLAS_W
 
 
@@ -51,6 +51,36 @@ def blob_shadow(parent, w, d, alpha=0.5, y=0.045):
     e.setBin("transparent", 0)
     no_shadow(e)
     return e
+
+
+def _rounded(mb, on):
+    """box() or, with the makeover, soft_box(): same call shape, plus a corner radius."""
+    def f(pos, size, radius, color=(1, 1, 1, 1), uv_rect=None, rot=(0, 0, 0)):
+        if on:
+            mb.soft_box(pos, size, color=color, rot=rot, radius=radius, uv_rect=uv_rect)
+        else:
+            mb.box(pos, size, color=color, rot=rot, uv_rect=uv_rect)
+    return f
+
+
+# eyelid colour per hide (the hide's base colour, slightly shaded)
+_LID = {"hide_bw": (0.88, 0.86, 0.82, 1), "hide_brown": (0.88, 0.86, 0.82, 1), "hide_black": (0.14, 0.12, 0.12, 1),
+        "hide_gray": (0.7, 0.69, 0.67, 1), "hide_red": (0.48, 0.21, 0.14, 1), "hide_dun": (0.68, 0.55, 0.38, 1)}
+
+
+class _SoftMB(MeshBuilder):
+    """A MeshBuilder whose boxes come out with softly rounded edges (the makeover's people)."""
+    def box(self, pos, size, color=(1, 1, 1, 1), rot=(0, 0, 0), uv_density=0.5, faces=None, uv_mode="local",
+            uv_rect=None):
+        r = min(0.07, 0.3 * min(size))
+        if faces is not None or uv_mode != "local" or r < 0.01:
+            return MeshBuilder.box(self, pos, size, color=color, rot=rot, uv_density=uv_density, faces=faces,
+                                   uv_mode=uv_mode, uv_rect=uv_rect)
+        return self.soft_box(pos, size, color=color, rot=rot, radius=r, uv_rect=uv_rect, uv_density=uv_density)
+
+
+def _mb():
+    return _SoftMB() if makeover_on() else MeshBuilder()
 
 
 def part(parent, mb: MeshBuilder, texture="atlas", **kw):
@@ -100,15 +130,22 @@ class CowModel(Entity):
         sz = 1.1 if self.bull else 1.0
         self.body = Entity(parent=self.rig)
         mb = MeshBuilder()
-        mb.box((0, 1.06, 0), (0.92 * sz, 0.8 * sz, 1.68 * sz), uv_rect=H)
-        mb.box((0, 1.14, -0.72 * sz), (0.88 * sz, 0.72 * sz, 0.36), uv_rect=H)
-        mb.box((0, 0.72, 0.05), (0.8 * sz, 0.22, 1.3 * sz), uv_rect=H)
-        mb.box((0, 1.27, 0.86 * sz), (0.54 * sz, 0.58 * sz, 0.42), uv_rect=H)
+        MK = makeover_on()
+        rb = _rounded(mb, MK)
+        rb((0, 1.06, 0), (0.92 * sz, 0.8 * sz, 1.68 * sz), 0.22, uv_rect=H)
+        rb((0, 1.14, -0.72 * sz), (0.88 * sz, 0.72 * sz, 0.36), 0.16, uv_rect=H)
+        rb((0, 0.72, 0.05), (0.8 * sz, 0.22, 1.3 * sz), 0.1, uv_rect=H)
+        rb((0, 1.27, 0.86 * sz), (0.54 * sz, 0.58 * sz, 0.42), 0.14, uv_rect=H)
+        if MK:
+            # a little shoulder hump and hip bones, so the silhouette reads as a cow and not a crate
+            rb((0, 1.43, 0.5 * sz), (0.7 * sz, 0.16, 0.5), 0.07, uv_rect=H)
+            for hx in (-0.3, 0.3):
+                rb((hx * sz, 1.42, -0.66 * sz), (0.2, 0.12, 0.24), 0.05, uv_rect=H)
         if not self.bull:
-            mb.box((0, 0.6, -0.35), (0.4, 0.2, 0.38), color=PINK, uv_rect=WHITE)
+            rb((0, 0.6, -0.35), (0.4, 0.2, 0.38), 0.08, color=PINK, uv_rect=WHITE)
             for tx in (-0.1, 0.1):
                 for tz in (-0.46, -0.24):
-                    mb.box((tx, 0.46, tz), (0.06, 0.12, 0.06), color=PINK, uv_rect=WHITE)
+                    rb((tx, 0.46, tz), (0.06, 0.12, 0.06), 0.025, color=PINK, uv_rect=WHITE)
         if self.bell:
             mb.box((0, 1.0, 1.12 * sz), (0.18, 0.2, 0.12), color=BRASS, uv_rect=WHITE)
             mb.box((0, 1.16, 1.06 * sz), (0.5, 0.05, 0.05), color=(0.35, 0.22, 0.12, 1), uv_rect=WHITE)
@@ -142,15 +179,24 @@ class CowModel(Entity):
         for lx, lz in [(-0.3, 0.62), (0.3, 0.62), (-0.3, -0.62), (0.3, -0.62)]:
             pv = Entity(parent=self.body, position=(lx * sz, 0.78, lz * sz))
             lm = MeshBuilder()
-            lm.box((0, -0.36, 0), (0.2, 0.72, 0.22), uv_rect=leg_uv)
-            lm.box((0, -0.72, 0.01), (0.23, 0.12, 0.26), color=HOOF, uv_rect=WHITE)
+            lrb = _rounded(lm, MK)
+            lrb((0, -0.36, 0), (0.2, 0.72, 0.22), 0.07, uv_rect=leg_uv)
+            lrb((0, -0.72, 0.01), (0.23, 0.12, 0.26), 0.035, color=HOOF, uv_rect=WHITE)
+            if MK:
+                # a knee, and the split in the hoof
+                lrb((0, -0.34, 0.02), (0.22, 0.12, 0.23), 0.05, uv_rect=leg_uv)
+                lm.box((0, -0.72, 0.13), (0.015, 0.11, 0.02), color=(0.08, 0.07, 0.06, 1), uv_rect=WHITE)
             part(pv, lm)
             self.legs.append(pv)
 
         self.tail = Entity(parent=self.body, position=(0, 1.36, -0.9 * sz))
         tm = MeshBuilder()
-        tm.box((0, -0.36, -0.03), (0.06, 0.72, 0.06), uv_rect=H)
-        tm.box((0, -0.76, -0.03), (0.13, 0.18, 0.13), color=(0.16, 0.13, 0.11, 1), uv_rect=WHITE)
+        if MK:
+            tm.soft_box((0, -0.36, -0.03), (0.06, 0.72, 0.06), radius=0.028, uv_rect=H)
+            tm.sphere((0, -0.8, -0.03), 0.09, color=(0.16, 0.13, 0.11, 1), segs=7, rings=5, scale=(1, 1.5, 1))
+        else:
+            tm.box((0, -0.36, -0.03), (0.06, 0.72, 0.06), uv_rect=H)
+            tm.box((0, -0.76, -0.03), (0.13, 0.18, 0.13), color=(0.16, 0.13, 0.11, 1), uv_rect=WHITE)
         part(self.tail, tm)
 
     def build_head(self):
@@ -159,14 +205,37 @@ class CowModel(Entity):
             c.remove_node()
         H = uvr(self.hide_key, 0.02)
         hm = MeshBuilder()
-        hm.box((0, 0.02, 0.28), (0.52, 0.52, 0.6), uv_rect=H)
-        hm.box((0, -0.13, 0.65), (0.48, 0.32, 0.24), color=PINK, uv_rect=WHITE)
-        for nx in (-0.11, 0.11):
-            hm.box((nx, -0.1, 0.775), (0.08, 0.06, 0.02), color=NOSTRIL, uv_rect=WHITE)
-        hm.box((0, -0.24, 0.77), (0.32, 0.025, 0.02), color=NOSTRIL, uv_rect=WHITE)
+        MK = makeover_on()
+        rb = _rounded(hm, MK)
+        rb((0, 0.02, 0.28), (0.52, 0.52, 0.6), 0.13, uv_rect=H)
+        rb((0, -0.13, 0.65), (0.48, 0.32, 0.24), 0.1, color=PINK, uv_rect=WHITE)
+        if MK:
+            for nx in (-0.11, 0.11):
+                hm.sphere((nx, -0.1, 0.77), 0.042, color=NOSTRIL, segs=8, rings=5, scale=(1, 0.75, 0.4))
+            hm.box((0, -0.24, 0.765), (0.3, 0.022, 0.02), color=NOSTRIL, uv_rect=WHITE)
+            # a soft brow and a tuft of hair between the ears
+            rb((0, 0.24, 0.38), (0.5, 0.08, 0.3), 0.035, uv_rect=H)
+            for k, (tx, ty) in enumerate([(-0.06, 0.3), (0.03, 0.32), (0.09, 0.29)]):
+                hm.box((tx, ty, 0.3), (0.08, 0.1, 0.06), uv_rect=H, rot=(15, 0, (k - 1) * 25))
+        else:
+            for nx in (-0.11, 0.11):
+                hm.box((nx, -0.1, 0.775), (0.08, 0.06, 0.02), color=NOSTRIL, uv_rect=WHITE)
+            hm.box((0, -0.24, 0.77), (0.32, 0.025, 0.02), color=NOSTRIL, uv_rect=WHITE)
+        self.ears = []
         for sx in (-1, 1):
-            hm.box((sx * 0.37, 0.14, 0.2), (0.26, 0.07, 0.15), uv_rect=H, rot=(0, 0, sx * 18))
-            hm.box((sx * 0.37, 0.14, 0.215), (0.2, 0.05, 0.1), color=PINK, uv_rect=WHITE, rot=(0, 0, sx * 18))
+            if MK:
+                # ears on their own pivots so they can flick
+                pv = Entity(parent=self.head, position=(sx * 0.25, 0.14, 0.2))
+                em = MeshBuilder()
+                em.soft_box((sx * 0.12, 0, 0), (0.27, 0.07, 0.16), radius=0.03, uv_rect=H, rot=(0, 0, sx * 18))
+                em.soft_box((sx * 0.13, 0.002, 0.012), (0.2, 0.05, 0.1), radius=0.02, color=PINK, uv_rect=WHITE,
+                            rot=(0, 0, sx * 18))
+                part(pv, em)
+                self.ears.append(pv)
+            else:
+                hm.box((sx * 0.37, 0.14, 0.2), (0.26, 0.07, 0.15), uv_rect=H, rot=(0, 0, sx * 18))
+                hm.box((sx * 0.37, 0.14, 0.215), (0.2, 0.05, 0.1), color=PINK, uv_rect=WHITE,
+                       rot=(0, 0, sx * 18))
         if self.horns:
             L = 0.34 if self.bull else 0.2
             for sx in (-1, 1):
@@ -181,6 +250,21 @@ class CowModel(Entity):
             hm.sphere((sx * 0.19, 0.17, 0.52), 0.105, color=EYEW, segs=10, rings=7, scale=(1, 1, 0.55))
             ox, oy = self.pupil_off[i]
             hm.sphere((sx * 0.19 + ox, 0.155 + oy, 0.575), 0.05, color=PUPIL, segs=8, rings=5, scale=(1, 1, 0.5))
+            if MK:
+                # a shine in each eye
+                hm.sphere((sx * 0.19 + ox + 0.018, 0.175 + oy, 0.6), 0.014, color=(1, 1, 1, 1), segs=6, rings=4,
+                          scale=(1, 1, 0.4))
+        self.lids = []
+        if MK:
+            # eyelids: a pivot at the top of each eye; scaling it down the eye is a blink
+            for sx in (-1, 1):
+                pv = Entity(parent=self.head, position=(sx * 0.19, 0.28, 0.52))
+                lm = MeshBuilder()
+                lm.sphere((0, -0.11, 0.004), 0.113, color=_LID.get(self.hide_key, (0.9, 0.88, 0.85, 1)), segs=10,
+                          rings=7, scale=(1, 1, 0.6))
+                part(pv, lm)
+                pv.setScale(1, 0.12, 1)
+                self.lids.append(pv)
         # ear tag
         if self.tag:
             hm.box((0.44, 0.06, 0.24), (0.02, 0.14, 0.14), uv_rect=uvr(self.tag, 0.05), rot=(0, 0, 18))
@@ -275,6 +359,7 @@ class CowModel(Entity):
             for i in range(4):
                 lr[i] = (-80 if i < 2 else 80) * self.lying
         self.body.setY(by)
+        walk_k = min(1.0, speed / 2.0) if speed > 0.05 else 0.0
         # visual only (no game state, no RNG): a slow breath when standing still, and now and then a
         # quick swat of the tail. The seed just keeps a herd from breathing and swatting in unison.
         seed = getattr(self, "_fx_seed", None)
@@ -283,6 +368,23 @@ class CowModel(Entity):
         still = max(0.0, 1.0 - speed)
         br = math.sin(self.t * (1.4 + seed * 0.4) + seed * 6.28) * 0.014 * still
         self.body.setScale(1.0 + br * 0.6, 1.0 + br, 1.0 + br * 0.25)
+        ears = getattr(self, "ears", None)
+        if ears:
+            # the makeover's livelier cow: the body rolls with its stride, the ears flick, the eyes blink
+            self.body.setR(math.sin(self.phase) * 2.2 * walk_k)
+            ecyc = 4.0 + seed * 3.0
+            eph = (self.t + seed * 7.0) % ecyc
+            flick = math.sin(eph / 0.35 * math.pi) * (1 - eph / 0.35) if eph < 0.35 else 0.0
+            for j, e in enumerate(ears):
+                sx = -1 if j == 0 else 1
+                which = 1.0 if (int((self.t + seed * 7.0) / ecyc) + j) % 2 == 0 else 0.25
+                droop = math.sin(self.t * 0.9 + j * 1.7 + seed * 4) * 4 + walk_k * math.sin(self.phase * 2) * 6
+                e.setHpr(flick * 18 * which * sx, flick * 10 * which, sx * (droop + flick * 30 * which))
+            bcyc = 3.2 + seed * 2.6
+            bph = (self.t + seed * 5.0) % bcyc
+            lid = 1.0 if bph < 0.13 else 0.12
+            for l in self.lids:
+                l.setScale(1, lid, 1)
         swat = 0.0
         cycle = 6.0 + seed * 4.0
         ph = (self.t + seed * 11.0) % cycle
@@ -308,6 +410,8 @@ class CowModel(Entity):
             self.talk_t -= dt
             nod = math.sin(self.talk_t * 18) * 8
         rx = self.graze * 45 + nod + self.head_pitch_extra + math.sin(self.t * 1.3) * 2
+        if getattr(self, "ears", None):
+            rx += math.cos(self.phase * 2) * 4.5 * walk_k   # head bobs with each step
         self.head.setHpr(-self.head_yaw, -rx, 0)
 
 
@@ -345,7 +449,7 @@ class FarmerModel(Entity):
             c.remove_node()
         C = self._colors()
         self.hips = Entity(parent=self.rig, position=(0, 0.95, 0))
-        tm = MeshBuilder()
+        tm = _mb()
         # torso: overalls lower + shirt upper
         tm.box((0, 0.28, 0), (0.58, 0.56, 0.38), color=C["pants"], uv_rect=C["pants_uv"])
         tm.sphere((0, 0.3, 0.13), 0.34, color=C["belly"], segs=12, rings=8, scale=(1.0, 0.9, 0.85))
@@ -362,7 +466,7 @@ class FarmerModel(Entity):
         self.legs = []
         for sx in (-1, 1):
             pv = Entity(parent=self.hips, position=(sx * 0.15, 0.02, 0))
-            lm = MeshBuilder()
+            lm = _mb()
             lm.box((0, -0.44, 0), (0.22, 0.86, 0.24), color=C["pants"], uv_rect=C["pants_uv"])
             lm.box((0, -0.88, 0.06), (0.26, 0.18, 0.38), color=BOOT, uv_rect=WHITE)
             part(pv, lm)
@@ -370,7 +474,7 @@ class FarmerModel(Entity):
         self.arms = []
         for sx in (-1, 1):
             pv = Entity(parent=self.hips, position=(sx * 0.4, 0.84, 0))
-            am = MeshBuilder()
+            am = _mb()
             am.box((0, -0.3, 0), (0.17, 0.62, 0.18), color=C["shirt"] if self.outfit != "underwear" else SKIN,
                    uv_rect=C["shirt_uv"] if self.outfit != "underwear" else WHITE)
             am.sphere((0, -0.66, 0.02), 0.1, color=SKIN, segs=8, rings=6)
@@ -378,7 +482,7 @@ class FarmerModel(Entity):
             self.arms.append(pv)
         self.hand_r = Entity(parent=self.arms[1], position=(0, -0.68, 0.06))
         self.head = Entity(parent=self.hips, position=(0, 0.92, 0))
-        hm = MeshBuilder()
+        hm = _mb()
         hm.box((0, 0.04, 0), (0.18, 0.1, 0.18), color=SKIN, uv_rect=WHITE)
         hm.sphere((0, 0.26, 0.0), 0.2, color=SKIN, segs=12, rings=9, scale=(0.95, 1.15, 1.0))
         hm.sphere((0, 0.24, 0.2), 0.065, color=(0.93, 0.55, 0.5, 1), segs=8, rings=5)
@@ -401,7 +505,7 @@ class FarmerModel(Entity):
         # use straw texture on hat via separate part
         part(self.head, hm)
         if C["hat"] == "straw":
-            sm = MeshBuilder()
+            sm = _mb()
             sm.cylinder((0, 0.42, 0), 0.42, 0.03, color=(1, 1, 1, 1), segs=16, uv_density=2)
             sm.cylinder((0, 0.44, 0), 0.22, 0.2, color=(1, 1, 1, 1), segs=12, radius_top=0.2, uv_density=2)
             part(self.head, sm, texture="straw")

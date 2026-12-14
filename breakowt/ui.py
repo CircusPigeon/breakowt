@@ -34,6 +34,20 @@ SPEAKER_COLORS = {
 }
 
 
+def makeover_ui():
+    from .engine.shading import makeover_on
+    return makeover_on()
+
+
+def gradient_quad(parent, w, h, left, right, **kw):
+    """A quad whose colour runs from `left` to `right` (r, g, b, a) across its width."""
+    from ursina import Mesh
+    m = Mesh(vertices=[(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)],
+             triangles=[(0, 1, 2), (0, 2, 3)],
+             colors=[C(*left), C(*right), C(*right), C(*left)], static=True)
+    return Entity(parent=parent, model=m, scale=(w, h), **kw)
+
+
 def panel(parent, x, y, w, h, col=PANEL, radius=0.02, origin=(0, 0), z=0):
     return Entity(parent=parent, model=Quad(radius=radius, aspect=w / h if h else 1), scale=(w, h),
                   position=(x, y, z), color=col, origin=origin)
@@ -161,11 +175,19 @@ class UI:
         self.day_text = txt(self.hud, "", self.L + 0.03, 0.47, 1.35, BRASS, font=fonts.get("title"))
         self.day_sub = txt(self.hud, "", self.L + 0.03, 0.425, 0.85, DIM)
         self.obj_texts = [txt(self.hud, "", self.L + 0.03, 0.38 - i * 0.034, 0.95, CREAM) for i in range(9)]
+        self.mk = makeover_ui()
+        if self.mk:
+            # a soft shade behind the header so it reads over a bright sky, and a brass rule under it
+            gradient_quad(self.hud, 0.62, 0.2, (0, 0, 0, 0.42), (0, 0, 0, 0), x=self.L + 0.31, y=0.43, z=0.02)
+            Entity(parent=self.hud, model="quad", color=C(0.98, 0.78, 0.25, 0.75), scale=(0.24, 0.0025),
+                   x=self.L + 0.15, y=0.402)
 
         # --- crosshair + prompt
         self.cross = Entity(parent=self.hud, model=Quad(radius=0.5), scale=0.006, color=C(1, 1, 1, 0.6))
         self.prompt_bg = Entity(parent=self.hud, model=Quad(radius=0.3), color=C(0, 0, 0, 0.55), y=-0.12, scale=(0.3, 0.045),
                                 enabled=False)
+        if self.mk:
+            self.prompt_bg.color = C(0.1, 0.08, 0.06, 0.72)
         self.prompt = txt(self.hud, "", 0, -0.12, 1.05, CREAM, origin=(0, 0))
 
         # --- popup subtitle (examine text, moo thoughts)
@@ -206,8 +228,17 @@ class UI:
 
         # --- dialogue box (grows upward with the number of lines; see dlg_show)
         self.dlg = Entity(parent=self.root, enabled=False)
+        self.dlg_deco = None
+        if self.mk:
+            # the makeover's dialogue box: a drop shadow, a brass frame, a warm panel, a speaker-coloured edge
+            self.dlg_deco = dict(
+                shadow=Entity(parent=self.dlg, model="quad", color=C(0, 0, 0, 0.35), z=0.006),
+                frame=Entity(parent=self.dlg, model="quad", color=C(0.86, 0.66, 0.24, 0.9), z=0.004),
+                accent=Entity(parent=self.dlg, model="quad", color=CREAM, z=-0.002),
+                rule=Entity(parent=self.dlg, model="quad", color=C(0.98, 0.78, 0.25, 0.5), z=-0.002),
+            )
         self.dlg_bg = Entity(parent=self.dlg, model=Quad(radius=0.02, aspect=1.25 / 0.2), scale=(1.25, 0.2), position=(0, -0.36),
-                             color=PANEL)
+                             color=C(0.12, 0.09, 0.07, 0.9) if self.mk else PANEL)
         self.dlg_name = txt(self.dlg, "", -0.6, -0.27, 1.25, BRASS, font=fonts.get("ui"))
         self.dlg_text = txt(self.dlg, "", -0.6, -0.31, 1.18, CREAM, font=fonts.get("body"))
         self.dlg_hint = txt(self.dlg, "[Space]", 0.6, -0.44, 0.8, DIM, origin=(0.5, 0))
@@ -500,6 +531,24 @@ class UI:
         self.dlg_bg.model = self._dlg_quads[qk]
         self.dlg_bg.scale = (width, h)
         self.dlg_bg.y = bottom + h / 2
+        if self.dlg_deco:
+            dd = self.dlg_deco
+            for key, pad, dx, dy in (("shadow", 0.006, 0.006, -0.008), ("frame", 0.0035, 0, 0)):
+                fk = (key, width, h)
+                if fk not in self._dlg_quads:
+                    self._dlg_quads[fk] = Quad(radius=0.022, aspect=(width + pad * 2) / (h + pad * 2))
+                e = dd[key]
+                e.model = self._dlg_quads[fk]
+                e.scale = (width + pad * 2, h + pad * 2)
+                e.x, e.y = dx, bottom + h / 2 + dy
+            sc = SPEAKER_COLORS.get(name, CREAM) if name else C(0.86, 0.66, 0.24, 1)
+            dd["accent"].color = sc
+            dd["accent"].scale = (0.006, max(0.01, h - 0.03))
+            dd["accent"].x, dd["accent"].y = -width / 2 + 0.018, bottom + h / 2
+            dd["rule"].enabled = bool(name)
+            dd["rule"].scale = (min(0.3, width * 0.3), 0.002)
+            dd["rule"].x = -width / 2 + 0.04 + min(0.3, width * 0.3) / 2
+            dd["rule"].y = top - 0.04 * scale
         self.dlg_name.y = top - 0.012
         self.dlg_text.y = top - (0.045 * scale if name else 0.018)
         self.dlg_hint.y = bottom + 0.018

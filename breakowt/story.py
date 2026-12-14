@@ -19,7 +19,7 @@ from .game import aim_camera
 from .interact import Handler, Interactable
 from .items import ITEMS
 from .npc import FRIENDS, HERD_NAMES
-from .ui import C, CREAM, BRASS, DIM, PANEL, PANEL_LIGHT, txt
+from .ui import C, CREAM, BRASS, DIM, PANEL, PANEL_LIGHT, gradient_quad, makeover_ui, txt
 from . import models
 
 
@@ -459,12 +459,26 @@ class Story(DayScripts):
         self.title_root = r
         A = g.ui.aspect
         # a soft dark band behind the menu so it reads over the bright sky
-        Entity(parent=r, model="quad", color=C(0, 0, 0, 0.35), scale=(0.62, 1.2), x=-A / 2 + 0.36, z=0.5)
+        mk = makeover_ui()
+        if mk:
+            # a band that fades out to the right instead of a hard-edged box, and a vignette along the bottom
+            gradient_quad(r, 1.0, 1.2, (0.03, 0.02, 0.015, 0.72), (0.03, 0.02, 0.015, 0.0), x=-A / 2 + 0.5, z=0.5)
+            sh = Text("BREAKOWT", parent=r, x=-A / 2 + 0.08 + 0.006, y=0.34 - 0.008, scale=5.2, color=C(0, 0, 0, 0.55),
+                      origin=(-0.5, 0), z=0.1)
+            if g.fonts.get("title"):
+                sh.font = g.fonts["title"]
+        else:
+            Entity(parent=r, model="quad", color=C(0, 0, 0, 0.35), scale=(0.62, 1.2), x=-A / 2 + 0.36, z=0.5)
         t = Text("BREAKOWT", parent=r, x=-A / 2 + 0.08, y=0.34, scale=5.2, color=C(0.98, 0.95, 0.86, 1),
                  origin=(-0.5, 0))
         if g.fonts.get("title"):
             t.font = g.fonts["title"]
-        Text("SEVEN DAYS TO STEAK", parent=r, x=-A / 2 + 0.09, y=0.25, scale=1.5, color=BRASS, origin=(-0.5, 0))
+        if mk:
+            Entity(parent=r, model="quad", color=C(0.98, 0.78, 0.25, 0.9), scale=(0.44, 0.003),
+                   x=-A / 2 + 0.09 + 0.22, y=0.285)
+            Text("SEVEN DAYS TO STEAK", parent=r, x=-A / 2 + 0.09, y=0.25, scale=1.5, color=BRASS, origin=(-0.5, 0))
+        else:
+            Text("SEVEN DAYS TO STEAK", parent=r, x=-A / 2 + 0.09, y=0.25, scale=1.5, color=BRASS, origin=(-0.5, 0))
         opts = []
         save = g.load_save()
         if not save_has_progress(save):
@@ -490,6 +504,10 @@ class Story(DayScripts):
         for i, (label, cb) in enumerate(opts):
             b = Button(parent=r, text=label, x=-A / 2 + 0.3, y=0.1 - i * gap, scale=(0.46, bh),
                        color=PANEL_LIGHT, radius=0.25, text_origin=(-0.5, 0))
+            if mk:
+                # a brass tick at the button's left edge that shows when it's lit
+                b._tick = Entity(parent=b, model=Quad(radius=0.5), color=C(0.98, 0.78, 0.25, 1),
+                                 scale=(0.012, 0.5), x=-0.5 - 0.025, z=-0.01, enabled=False)
             b.text_entity.x = -0.45
             # the clickable area reaches halfway into the gaps, so there are no dead strips between buttons
             b.collider = BoxCollider(b, center=Vec3(0, 0, 0), size=Vec3(1, gap / bh, 1))
@@ -512,6 +530,10 @@ class Story(DayScripts):
         for k, b in enumerate(self.title_buttons):
             b.color = C(0.98, 0.78, 0.25, 0.95) if k == i else PANEL_LIGHT
             b.text_color = C(0.1, 0.08, 0.05, 1) if k == i else CREAM
+            if getattr(b, "_tick", None) is not None:
+                b._tick.enabled = k == i
+                if k != i:
+                    b.color = C(0.13, 0.1, 0.08, 0.82)
         self.title_lit = i
 
     def _title_unhover(self, i):
