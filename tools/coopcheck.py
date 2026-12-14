@@ -289,7 +289,7 @@ class Bot:
         k = max(0.0, min(1.0, ((ch[0] - ax) * vx + (ch[1] - az) * vz) / (vx * vx + vz * vz)))
         d_run = math.hypot(ch[0] - (ax + k * vx), ch[1] - (az + k * vz))
         d_brk = math.hypot(ch[0] - coop.L1_BREAKER[0], ch[1] - coop.L1_BREAKER[1])
-        return math.hypot(ch[0] - bx, ch[1] - bz) > 20.0 and d_run > 15.0 and d_brk > 16.0
+        return math.hypot(ch[0] - bx, ch[1] - bz) > 22.0 and d_run > 19.0 and d_brk > 21.0
 
     def _cutter(self):
         """Wait out of sight; cut only while the breaker's held and Chuck's far off; back off the wire the
@@ -344,7 +344,7 @@ class Bot:
                 yield
                 continue
             d_me = math.hypot(ch[0] - bx, ch[1] - bz)
-            if (ch[5] == "!" and ch[7] == self.me()) or d_me < 14.0:
+            if (ch[5] == "!" and ch[7] == self.me()) or d_me < 19.0:
                 h = max(hides, key=lambda q: math.hypot(q[0] - ch[0], q[1] - ch[1]))
                 self.say("letting go of the breaker: Chuck's coming")
                 yield from self.walk(*h, run=d_me < 9.0)

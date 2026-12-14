@@ -49,8 +49,9 @@ LEVELS = [
          friend=(-27.5, -39.0, 300.0),
          line="Chuck's bolt cutters are in the tool shed. The south fence is weak by the red ribbon. And mind "
               "that fence: Chuck wired it up last spring.",
-         hints=["The pasture gate has two latches. Stand on both at the same moment, one cow on each.",
-                "The shed door only stays open while a cow stands on the plate outside it. One holds, the other "
+         hints=["The pasture gate is barred at two posts, far apart. Each bar lifts while a cow leans her head on "
+                "it; lift both at the same moment, one cow at each post.",
+                "The shed door only stays open while a cow leans on it from outside. One holds, the other "
                 "goes in for the cutters on the back wall. Watch for Chuck walking past the shed.",
                 "The south fence is live. The breaker on the post in the middle of the pasture switches it "
                 "off, but only while a cow leans on it. Cutting is loud and Chuck walks the south fence, so "
@@ -169,6 +170,12 @@ def _label(parent, text, y, scale=14):
 # ----------------------------------------------------------------------------------------------------
 # Chuck, co-op edition: same farmer to look at, a much simpler mind, and he watches every cow
 # ----------------------------------------------------------------------------------------------------
+SIGHT_DAY, FOV_DAY = 18.0, 120.0       # how far and how wide Chuck sees by day
+SIGHT_NIGHT = 8.5                       # ... and at night without a torch
+SUSP_NEAR, SUSP_FAR = 2.4, 1.0          # how fast he makes you out (per second, fully seen), within 8 m / beyond
+NOTICE_AT = 0.25                        # suspicion where he stops and stares
+
+
 class CoopChuck(Walker):
     POSES = ("idle", "walk", "run", "look")
 
@@ -197,11 +204,21 @@ class CoopChuck(Walker):
         self.pause_yaw = 0.0
         self.paused_here = False
         self.via = 0
+        self.seen_at = None         # where he last saw the cow he's staring at
+        self.notice_pid = None
+        self.cone = make_view_cone()
         self.set_on(False)
+
+    def sight(self):
+        """(range, field of view) right now."""
+        if self.night:
+            return (16.0 if self.torch else SIGHT_NIGHT), FOV_DAY
+        return SIGHT_DAY, FOV_DAY
 
     def set_on(self, on):
         self.model.enabled = on
         self.col.enabled = on
+        self.cone.enabled = on
         if not on:
             self.mode = "off"
             self.path = []
@@ -263,11 +280,9 @@ class CoopChuck(Walker):
         if d < 2.0:
             return 1.0, d
         ang = abs(ang_diff(math.degrees(math.atan2(dx, dz)), self.yaw))
-        if self.night:
-            rng = 16.0 if (self.torch and ang < 26) else 6.5
-            fov = 100.0
-        else:
-            rng, fov = 14.0, 100.0
+        rng, fov = self.sight()
+        if self.night and self.torch and ang >= 26:
+            rng = SIGHT_NIGHT
         if d > rng or ang > fov / 2:
             return 0.0, d
         eye = (self.x, 1.65, self.z)
@@ -308,15 +323,25 @@ class CoopChuck(Walker):
                 v, d = self.sees(p)
             sees_now[pid] = v > 0
             if v > 0:
-                s += v * dt * (1.6 if d < 6 else 0.55)
+                s += v * dt * (SUSP_NEAR if d < 8 else SUSP_FAR)
+                if pid == self.notice_pid or self.notice_pid is None:
+                    self.seen_at = (p["x"], p["z"])
             else:
-                s -= 0.3 * dt
+                s -= 0.25 * dt
             s = max(0.0, min(1.0, s))
             self.susp[pid] = s
             if s > best:
                 best, best_pid = s, pid
         for pid in [k for k in self.susp if k not in players]:
             del self.susp[pid]
+        # a glimpse: he stops, turns to stare, and either makes you out or goes to look where you were
+        if self.mode in ("patrol", "return", "guard", "investigate", "look") and best >= NOTICE_AT \
+                and sees_now.get(best_pid):
+            self.mode = "notice"
+            self.notice_pid = best_pid
+            self.path = []
+            self.lost_t = 0.0
+            self.marker = "?"
         if self.mode != "chase" and best >= 1.0:
             self.mode = "chase"
             self.target = best_pid
@@ -345,6 +370,19 @@ class CoopChuck(Walker):
                     self.susp[self.target] = 0.5
                     self._go_home()
                     self.marker = "?"
+        elif self.mode == "notice":
+            sa = self.seen_at
+            if sa is not None:
+                want = math.degrees(math.atan2(sa[0] - self.x, sa[1] - self.z))
+                self.yaw += ang_diff(want, self.yaw) * min(1.0, dt * 5.0)
+            self.lost_t = 0.0 if sees_now.get(self.notice_pid) else self.lost_t + dt
+            if self.lost_t > 1.2:
+                self.notice_pid = None
+                if sa is not None:
+                    self.goto((sa[0], 0.0, sa[1]), speed=2.9)       # where was that cow?
+                    self.mode = "investigate"
+                else:
+                    self._go_home()
         elif self.mode == "investigate":
             if not self.path:
                 self.mode = "look"
@@ -393,7 +431,7 @@ class CoopChuck(Walker):
             self.pose = speed_pose
         else:
             self.cur_speed = 0.0
-            self.pose = "look" if self.mode == "look" else "idle"
+            self.pose = "look" if self.mode in ("look", "notice") else "idle"
         self._apply()
 
     def _go_home(self):
@@ -408,9 +446,12 @@ class CoopChuck(Walker):
     def state_block(self):
         if self.mode == "off":
             return []
+        rng, fov = self.sight()
+        if self.night and self.torch:
+            rng = SIGHT_NIGHT       # the cone shows what he sees all round; the torch beam shows itself
         return [round(self.x, 2), round(self.z, 2), round(self.yaw % 360, 1), round(self.cur_speed, 1),
                 self.POSES.index(self.pose) if self.pose in self.POSES else 0, self.marker, int(self.torch),
-                self.target if self.mode == "chase" and self.target is not None else -1]
+                self.target if self.mode == "chase" and self.target is not None else -1, rng, fov]
 
     # ---- both sides: draw from the block ----------------------------------------------------------
     def show(self, dt, blk, host):
@@ -435,24 +476,77 @@ class CoopChuck(Walker):
             self.model.set_tool("flashlight" if torch else None)
         self.torch = bool(torch)
         self.model.animate(dt, spd if pose in ("walk", "run") else 0.0, pose if pose != "run" else "walk")
+        c = self.cone
+        c.position = (self.x, 0.07, self.z)
+        c.rotation_y = self.yaw
+        if len(blk) > 9:
+            c.scale = (blk[8], 1, blk[8])
+        a = 0.2 if mark == "!" else (0.17 if mark == "?" else 0.1)
+        col = (1.0, 0.2, 0.15) if mark == "!" else ((1.0, 0.6, 0.15) if mark == "?" else (1.0, 0.92, 0.55))
+        c.color = color.rgba(col[0], col[1], col[2], a)
         if self.mark.text != mark:
+            if mark and not self.mark.text:
+                self.g.audio.play("dun_dun" if mark == "!" else "ding", vol=0.35 if mark == "?" else 0.5,
+                                  pitch=0.7 if mark == "?" else 1.0, pos=(self.x, 1.6, self.z), rng=40)
             self.mark.text = mark
             self.mark.color = color.rgba(1, 0.25, 0.2, 1) if mark == "!" else color.rgba(1, 0.85, 0.3, 1)
 
     def destroy(self):
         self.g.phys.remove(self.col)
         destroy(self.model)
+        destroy(self.cone)
 
 
 # ----------------------------------------------------------------------------------------------------
 # props
 # ----------------------------------------------------------------------------------------------------
-def make_plate(x, z, r=1.5, label=""):
+def make_view_cone():
+    """What Chuck can see: a faint wedge on the ground in front of him (unit radius, 120 degrees; scaled to his
+    range). Yellow when he's calm, orange when something's caught his eye, red in a chase."""
+    from panda3d.core import TransparencyAttrib
+    half = math.radians(FOV_DAY / 2)
+    pts = [(0.0, 0.0, 0.0)] + [(math.sin(a), 0.0, math.cos(a))
+                               for a in [-half + 2 * half * k / 16 for k in range(17)]]
     mb = MeshBuilder()
-    mb.cylinder((0, 0.0, 0), r, 0.06, color=PLATE_OFF, segs=28, caps=True)
-    mb.cylinder((0, 0.0, 0), r * 0.82, 0.08, color=(0.9, 0.78, 0.45, 1), segs=28, caps=True)
+    mb.poly(pts, color=(1, 1, 1, 1))
+    e = models.part(scene_root(), mb)
+    e.set_shader_input("u_unlit", 1.0)
+    e.setTransparency(TransparencyAttrib.MAlpha)
+    e.setDepthWrite(False)
+    e.setBin("transparent", 0)
+    e.hide(SHADOW_MASK)
+    e.enabled = False
+    return e
+
+
+def scene_root():
+    from ursina import scene
+    return scene
+
+
+def make_plate(x, z, r=1.5, label=""):
+    """Where a cow has to stand: a patch of trampled straw and earth (no glow; what it works shows it's working)."""
+    mb = MeshBuilder()
+    mb.disk((0, 0.03, 0), r, r * 0.85, color=(0.42, 0.31, 0.18, 1), segs=20)
+    mb.disk((0, 0.04, 0), r * 0.7, r * 0.6, color=(0.72, 0.6, 0.32, 1), segs=16)
     e = _ent(mb, position=(x, 0.0, z))
-    e.label = _label(e, label, 1.3) if label else None
+    e.label = _label(e, label, 1.6, scale=10) if label else None
+    e.no_glow = True
+    return e
+
+
+def make_hook_post(x, z, yaw=0.0):
+    """A gate post with a wooden drop-bar a cow lifts with her head: the bar swings up while she's leaning on it."""
+    mb = MeshBuilder()
+    mb.box((0, 0.75, 0), (0.2, 1.5, 0.2), color=WOODC, uv_rect=models.WHITE)
+    mb.box((0, 1.0, 0.13), (0.12, 0.22, 0.06), color=(0.3, 0.3, 0.32, 1), uv_rect=models.WHITE)
+    e = _ent(mb, position=(x, 0, z), rotation_y=yaw)
+    bar = MeshBuilder()
+    bar.box((0, 0, 0.55), (0.12, 0.1, 1.1), color=DARKWOOD, uv_rect=models.WHITE)
+    bar.box((0, -0.08, 1.05), (0.1, 0.18, 0.08), color=(0.35, 0.35, 0.38, 1), uv_rect=models.WHITE)
+    pivot = Entity(parent=e, position=(0, 1.05, 0.12))
+    models.part(pivot, bar)
+    e.bar = pivot
     return e
 
 
@@ -745,6 +839,7 @@ class Coop:
     def _clear_level(self):
         g = self.g
         w = g.world
+        self.hooks = []
         for e in self.ents:
             destroy(e)
         self.ents = []
@@ -842,10 +937,13 @@ class Coop:
         g.env.set_preset(SKY[L["sky"]])
         g.ambience("night" if L["sky"] == "night" else "day")
         if lv == 0:
-            for (x, z), name in zip(L1_LATCHES, ("Latch A", "Latch B")):
-                p = make_plate(x, z, 1.5, name)
+            self.hooks = []
+            for (x, z) in L1_LATCHES:
+                p = make_plate(x, z, 1.5, "Gate hook")
                 self.plates.append(p)
-                self.ents += [p, make_post(-18.6, z, 90)]
+                h = make_hook_post(-18.6, z, -90)       # the bar reaches out over the patch
+                self.hooks.append(h)
+                self.ents += [p, h]
             p = make_plate(*L1_SHED_PLATE, 1.1, "Hold the door")
             self.plates.append(p)
             self.ents.append(p)
@@ -1602,12 +1700,11 @@ class Coop:
         for p in self.plates:       # a billboard label fills the screen up close: hide it once you're on top of it
             lab = getattr(p, "label", None)
             if lab is not None:
-                lab.enabled = math.hypot(p.x - pl_.x, p.z - pl_.z) > 3.2
-        for p, on in zip(self.plates, gs.get("pl", [])):
-            for c in p.children:
-                if hasattr(c, "set_shader_input"):
-                    c.set_shader_input("u_emissive", 0.7 if on else 0.0)
-            p.set_shader_input("u_emissive", 0.7 if on else 0.0)
+                lab.enabled = 3.2 < math.hypot(p.x - pl_.x, p.z - pl_.z) < 14.0
+        on_list = gs.get("pl", [])
+        for i, h in enumerate(getattr(self, "hooks", []) if lv == 0 else []):
+            want = -55.0 if (i < len(on_list) and on_list[i]) or gs.get("gt") else 0.0
+            h.bar.rotation_x += (want - h.bar.rotation_x) * min(1.0, dt * 8)
         w = g.world
         carrying_me = False
         if lv == 0:

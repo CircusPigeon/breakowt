@@ -31,8 +31,8 @@ Same farm, same Chuck. The story cows and the herd sit out, except Moocrates, wh
 of each level with a line about what to do. Everyone shares one score: points for each step, a time bonus
 for each level, and 75 off each time Chuck catches someone (that cow goes back to the start).
 
-1. **Wire Cutters** (morning). Two latches far apart open the pasture gate, but only if both are held at
-   the same moment. The bolt cutters are in the tool shed, whose door only stays open while someone stands
+1. **Wire Cutters** (morning). The pasture gate is barred at two posts far apart; each bar lifts while a cow
+   leans her head on it, and both have to be up at the same moment. The bolt cutters are in the tool shed, whose door only stays open while someone stands
    on the plate outside it, in sight of Chuck's round. The south fence is electric: it's only off while one
    cow stands on the breaker by the barn, and it comes back on a second and a half after she steps off.
    Cutting a live wire zaps you (lost progress, and Chuck hears it). So one cow holds the breaker and moos
@@ -54,8 +54,12 @@ for each level, and 75 off each time Chuck catches someone (that cow goes back t
 
 - Each level opens with a card and Moocrates' line; E next to him says it again.
 - The checklist (top left) shows each step and its progress.
-- The plates to stand on glow when someone's on them; Chuck shows ? and ! over his head, and the meter
-  shows how close he is to spotting you.
+- The spots to stand on are trampled patches; what they work moves when someone's there (a gate bar lifts,
+  the shed door opens, the breaker's lamp goes green, the lever swings).
+- Chuck: a faint wedge on the ground shows what he can see (18 m and 120 degrees by day, 8.5 m at night).
+  It turns orange when he's noticed something: he stops, turns to stare, and if he loses you he walks over
+  to where he last saw you. Stay in it for a moment and it turns red: he's coming. The meter shows how
+  close he is to making you out.
 - H shows a one-line hint. If nobody makes progress for a minute, or Chuck catches cows twice, Moocrates
   offers a hint by himself.
 
