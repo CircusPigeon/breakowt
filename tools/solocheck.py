@@ -159,6 +159,35 @@ def main():
     check(bool(c().gs.get("fl")), "the yard light over the lever starts on")
     run(bot.walk(*coop.L3_FUSE, tol=0.5, timeout=120))
     check(until(lambda: not c().gs.get("fl"), 150), "held the fuse box: the yard light goes out")
+    if len(coop.LEVELS) > 3:
+        # the truck (level 4): one cow on the push bar, the other out the back door to the wedge, then the hole
+        c()._host_level(3)
+        check(until(lambda: c().gs.get("lv") == 3 and c().gs.get("ph") == "play", 300), "level 4 starts")
+        chuck_off()
+        steps(10)
+        run(bot.walk(*coop.L4_PUSH, tol=0.5, direct=True))
+        check(until(lambda: c().gs.get("bk"), 60), "the push bar opens the back door")
+        g.input("tab")
+        steps(3)
+        run(bot.walk(74.6, coop.PLANT_BACK, tol=0.6, direct=True))
+        run(bot.walk(77.6, coop.PLANT_BACK, tol=0.6, direct=True))
+        check(p.x > 76.4, "out through the back door")
+        run(bot.walk(*coop.L4_WEDGE, tol=0.5, direct=True))
+        check(until(lambda: c().gs.get("wd"), 150), "held the wedge: the door stays open")
+        harness.shot(app, str(Path(shots) / "solo_5_wedged"))
+        g.input("tab")
+        steps(3)
+        for xz in ((74.6, coop.PLANT_BACK), (77.6, coop.PLANT_BACK), (78.0, -52.0)):
+            run(bot.walk(*xz, tol=0.7, direct=True))
+        gx, gz = coop.L1_CUT
+        run(bot.walk(gx, gz + 0.8, tol=0.8, timeout=120))
+        run(bot.walk(gx, gz - 5.0, direct=True))
+        g.input("tab")          # and the other cow, from the wedge, the same way
+        steps(3)
+        run(bot.walk(78.0, -52.0, tol=0.7, direct=True))
+        run(bot.walk(gx, gz + 0.8, tol=0.8, timeout=120))
+        run(bot.walk(gx, gz - 5.0, direct=True))
+        check(until(lambda: c().phase != "play" or c().gs.get("ph") != "play", 300), "both through the hole: level 4 done")
     print("SOLOCHECK " + ("OK" if not fails else "FAILED: " + "; ".join(fails)), flush=True)
     os._exit(0 if not fails else 1)
 

@@ -21,6 +21,7 @@ Levels (each one a few stages long, each with its own two-cow trick and its own 
 from __future__ import annotations
 
 import getpass
+import os
 import math
 import random
 import socket
@@ -98,6 +99,31 @@ LEVELS = [
                 "both head for the gate together. Don't gallop near Chuck: he hears hooves.",
                 "Over the plank and out the main gate, everyone."]),
 ]
+
+LEVEL4 = dict(
+    key="truck", name="The Truck", sub="Shut in the processing plant. The truck comes at dawn",
+    sky="night", spawn=(64.0, -41.0, 90.0), par=480,
+    hint="Look around before you ask Moocrates (E next to him). The big door's chained; the staff door at the "
+         "back isn't.",
+    friend=(70.0, -46.5, 20.0),
+    line="The truck comes for us at dawn. The back door only opens while somebody leans on its push bar, and "
+         "Chuck's got his torch tonight. The hole you cut in the south fence is still there.",
+    hints=["The back door only opens while a cow leans on the push bar inside. One holds it, the other slips out.",
+           "Outside, by the door, there's a wedge on a lever. Hold it till it clunks and the door stays open for "
+           "good. Chuck will hear it.",
+           "Chuck's torch sees a long way straight ahead and hardly at all to the sides. Wait behind the plant "
+           "till it's pointed away, then run for the hole in the south fence.",
+           "Through the hole in the south fence, everyone, before the truck comes."])
+if os.environ.get("BREAKOWT_COOP_L4", "0") == "1":
+    LEVELS.append(LEVEL4)
+
+# level 4: the plant's back door (push bar inside, wedge lever outside), then out through the cut in the south fence
+PLANT_BACK = -35.9      # (world.PLANT_BACK) z of the middle of the plant's back door
+L4_PUSH = (74.7, -37.6)
+L4_WEDGE = (78.0, -40.5)
+L4_WEDGE_SECS = 3.0
+L4_TRUCK = 420.0
+L4_ROUTE = [(48.0, -28.0), (48.0, -60.0), (28.0, -71.0), (-6.0, -71.0), (28.0, -63.0), (48.0, -56.0)]
 
 # level 1: the pasture gate's two latches, the shed's spring door, the cutters, and the weak spot in the south fence
 L1_RESPAWN = (-31.0, -35.0, 90.0)
@@ -1032,7 +1058,7 @@ class Coop:
         self.hidden = []
         self.steps_laid = 0
         self.gap_open = False
-        for name in ("pasture_gate", "shed_door", "barn_left", "barn_right", "main_left", "main_right"):
+        for name in ("pasture_gate", "shed_door", "barn_left", "barn_right", "main_left", "main_right", "plant_back"):
             w.doors[name].set_open(False, instant=True)
         w.colliders["cattle_grid"].enabled = True
         w.colliders["loft_rail"].enabled = True
@@ -1210,6 +1236,18 @@ class Coop:
             self.plank_ent = make_plank()
             self.ents.append(self.plank_ent)
             self.ents.append(make_flag(-3.0, L3_OUT_Z + 3))
+        elif lv == 3:
+            p = make_plate(*L4_PUSH, 1.0, "Push bar")
+            self.plates.append(p)
+            self.ents.append(p)
+            self.lever = make_lever(L4_WEDGE[0] + 1.3, L4_WEDGE[1])
+            p = make_plate(*L4_WEDGE, 1.1, "Wedge")
+            self.plates.append(p)
+            self.ents += [self.lever, p]
+            self.ents.append(make_ribbon_post(L1_CUT[0] + 1.3, L1_CUT[1] - 0.2))
+            self._open_gap("south", L1_CUT[0] - 1.1, L1_CUT[0] + 1.1, 0.0)     # the hole you cut, still there
+            self.last_bk = 0
+            self.last_wd = 0
         self.level = lv
         self.last_bales = None
         self._place_friend(lv)
@@ -1499,7 +1537,9 @@ class Coop:
                    "bales": [-1] * len(L2_BALES), "push_t": [0.0] * len(L2_BALES), "order": [], "lost": 0,
                    # level 3
                    "look": 0, "lever_t": 0.0, "plank": [L3_PLANK[0], L3_PLANK[1], 90.0, 0], "laid": 0,
-                   "open_t": 0.0, "opens": 0, "out": [], "flood": 1, "fuse_t": 0.0}
+                   "open_t": 0.0, "opens": 0, "out": [], "flood": 1, "fuse_t": 0.0,
+                   # level 4
+                   "back": 0, "bopen": 0, "wedge_t": 0.0, "wedged": 0, "truck": L4_TRUCK, "out4": []}
         self.invuln = {}
         self.gs_level = lv
         ch = self.chuck
@@ -1507,8 +1547,10 @@ class Coop:
             ch.start_patrol(L1_ROUTE_SHED, night=False)
         elif lv == 1:
             ch.start_patrol(L2_ROUTE, night=False)
-        else:
+        elif lv == 2:
             ch.start_patrol(L3_ROUTE, night=True, torch=False)
+        else:
+            ch.start_patrol(L4_ROUTE, night=True, torch=True)
         self._set_phase(phase)
 
     def _catch(self, pid):
@@ -1724,6 +1766,46 @@ class Coop:
             return [], False
         return ob, laid >= L2_NEED and out == n
 
+    def _level4(self, dt, players, n, need):
+        st = self.st
+        play = self.phase == "play"
+        on_push = any(self._near(p, L4_PUSH, 1.1) for p in players.values())
+        on_wedge = any(self._near(p, L4_WEDGE, 1.2) for p in players.values())
+        st["plate"] = [int(on_push), int(on_wedge)]
+        if not st["wedged"] and play:
+            st["wedge_t"] = st["wedge_t"] + dt if on_wedge else max(0.0, st["wedge_t"] - dt * 2)
+            if st["wedge_t"] > L4_WEDGE_SECS:
+                st["wedged"] = 1
+                self.score += 100
+                self.chuck.hear((77.5, 0.0, -38.0), 30.0)
+        back = int(on_push or bool(st["wedged"]))
+        if back and not st["back"] and not st["bopen"]:
+            st["bopen"] = 1
+            self.score += 100
+            self.chuck.hear((76.5, 0.0, PLANT_BACK), 22.0)    # the door's first creak
+        st["back"] = back
+        if play:
+            st["truck"] -= dt
+            if st["truck"] <= 0:
+                self.retry_note = "Headlights in the yard: the truck's here. You're back in the plant."
+                self._host_level(3, "intro")
+                return [], False
+        for pid, p in players.items():
+            if p["z"] < L1_OUT_Z and p["x"] < 40.0 and pid not in st["out4"]:
+                st["out4"].append(pid)
+        outn = sum(1 for pid in players if pid in st["out4"])
+        outside = any(p["x"] > 76.4 or p["z"] < -50.5 for p in players.values()) or st["wedged"]
+        tr = max(0, int(st["truck"]))
+        ob = [["Out the back door: the push bar holds it open", bool(outside)]]
+        if outside:
+            ob.append([f"Wedge it open from outside ({min(int(st['wedge_t']), int(L4_WEDGE_SECS))}/"
+                       f"{int(L4_WEDGE_SECS)} s)", bool(st["wedged"])])
+        if st["wedged"]:
+            ob.append([f"Through the hole in the south fence ({outn}/{n})", False])
+        ob.append([f"The truck comes at dawn: {tr // 60}:{tr % 60:02d}", False])
+        st["stage"] = 0 if not outside else (1 if not st["wedged"] else (2 if outn < n else 3))
+        return ob, bool(st["wedged"]) and outn == n
+
     def _level3(self, dt, players, n, need):
         st = self.st
         play = self.phase == "play"
@@ -1842,7 +1924,7 @@ class Coop:
                 self.lt += dt
             self._last_players = players
             self.chuck.host_update(dt, players, self.invuln, self._catch)
-            ob, done = (self._level1, self._level2, self._level3)[lv](dt, players, n, need)
+            ob, done = (self._level1, self._level2, self._level3, self._level4)[lv](dt, players, n, need)
             if self.phase == "play" and not done:
                 # stuck? anything that moves the level on counts as progress
                 pk = st["plank"]
@@ -1888,6 +1970,8 @@ class Coop:
         elif lv == 2:
             gs.update({"fl": st["flood"], "lk": st["look"], "ld": int(st["laid"]), "ot": round(st["open_t"], 1),
                        "pk": [round(v, 2) for v in st["plank"][:3]] + [st["plank"][3]]})
+        elif lv == 3:
+            gs.update({"bk": st["back"], "wd": st["wedged"]})
         self.gs = gs
 
     # ---------------------------------------------------------------- everyone: draw what the host says
@@ -2187,6 +2271,21 @@ class Coop:
                     self.last_look = look
                     if look:
                         g.ui.toast("Lookout's up: you can all see Chuck now.")
+        if lv == 3:
+            bk, wd = int(bool(gs.get("bk"))), int(bool(gs.get("wd")))
+            door = w.doors["plant_back"]
+            if bool(bk) != door.is_open:
+                door.set_open(bool(bk))
+                g.audio.play("door_creak" if bk else "door_close", vol=0.7, pos=(76.2, 1.2, PLANT_BACK), rng=30)
+            if wd != self.last_wd:
+                self.last_wd = wd
+                if wd:
+                    g.audio.play("metal_clang", vol=0.9, pos=(78.5, 1.0, -40.5), rng=40)
+                    g.ui.toast("Wedged! The back door's staying open. Now the hole in the south fence.")
+            if self.lever is not None:
+                pl = gs.get("pl") or []
+                want = 35.0 if wd else (0.0 if len(pl) > 1 and pl[1] else -35.0)
+                self.lever.arm.rotation_x += (want - self.lever.arm.rotation_x) * min(1.0, dt * 6)
         self.carry_mul = 0.6 if carrying_me else 1.0
         # HUD
         L = LEVELS[lv]

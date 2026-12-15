@@ -196,7 +196,7 @@ class Bot:
                 lv_seen = lv
                 self.say(f"level {lv + 1} starts, score {gs.get('sc')}")
             try:
-                yield from (self.level1, self.level2, self.level3)[lv]()
+                yield from (self.level1, self.level2, self.level3, self.level4)[lv]()
             except Caught:
                 self.say("caught by Chuck, back to the start")
                 yield from self.frames(10)
@@ -670,6 +670,51 @@ class Bot:
             self.taken.add("l3_out")
             self.overview("3_out_overview", (10, 9, 102), (0, 0, 82))
         yield from self.wait_until(lambda: gs().get("ph") != "play" or gs().get("lv") != 2, 30, "the level to end")
+
+
+    def level4(self):
+        from breakowt import coop
+        gs = self.gs
+        host = self.role == "host"
+        p = self.g.player
+        ch = self.chuck
+        door_in, door_out = (74.6, coop.PLANT_BACK), (77.6, coop.PLANT_BACK)
+        if not gs().get("wd"):
+            if not host:
+                # the guest leans on the push bar; the host slips out and wedges the door
+                yield from self.walk(*coop.L4_PUSH, tol=0.5, direct=True)
+                self.say("on the push bar")
+                yield from self.wait_until(lambda: gs().get("wd") or gs().get("lv") != 3, 150, "the door wedged")
+            else:
+                if p.x < 76.3:
+                    yield from self.walk(*door_in, tol=0.6, direct=True)
+                    yield from self.wait_until(lambda: gs().get("bk"), 90, "the back door open")
+                    yield from self.walk(*door_out, tol=0.6, direct=True)
+                yield from self.walk(*coop.L4_WEDGE, tol=0.5, direct=True)
+                self.say("on the wedge")
+                yield from self.wait_until(lambda: gs().get("wd") or gs().get("lv") != 3, 30, "the wedge")
+                if "l4_wedge" not in self.taken:
+                    self.taken.add("l4_wedge")
+                    self.shot("4_wedged", face=(76.0, coop.PLANT_BACK))
+        if p.x < 76.3 and p.z > -50.5:
+            yield from self.walk(*door_in, tol=0.6, direct=True)
+            yield from self.walk(*door_out, tol=0.6, direct=True)
+        # behind the plant till Chuck's torch is well away from the hole, then gallop for it
+        yield from self.walk(78.0, -52.0 - (0.0 if host else 1.5), tol=0.7, direct=True)
+        gx, gz = coop.L1_CUT
+
+        def clear():
+            c = ch()
+            return bool(c) and c[5] != "!" and math.hypot(c[0] - gx, c[1] - gz) > 26.0 and \
+                math.hypot(c[0] - p.x, c[1] - p.z) > 22.0 and not (c[0] > 36.0 and c[1] < -50.0)
+        yield from self.wait_until(clear, 240, "Chuck's torch away from the hole")
+        self.say("running for the hole")
+        yield from self.walk(gx + (0.4 if host else -0.4), gz + 0.8, run=True, timeout=90)
+        yield from self.walk(gx + (0.4 if host else -0.4), gz - 5.0, direct=True)
+        if host and "l4_out" not in self.taken:
+            self.taken.add("l4_out")
+            self.overview("4_out_overview", (10, 8, -88), (10, 0, -72))
+        yield from self.wait_until(lambda: gs().get("ph") != "play" or gs().get("lv") != 3, 30, "the level to end")
 
 
 def player(role, shots, size, fps):
