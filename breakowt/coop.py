@@ -44,13 +44,15 @@ GALLOP_REACH = 15.0     # a galloping cow's hooves
 
 LEVELS = [
     dict(key="cutters", name="Wire Cutters", sub="Out through the south fence. Chuck has the only cutters",
-         sky="morning", spawn=(-31.0, -35.0, 90.0), par=420,
+         sky="morning", spawn=(-52.0, -5.0, 180.0), par=480,
          hint="Look around before you ask Moocrates (E next to him). The south fence has a weak spot by the "
               "red ribbon, and Chuck keeps his tools in the shed.",
-         friend=(-27.5, -39.0, 300.0),
-         line="Chuck's bolt cutters are in the tool shed. The south fence is weak by the red ribbon. And mind "
+         friend=(-41.0, -7.0, 240.0),
+         line="Chuck bars the cowshed from outside, he thinks. The bar's on the inside. Chuck's bolt cutters are in the tool shed. The south fence is weak by the red ribbon. And mind "
               "that fence: Chuck wired it up last spring.",
-         hints=["The pasture gate is barred at two posts, far apart. Each bar lifts while a cow leans her head on "
+         hints=["The cowshed doors have a bar at the west end and a bolt at the east end, too far apart for one "
+                "cow. One lifts the bar, the other slides the bolt, at the same moment.",
+                "The pasture gate is barred at two posts, far apart. Each bar lifts while a cow leans her head on "
                 "it; lift both at the same moment, one cow at each post.",
                 "The shed door only stays open while a cow leans on it from outside. One holds, the other "
                 "goes in for the cutters on the back wall. Watch for Chuck walking past the shed.",
@@ -82,12 +84,15 @@ LEVELS = [
          hint="Look around before you ask Moocrates (E next to him). The way out is the main gate, past the "
               "cattle grid.",
          friend=(-40.0, 53.5, 120.0),
-         line="His torch battery's dead, so he's walking his round in the dark and listening. You won't see "
+         line="His torch battery's dead, so he's walking his round in the dark and listening. The yard light "
+              "by the gate lever's on, though, and he'll see anyone under it. You won't see "
               "him coming either, unless somebody's up high. The main gate's lever is east of the gate, and "
               "the gate's on a spring: it won't stay open long.",
          hints=["Cows can't cross the cattle grid. There's a plank on the pile west of the grid; it takes two "
                 "to carry, and it bridges the grid. Lay it before you open the gate.",
                 "Hop up the hay stack by the grid: from up there you can see Chuck, and so can everyone. The "
+                "yard light over the lever runs off the fuse box on the farmhouse's west wall: hold it till it "
+                "pops and the light dies, but Chuck comes to see why, so don't hang about. The "
                 "lever is east of the gate. Hold it until it clunks; the lookout says when Chuck's far off.",
                 "The gate only stays open a few seconds. The lookout starts down before it clunks, and you "
                 "both head for the gate together. Don't gallop near Chuck: he hears hooves.",
@@ -95,6 +100,9 @@ LEVELS = [
 ]
 
 # level 1: the pasture gate's two latches, the shed's spring door, the cutters, and the weak spot in the south fence
+L1_RESPAWN = (-31.0, -35.0, 90.0)
+CS_BAR = (-55.5, -10.4)          # inside the cowshed's front doors: the bar's lifted at the west end...
+CS_BOLT = (-48.5, -10.4)         # ... and the bolt slid at the east end, both at once
 L1_LATCHES = [(-21.5, -26.0), (-21.5, -44.0)]
 L1_SHED_PLATE = (-1.9, -25.2)
 L1_CUTTERS = (-10.4, -24.6)
@@ -130,6 +138,11 @@ L3_PLANK = (-30.0, 71.0)
 L3_GRID = (0.0, 78.0)
 L3_OUT_Z = 89.5
 L3_ROUTE = [(-14.0, 62.0), (14.0, 62.0), (16.0, 74.0), (-16.0, 74.0)]
+L3_FUSE = (42.8, 46.0)   # the farmhouse fuse box, on its west wall: hold it and the yard light over the lever pops
+L3_FUSE_SECS = 2.0
+L3_FLOOD = (31.0, 80.2)  # the floodlight pole by the gate lever
+L3_LIT = (32.0, 76.5, 13.0)   # x, z, radius of the patch it lights (Chuck sees you in there from far off)
+LIT_SIGHT = 30.0
 L3_SEE = 8.0            # how close Chuck has to be in the dark before you see him without a lookout
 
 SKY = {"morning": "morning", "noon": "noon", "night": "night"}
@@ -305,6 +318,9 @@ class CoopChuck(Walker):
         rng, fov = self.sight()
         if self.night and self.torch and ang >= 26:
             rng = SIGHT_NIGHT
+        for (lx, lz, lr) in getattr(self, "lit", ()):
+            if math.hypot(p["x"] - lx, p["z"] - lz) < lr:
+                rng = max(rng, LIT_SIGHT)      # standing under a yard light: he sees you from across the yard
         if d > rng or ang > fov / 2:
             return 0.0, d
         eye = (self.x, 1.65, self.z)
@@ -745,6 +761,55 @@ def make_boards(x0, x1, z, y):
     return _ent(mb, position=(0, y, z))
 
 
+def make_floodlight(x, z):
+    """A pole with a floodlight on top, pointing down at the gate lever."""
+    mb = MeshBuilder()
+    mb.box((0, 2.9, 0), (0.18, 5.8, 0.18), color=WOODC, uv_rect=models.WHITE)
+    mb.box((0, 5.7, -0.5), (0.1, 0.1, 1.0), color=(0.3, 0.3, 0.32, 1), uv_rect=models.WHITE)
+    mb.box((0, 5.6, -1.0), (0.6, 0.35, 0.4), color=(0.25, 0.25, 0.27, 1), uv_rect=models.WHITE)
+    e = _ent(mb, position=(x, 0, z))
+    g = MeshBuilder()
+    g.box((0, 5.42, -1.0), (0.5, 0.04, 0.3), color=(1.0, 0.97, 0.85, 1), uv_rect=models.WHITE)
+    e.glass = _ent(g, position=(x, 0, z))
+    return e
+
+
+def make_fuse_box(x, z):
+    """A grey fuse box on the farmhouse's west wall."""
+    mb = MeshBuilder()
+    mb.box((0, 1.45, 0), (0.12, 0.7, 0.55), color=(0.55, 0.57, 0.6, 1), uv_rect=models.WHITE)
+    mb.box((0.0, 2.6, 0), (0.06, 1.6, 0.06), color=(0.15, 0.15, 0.15, 1), uv_rect=models.WHITE)
+    mb.box((-0.07, 1.6, 0.0), (0.02, 0.12, 0.3), color=(0.95, 0.75, 0.2, 1), uv_rect=models.WHITE)
+    return _ent(mb, position=(x, 0, z))
+
+
+def make_cowshed_doors():
+    """The cowshed's two front doors (closed across x -58..-46 at z -12), a bar across them inside and a bolt."""
+    leaves = []
+    for hx, sgn in ((-58.0, 1), (-46.0, -1)):
+        mb = MeshBuilder()
+        mb.box((sgn * 3.0, 1.7, 0), (5.9, 3.4, 0.12), color=(0.55, 0.17, 0.13, 1), uv_rect=models.WHITE)
+        for y in (0.5, 2.9):
+            mb.box((sgn * 3.0, y, 0.08), (5.8, 0.18, 0.05), color=WOODC, uv_rect=models.WHITE)
+        mb.box((sgn * 3.0, 1.7, 0.09), (0.16, 2.6, 0.05), color=WOODC, uv_rect=models.WHITE, )
+        leaves.append(_ent(mb, position=(hx, 0, -12.1)))
+    bar = MeshBuilder()
+    bar.box((0, 0, 0), (10.6, 0.22, 0.16), color=DARKWOOD, uv_rect=models.WHITE)
+    bar_e = _ent(bar, position=(-52.0, 1.5, -11.85))
+    br = MeshBuilder()
+    for x in (-57.0, -52.0, -47.0):
+        br.box((x, 1.5, -11.92), (0.1, 0.42, 0.2), color=(0.3, 0.3, 0.32, 1), uv_rect=models.WHITE)
+    brackets = _ent(br, position=(0, 0, 0))
+    bolt = MeshBuilder()
+    bolt.box((0, 0, 0), (0.9, 0.09, 0.09), color=(0.62, 0.62, 0.66, 1), uv_rect=models.WHITE)
+    bolt.box((0.3, 0.12, 0), (0.06, 0.24, 0.06), color=(0.62, 0.62, 0.66, 1), uv_rect=models.WHITE)
+    bolt_e = _ent(bolt, position=(-46.8, 0.9, -11.95))
+    hasp = MeshBuilder()
+    hasp.box((-46.4, 0.9, -11.98), (0.2, 0.2, 0.08), color=(0.3, 0.3, 0.32, 1), uv_rect=models.WHITE)
+    hasp_e = _ent(hasp, position=(0, 0, 0))
+    return dict(leaves=leaves, bar=bar_e, bolt=bolt_e, ents=leaves + [bar_e, brackets, bolt_e, hasp_e])
+
+
 def make_ribbon_post(x, z, col=(0.9, 0.2, 0.15, 1)):
     """A short post with a ribbon tied to it: marks where something happens."""
     mb = MeshBuilder()
@@ -937,6 +1002,11 @@ class Coop:
         g = self.g
         w = g.world
         self.hooks = []
+        self.cshed = None
+        self._set_flood(False)
+        self.flood = None
+        self.chuck.lit = []
+        self.cshed_open = False
         for e in self.ents:
             destroy(e)
         self.ents = []
@@ -1035,6 +1105,18 @@ class Coop:
             m.setDepthWrite(True)
             m.clearBin()
 
+    def _set_flood(self, on):
+        if on == getattr(self, "flood_on", None):
+            return
+        self.flood_on = on
+        if on:
+            self.g.env.set_lamp("coop_flood", (L3_LIT[0], 6.0, L3_LIT[1]), L3_LIT[2] + 3.0, (1.0, 0.95, 0.82), 1.7)
+        else:
+            self.g.env.set_lamp("coop_flood", None)
+        fl = getattr(self, "flood", None)
+        if fl is not None and getattr(fl, "glass", None) is not None:
+            fl.glass.color = color.white if on else color.rgba(0.25, 0.25, 0.25, 1)
+
     def _lay_step(self, k):
         """Bale k of the stairs by the east fence: a body to stand on, and the gap over the fence once all are down."""
         x, z, y0 = L2_STEPS[k]
@@ -1062,6 +1144,17 @@ class Coop:
         g.ambience("night" if L["sky"] == "night" else "day")
         if lv == 0:
             self.hooks = []
+            # the cowshed's front doors, shut: you start inside
+            self.cshed = make_cowshed_doors()
+            self.ents += self.cshed["ents"]
+            self.cshed_col = g.phys.add_box(-58.0, -46.0, -12.3, -11.9, 0.0, 3.4)
+            self.cols.append(self.cshed_col)
+            self.cshed_open = False
+            self.last_cp = [0, 0]
+            for (x, z), lab in ((CS_BAR, "Lift the bar"), (CS_BOLT, "Slide the bolt")):
+                p = make_plate(x, z, 1.1, lab)
+                self.plates.append(p)
+                self.ents.append(p)
             for (x, z) in L1_LATCHES:
                 p = make_plate(x, z, 1.5, "Gate hook")
                 self.plates.append(p)
@@ -1102,6 +1195,14 @@ class Coop:
         elif lv == 2:
             # the lookout: a little stack of bales west of the cattle grid, two steps up
             self._lookout(L3_LOOK)
+            # the yard light over the lever, and the farmhouse fuse box it runs off
+            self.flood = make_floodlight(*L3_FLOOD)
+            self.ents += [self.flood, self.flood.glass, make_fuse_box(43.95, L3_FUSE[1])]
+            p = make_plate(*L3_FUSE, 1.0, "Fuse box")
+            self.plates.append(p)
+            self.ents.append(p)
+            self.flood_on = None
+            self._set_flood(True)
             self.lever = make_lever(*L3_LEVER)
             p = make_plate(L3_LEVER[0] - 1.6, L3_LEVER[1], 1.3, "Gate lever")
             self.plates.append(p)
@@ -1142,6 +1243,8 @@ class Coop:
 
     def _spawn(self, lv, pid):
         sx, sz, yaw = LEVELS[lv]["spawn"]
+        if lv == 0 and getattr(self, "cshed_open", False):
+            sx, sz, yaw = L1_RESPAWN       # caught once you're out: back to the corner of the pasture, not the shed
         k = (pid % 4) - 1.5
         r = math.radians(yaw + 90)
         return (sx + math.sin(r) * k * 2.2, 0.0, sz + math.cos(r) * k * 2.2, yaw)
@@ -1389,13 +1492,14 @@ class Coop:
                    # level 1
                    "door": 0, "got": 0, "cut_by": -1, "cut_at": list(L1_CUTTERS) + [0.0], "cut": 0.0, "cut_done": 0,
                    "snip_t": 0.0, "snips": 0, "south": 0, "live": 1, "live_t": 0.0, "zaps": 0, "zap_t": 0.0,
+                   "cs": 0, "cs_t": 0.0, "cp": [0, 0],
                    "brk": 0, "hens_t": 0.0, "hens_cd": 0.0, "hens": 0, "hens_k": 0.0,
                    # level 2
                    "lift": 0, "lift_t": 0.0, "lift_pid": -1, "up": [],
                    "bales": [-1] * len(L2_BALES), "push_t": [0.0] * len(L2_BALES), "order": [], "lost": 0,
                    # level 3
                    "look": 0, "lever_t": 0.0, "plank": [L3_PLANK[0], L3_PLANK[1], 90.0, 0], "laid": 0,
-                   "open_t": 0.0, "opens": 0, "out": []}
+                   "open_t": 0.0, "opens": 0, "out": [], "flood": 1, "fuse_t": 0.0}
         self.invuln = {}
         self.gs_level = lv
         ch = self.chuck
@@ -1431,6 +1535,15 @@ class Coop:
     def _level1(self, dt, players, n, need):
         st = self.st
         play = self.phase == "play"
+        # the cowshed's doors: one cow lifts the bar at the west end while the other slides the bolt at the east end
+        cocc = [[pid for pid, p in players.items() if self._near(p, xz, 1.2)] for xz in (CS_BAR, CS_BOLT)]
+        st["cp"] = [int(bool(cocc[0])), int(bool(cocc[1]))]
+        if not st["cs"] and play:
+            both_cs = any(a != b for a in cocc[0] for b in cocc[1]) or (need < 2 and cocc[0] and cocc[1])
+            st["cs_t"] = st["cs_t"] + dt if both_cs else 0.0
+            if st["cs_t"] > 1.0:
+                st["cs"] = 1
+                self.score += 50
         # the hen house: kick the door and the hens squawk the yard down; Chuck goes over to sort them out
         st["hens_cd"] = max(0.0, st["hens_cd"] - dt)
         if play and st["hens_cd"] <= 0 and any(self._near(p, L1_HENS, 1.7) for p in players.values()):
@@ -1513,6 +1626,11 @@ class Coop:
             ob.append([f"Everyone out through the hole ({out}/{n})", False])
         st["plate"] = st["plate"] + [int(on_brk)]
         st["stage"] = 0 if not st["gate"] else (1 if not got else (2 if not st["cut_done"] else 3))
+        if not st["cs"]:
+            ob = [["Out of the cowshed: lift the bar and slide the bolt together", False]]
+            st["stage"] = 0
+        else:
+            st["stage"] += 1        # (the objective lines stay as they were: the cowshed's behind you)
         return ob, bool(st["cut_done"]) and out == n
 
     def _level2(self, dt, players, n, need):
@@ -1613,6 +1731,15 @@ class Coop:
         st["look"] = int(any(p.get("y", 0.0) > 1.4 and self._near(p, (lx, lz), 1.1) for p in players.values()))
         lever_on = any(self._near(p, (L3_LEVER[0] - 1.6, L3_LEVER[1]), 1.4) for p in players.values())
         st["plate"] = [int(lever_on)]
+        # the fuse box: hold it till it pops and the yard light goes out; the bang brings Chuck over to look
+        if st["flood"] and play:
+            on_fuse = any(self._near(p, L3_FUSE, 1.1) for p in players.values())
+            st["fuse_t"] = st["fuse_t"] + dt if on_fuse else 0.0
+            if st["fuse_t"] > L3_FUSE_SECS:
+                st["flood"] = 0
+                self.score += 50
+                self.chuck.hear((L3_FUSE[0], 0.0, L3_FUSE[1]), 70.0, linger=10.0)
+        self.chuck.lit = [L3_LIT] if st["flood"] else []
         if not st["gate"] and play:
             st["lever_t"] = st["lever_t"] + dt if lever_on else max(0.0, st["lever_t"] - dt * 2)
             if st["lever_t"] > L3_LEVER_SECS:
@@ -1661,6 +1788,10 @@ class Coop:
             ob.append(["Get the plank over the cattle grid", bool(st["laid"])])
         if st.get("looked"):
             ob.append(["Someone up high can see Chuck", True])
+        if not st["flood"]:
+            ob.append(["The yard light's out", True])
+        elif st["fuse_t"] > 0:
+            ob.append([f"Hold the fuse box until it pops ({int(st['fuse_t'])}/{int(L3_FUSE_SECS)} s)", False])
         if st["opens"] or st["lever_t"] > 0:
             ob.append([f"The gate's open: {int(st['open_t'])} s" if st["gate"] else
                        f"Hold the gate lever until it clunks ({min(int(st['lever_t']), int(L3_LEVER_SECS))}/"
@@ -1717,7 +1848,7 @@ class Coop:
                 pk = st["plank"]
                 sig = (st["stage"], st["gate"], st["door"], st["cut_by"], int(st["cut"]), st["lift"], st["live"],
                        tuple(st["bales"]), len(st["order"]), st["look"], int(st["lever_t"]), st["laid"], pk[3],
-                       round(pk[0]), round(pk[1]), tuple(st.get("plate", [])))
+                       round(pk[0]), round(pk[1]), tuple(st.get("plate", [])), st["cs"], tuple(st["cp"]))
                 if sig != self.prog_sig:
                     self.prog_sig = sig
                     self.stuck_t = 0.0
@@ -1750,12 +1881,12 @@ class Coop:
         if lv == 0:
             gs.update({"dr": st["door"], "cb": st["cut_by"], "ca": [round(v, 2) for v in st["cut_at"][:2]],
                        "cd": st["cut_done"], "sn": st["snips"], "lv1": [st["live"], st["zaps"]],
-                       "hc": [st["hens"], int(st["hens_t"] > 0)]})
+                       "hc": [st["hens"], int(st["hens_t"] > 0)], "co": st["cs"], "cp": list(st["cp"])})
         elif lv == 1:
             gs.update({"bu": [st["lift"], st["up"][-1] if st["up"] else -1], "bl": list(st["bales"]),
                        "bo": list(st["order"]), "bx": st["lost"], "lk": st["look"]})
         elif lv == 2:
-            gs.update({"lk": st["look"], "ld": int(st["laid"]), "ot": round(st["open_t"], 1),
+            gs.update({"fl": st["flood"], "lk": st["look"], "ld": int(st["laid"]), "ot": round(st["open_t"], 1),
                        "pk": [round(v, 2) for v in st["plank"][:3]] + [st["plank"][3]]})
         self.gs = gs
 
@@ -1857,6 +1988,33 @@ class Coop:
         self.last_on = list(on_list)
         w = g.world
         carrying_me = False
+        if lv == 0 and getattr(self, "cshed", None):
+            cs = self.cshed
+            cp, co = gs.get("cp") or [0, 0], bool(gs.get("co"))
+            k = min(1.0, dt * 8)
+            for i in (0, 1):
+                if cp[i] != self.last_cp[i] and not co:
+                    if i == 0:
+                        g.audio.play("door_creak" if cp[i] else "thump", vol=0.5, pitch=1.5, pos=(-55.5, 1.5, -12), rng=25)
+                    else:
+                        g.audio.play("metal_clang", vol=0.35, pitch=1.6 if cp[i] else 1.3, pos=(-47, 1, -12), rng=25)
+            self.last_cp = list(cp)
+            by = 2.15 if (cp[0] or co) else 1.5
+            cs["bar"].y += (by - cs["bar"].y) * k
+            cs["bar"].rotation_z += ((-12.0 if co else 0.0) - cs["bar"].rotation_z) * k
+            bx = -47.4 if (cp[1] or co) else -46.8
+            cs["bolt"].x += (bx - cs["bolt"].x) * k
+            if co and not self.cshed_open:
+                self.cshed_open = True
+                if self.cshed_col in self.cols:
+                    self.cols.remove(self.cshed_col)
+                g.phys.remove(self.cshed_col)
+                g.audio.play("wood_crack", vol=0.6, pos=(-52, 1.5, -12), rng=40)
+                g.audio.play("door_creak", vol=0.8, pitch=0.7, pos=(-52, 1.5, -12), rng=50)
+                g.ui.toast("The cowshed's open. Now the pasture gate.")
+            if self.cshed_open:
+                for leaf, a in zip(cs["leaves"], (100.0, -100.0)):
+                    leaf.rotation_y += (a - leaf.rotation_y) * min(1.0, dt * 3)
         if lv == 0:
             hens, loud = (gs.get("hc") or [0, 0])[:2]
             if hens != self.last_hens:
@@ -2007,13 +2165,22 @@ class Coop:
                     self.plank_ent.position = (cur[0] + (tgt[0] - cur[0]) * k, cur[1] + (tgt[1] - cur[1]) * k,
                                                cur[2] + (tgt[2] - cur[2]) * k)
                     self.plank_ent.rotation_y += ang_diff(yaw, self.plank_ent.rotation_y) * k
+            fl = bool(gs.get("fl", 1))
+            if fl != self.flood_on:
+                was = self.flood_on
+                self._set_flood(fl)
+                if was and not fl:
+                    g.audio.play("zap", vol=0.9, pos=(43.5, 1.5, L3_FUSE[1]), rng=60)
+                    g.audio.play("thump", vol=0.7, pos=(43.5, 1.5, L3_FUSE[1]), rng=60)
+                    g.ui.toast("Pop! The yard light's out. Chuck heard that.")
             # in the dark you only see Chuck up close, unless somebody's on the hay stack keeping watch
             c = self.chuck
             if c.model.enabled:
                 look = bool(gs.get("lk"))
                 p = g.player
                 close = math.hypot(c.x - p.x, c.z - p.z) < L3_SEE
-                c.model.visible = look or close or chasing_me
+                lit = fl and math.hypot(c.x - L3_LIT[0], c.z - L3_LIT[1]) < L3_LIT[2]
+                c.model.visible = look or close or chasing_me or lit
                 c.tag.text = "CHUCK" if look else ""
                 if look != self.last_look:
                     self.last_look = look

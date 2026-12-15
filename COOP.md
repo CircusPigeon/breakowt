@@ -31,7 +31,8 @@ Same farm, same Chuck. The story cows and the herd sit out, except Moocrates, wh
 of each level with a line about what to do. Everyone shares one score: points for each step, a time bonus
 for each level, and 75 off each time Chuck catches someone (that cow goes back to the start).
 
-1. **Wire Cutters** (morning). The pasture gate is barred at two posts far apart; each bar lifts while a cow
+1. **Wire Cutters** (morning). You start shut in the cowshed: the doors are barred inside, with the bar at
+   the west end and the bolt at the east end, so one cow lifts the bar while the other slides the bolt. The pasture gate is barred at two posts far apart; each bar lifts while a cow
    leans her head on it, and both have to be up at the same moment. The bolt cutters are in the tool shed, whose door only stays open while someone stands
    on the plate outside it, in sight of Chuck's round. The south fence is electric: it's only off while one
    cow stands on the breaker by the barn, and it comes back on a second and a half after she steps off.
@@ -42,13 +43,16 @@ for each level, and 75 off each time Chuck catches someone (that cow goes back t
    gives the other a leg up. Up there are four bales; each one shoved over lands with a thump that brings
    Chuck to look, and a bale he finds lying around he takes back (lose two and the level starts over).
    Carry three of them one at a time (slowly) to the east fence while Chuck walks his round past the
-   farmhouse, stack them into steps, and hop over.
+   farmhouse, stack them into steps, and hop over. A cow up on the feed sacks by the silo sees Chuck
+   through the house and the barn, and so does everyone.
 3. **Lights Out** (night). Chuck has no torch and you can't see him in the dark unless he's close. First two
    cows carry a plank together (it won't move for one) to bridge the cattle grid. Then one cow climbs the
    hay stack lookout by the grid, which shows Chuck to everyone, while the other sneaks round to the gate
    lever east of the gate. The lever takes four seconds to clunk, and the gate springs shut 15 seconds
    later, so the lookout has to call it while Chuck is on the far side and start down before it opens.
-   Everyone has to be through before it shuts.
+   Everyone has to be through before it shuts. The yard light over the lever is on, and Chuck sees anyone
+   under it from across the yard; holding the fuse box on the farmhouse's west wall for two seconds pops
+   it, but the bang brings Chuck over to look.
 
 ## Help in the game
 

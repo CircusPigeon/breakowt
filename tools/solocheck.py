@@ -67,6 +67,15 @@ def main():
     check(bool(o) and "x" in o, "the other cow is there")
     steps(10)
     check(len(c().remotes) == 1, "the other cow is drawn")
+    # the cowshed: cow 1 lifts the bar, swap, cow 2 slides the bolt
+    run(bot.walk(*coop.CS_BAR, tol=0.5, direct=True))
+    g.input("tab")
+    steps(3)
+    run(bot.walk(*coop.CS_BOLT, tol=0.5, direct=True))
+    check(until(lambda: c().st.get("cs"), 120), "bar and bolt held together: the cowshed opens")
+    harness.shot(app, str(Path(shots) / "solo_0_cowshed"))
+    g.input("tab")
+    steps(3)
     # the latches: cow 1 on A, swap, cow 2 on B
     ax, az = coop.L1_LATCHES[0]
     bx, bz = coop.L1_LATCHES[1]
@@ -146,6 +155,10 @@ def main():
     run(bot.walk(gx - 1.0, gz, route=[(-22.0, 77.0), (-10.0, 78.0)], tol=0.6, timeout=90))
     check(until(lambda: c().st.get("laid"), 300), "carried the plank to the grid with the other cow following")
     harness.shot(app, str(Path(shots) / "solo_4_plank"))
+    # the farmhouse fuse box: hold it and the yard light over the lever goes out
+    check(bool(c().gs.get("fl")), "the yard light over the lever starts on")
+    run(bot.walk(*coop.L3_FUSE, tol=0.5, timeout=120))
+    check(until(lambda: not c().gs.get("fl"), 150), "held the fuse box: the yard light goes out")
     print("SOLOCHECK " + ("OK" if not fails else "FAILED: " + "; ".join(fails)), flush=True)
     os._exit(0 if not fails else 1)
 

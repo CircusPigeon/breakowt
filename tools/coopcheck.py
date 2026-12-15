@@ -213,6 +213,19 @@ class Bot:
         from breakowt import coop
         host = self.role == "host"
         gs = self.gs
+        if not gs().get("co"):
+            # the cowshed: the host lifts the bar (west end), the guest slides the bolt (east end)
+            bx, bz = coop.CS_BAR if host else coop.CS_BOLT
+            yield from self.walk(bx, bz, tol=0.5, direct=True)
+            self.say("on the bar" if host else "on the bolt")
+            yield from self.wait_until(lambda: gs().get("co") or gs().get("lv") != 0, 60, "the cowshed doors")
+            if host and "l1_cs" not in self.taken:
+                self.taken.add("l1_cs")
+                yield from self.frames(20)
+                self.shot("1_cowshed_open", face=(-52.0, -20.0))
+            # out only once Chuck's gone east of the shed: from his stop by the shed he can see the cowshed door
+            yield from self.wait_until(lambda: self.chuck() and self.chuck()[0] > 0.0, 120, "Chuck east of the shed")
+            yield from self.walk(-52.0 + (-1.5 if host else 1.5), -15.0, direct=True)
         if not gs().get("gt"):
             lx, lz = coop.L1_LATCHES[0 if host else 1]
             yield from self.walk(lx, lz, tol=0.5)
@@ -567,6 +580,14 @@ class Bot:
         pk = lambda: gs().get("pk") or [coop.L3_PLANK[0], coop.L3_PLANK[1], 90, 0]
         lx, lz, ltop = coop.L3_LOOK[-1]
         ch = self.chuck
+        if host and gs().get("fl", 0) and not gs().get("ld"):
+            # 0. the yard light over the lever: the host pops the farmhouse fuse box, then gets away south of the house
+            fx, fz = coop.L3_FUSE
+            yield from self.walk(fx, fz, tol=0.5, route=[(-20.0, 44.0), (30.0, 42.0)])
+            self.say("on the fuse box")
+            yield from self.wait_until(lambda: not gs().get("fl") or gs().get("lv") != 2, 20, "the fuse to pop")
+            self.say("light's out: away from the house")
+            yield from self.walk(10.0, 28.0, run=True, route=[(36.0, 30.0)])
         if not gs().get("ld"):
             # 1. the plank first, both of them, in the dark: go while Chuck's on the far (east) side
             x0, z0 = pk()[0], pk()[1]
@@ -577,7 +598,7 @@ class Bot:
             self.say("at the plank")
             yield from self.wait_until(lambda: (self.other() and math.hypot(self.other()["x"] - pk()[0],
                                                                             self.other()["z"] - pk()[1]) < 3.0),
-                                       120, "the other cow at the plank")
+                                       300, "the other cow at the plank")
             yield from self.wait_until(lambda: ch() and ch()[0] > 9, 90, "Chuck on the far side")
             self.say("carrying the plank in the dark")
             gx, gz = coop.L3_GRID
