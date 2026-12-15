@@ -120,6 +120,16 @@ def main():
     steps(3)
     check(p.y > 2.0, "and swap up again")
     harness.shot(app, str(Path(shots) / "solo_3_loft"))
+    # the feed-sack lookout by the silo: the ground cow climbs it and Chuck shows through the walls
+    g.input("tab")
+    steps(3)
+    lx0, lz0, _ = coop.L2_LOOK[0]
+    run(bot.walk(lx0 + 1.4, lz0, tol=0.5))
+    run(bot.climb_to(lx0, lz0, 0.9))
+    run(bot.climb_to(coop.L2_LOOK[-1][0], coop.L2_LOOK[-1][1], 1.8))
+    check(until(lambda: c().gs.get("lk"), 120) and getattr(c(), "xray_on", False),
+          "up on the feed sacks by the silo: Chuck shows through walls")
+    harness.shot(app, str(Path(shots) / "solo_3b_silo_lookout"))
     # the plank (level 3): both cows to it, the other one following, carry it to the grid
     c()._host_level(2)
     check(until(lambda: c().gs.get("lv") == 2 and c().gs.get("ph") == "play", 300), "level 3 starts")

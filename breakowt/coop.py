@@ -73,7 +73,8 @@ LEVELS = [
                 "to see what fell, and if he finds it lying there he takes it away. Lose two and it's over. "
                 "Have the cow below ready to grab it, or drop one on purpose to pull him into the barn.",
                 "Carry the bales one at a time to the marked spot by the east fence; you're slow with a bale "
-                "on your back. Chuck walks his rounds past the farmhouse, so go while he's round the back. "
+                "on your back. Chuck walks his rounds past the farmhouse, so go while he's round the back. A cow "
+                "up on the feed sacks by the silo can see him through the house and call it. "
                 "The cow in the loft can drop down where the railing's broken, over the tractor.",
                 "Three bales make the steps. Hop up and over the fence, everyone."]),
     dict(key="dark", name="Lights Out", sub="Chuck's out there in the dark, listening",
@@ -118,6 +119,7 @@ L2_NEED = 3              # bales the steps take; Chuck may tidy away the spare (
 L2_STAIR = (78.4, 6.0)
 L2_STEPS = [(78.0, 6.0, 0.0), (79.2, 6.0, 0.0), (79.2, 6.0, 0.9)]    # x, z, bottom of each bale, in the order laid
 L2_OUT_X = 80.6
+L2_LOOK = [(47.6, 8.0, 0.9), (46.4, 8.0, 1.8)]   # feed sacks against the silo's east side, two steps up
 L2_ROUTE = [(38.0, 24.0), (72.0, 24.0), (72.0, 58.0), (38.0, 58.0)]   # round the farmhouse, north of the yard
 # level 3: the lookout stack, the gate lever, the plank's pile, the cattle grid, and Chuck's dark round
 L3_LOOK = [(-26.4, 80.0, 0.9), (-25.2, 80.0, 1.8)]                     # x, z, top of each step (west of the grid)
@@ -968,6 +970,8 @@ class Coop:
             w.loft_rail.enabled = True
         self.chuck.tag.text = ""
         self.chuck.model.visible = True
+        self._xray(False)
+        self.last_look = False
 
     def _perimeter(self, side):
         """The perimeter fence's long collider on one side ("east" or "south")."""
@@ -1006,6 +1010,30 @@ class Coop:
         ph = self.g.phys
         self.cols.append(ph.add_box_c(x, z, 1.2, 2.2, 0.0, top, tag="climb"))
         self.floors.append(ph.add_floor(x - 0.6, x + 0.6, z - 1.1, z + 1.1, top, surface="hay"))
+
+    def _lookout(self, spots):
+        """A little stack of bales, two steps up, to keep watch from."""
+        for (x, z, top) in spots:
+            for y0 in ([0.0] if top < 1 else [0.0, 0.9]):
+                b = make_bale()
+                b.position = (x, y0, z)
+                self.ents.append(b)
+            self._bale_block(x, z, top)
+
+    def _xray(self, on):
+        """Chuck drawn through walls (a cow up on a lookout can see where he is behind the buildings)."""
+        m = self.chuck.model
+        if on == getattr(self, "xray_on", False):
+            return
+        self.xray_on = on
+        if on:
+            m.setDepthTest(False)
+            m.setDepthWrite(False)
+            m.setBin("fixed", 40)
+        else:
+            m.setDepthTest(True)
+            m.setDepthWrite(True)
+            m.clearBin()
 
     def _lay_step(self, k):
         """Bale k of the stairs by the east fence: a body to stand on, and the gap over the fence once all are down."""
@@ -1070,14 +1098,10 @@ class Coop:
                 self.bale_ents.append(b)
                 self.ents.append(b)
             self.ents.append(make_ribbon_post(L2_STAIR[0] - 1.6, L2_STAIR[1] - 1.8, (0.95, 0.75, 0.2, 1)))
+            self._lookout(L2_LOOK)
         elif lv == 2:
             # the lookout: a little stack of bales west of the cattle grid, two steps up
-            for (x, z, top) in L3_LOOK:
-                for y0 in ([0.0] if top < 1 else [0.0, 0.9]):
-                    b = make_bale()
-                    b.position = (x, y0, z)
-                    self.ents.append(b)
-                self._bale_block(x, z, top)
+            self._lookout(L3_LOOK)
             self.lever = make_lever(*L3_LEVER)
             p = make_plate(L3_LEVER[0] - 1.6, L3_LEVER[1], 1.3, "Gate lever")
             self.plates.append(p)
@@ -1495,6 +1519,8 @@ class Coop:
         st = self.st
         play = self.phase == "play"
         up = st["up"]
+        lx, lz, _ = L2_LOOK[-1]
+        st["look"] = int(any(p.get("y", 0.0) > 1.4 and self._near(p, (lx, lz), 1.1) for p in players.values()))
         for pid in list(up):
             if pid not in players or players[pid].get("y", 0.0) < 2.0:
                 up.remove(pid)                          # came down (or left)
@@ -1727,7 +1753,7 @@ class Coop:
                        "hc": [st["hens"], int(st["hens_t"] > 0)]})
         elif lv == 1:
             gs.update({"bu": [st["lift"], st["up"][-1] if st["up"] else -1], "bl": list(st["bales"]),
-                       "bo": list(st["order"]), "bx": st["lost"]})
+                       "bo": list(st["order"]), "bx": st["lost"], "lk": st["look"]})
         elif lv == 2:
             gs.update({"lk": st["look"], "ld": int(st["laid"]), "ot": round(st["open_t"], 1),
                        "pk": [round(v, 2) for v in st["plank"][:3]] + [st["plank"][3]]})
@@ -1889,6 +1915,14 @@ class Coop:
                 g.audio.play("metal_clang", vol=0.8, pos=(L1_CUT[0], 1.0, L1_CUT[1]), rng=50)
                 g.ui.toast("You're through the wire. Everyone out!")
         elif lv == 1:
+            # the feed sacks by the silo: whoever's up there sees Chuck through the house and the barn, so does everyone
+            look = bool(gs.get("lk"))
+            self._xray(look)
+            self.chuck.tag.text = "CHUCK" if look else ""
+            if look != self.last_look:
+                self.last_look = look
+                if look:
+                    g.ui.toast("Up on the feed sacks: you can all see Chuck, even through walls.")
             bu = gs.get("bu", [0, -1])
             if bu[0] != self.last_lift:
                 if bu[0] > self.last_lift and bu[1] == me:
