@@ -53,6 +53,12 @@ for each level, and 75 off each time Chuck catches someone (that cow goes back t
    Everyone has to be through before it shuts. The yard light over the lever is on, and Chuck sees anyone
    under it from across the yard; holding the fuse box on the farmhouse's west wall for two seconds pops
    it, but the bang brings Chuck over to look.
+4. **The Truck** (night). Shut in the processing plant, and the truck comes at dawn (seven minutes). The
+   back door only opens while a cow leans on its push bar inside, so one holds it and the other slips out
+   and holds the wedge lever beside the door for three seconds, which props it open for good (Chuck hears
+   that). Chuck has his torch tonight: he sees a long way straight ahead and little to the sides. Wait
+   behind the plant till it's pointed away, then everyone out through the hole cut in the south fence on
+   level 1. If the truck comes first, you're back in the plant.
 
 ## Help in the game
 

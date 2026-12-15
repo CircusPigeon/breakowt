@@ -114,7 +114,7 @@ LEVEL4 = dict(
            "Chuck's torch sees a long way straight ahead and hardly at all to the sides. Wait behind the plant "
            "till it's pointed away, then run for the hole in the south fence.",
            "Through the hole in the south fence, everyone, before the truck comes."])
-if os.environ.get("BREAKOWT_COOP_L4", "0") == "1":
+if os.environ.get("BREAKOWT_COOP_L4", "1") == "1":      # BREAKOWT_COOP_L4=0 plays the first three only
     LEVELS.append(LEVEL4)
 
 # level 4: the plant's back door (push bar inside, wedge lever outside), then out through the cut in the south fence
