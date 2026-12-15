@@ -1999,9 +1999,10 @@ class Coop:
                     else:
                         g.audio.play("metal_clang", vol=0.35, pitch=1.6 if cp[i] else 1.3, pos=(-47, 1, -12), rng=25)
             self.last_cp = list(cp)
-            by = 2.15 if (cp[0] or co) else 1.5
+            # held up while a cow leans on it; once the doors go, it's dropped on the floor inside
+            by = 0.12 if co else (2.15 if cp[0] else 1.5)
             cs["bar"].y += (by - cs["bar"].y) * k
-            cs["bar"].rotation_z += ((-12.0 if co else 0.0) - cs["bar"].rotation_z) * k
+            cs["bar"].z += ((-10.6 if co else -11.85) - cs["bar"].z) * k
             bx = -47.4 if (cp[1] or co) else -46.8
             cs["bolt"].x += (bx - cs["bolt"].x) * k
             if co and not self.cshed_open:
