@@ -186,7 +186,7 @@ class Bot:
                 if "ending" not in self.taken:
                     self.taken.add("ending")
                     self.shot("6_ending")
-                yield from self.wait_until(lambda: g.coop is None, 30, "the title")
+                yield from self.wait_until(lambda: g.coop is None, 45, "the title")
                 self.say("ending seen; final score", gs.get("sc"))
                 return
             if ph != "play":

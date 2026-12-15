@@ -60,6 +60,25 @@ for each level, and 75 off each time Chuck catches someone (that cow goes back t
    behind the plant till it's pointed away, then everyone out through the hole cut in the south fence on
    level 1. If the truck comes first, you're back in the plant.
 
+After level 4 there's an ending: dawn, the truck rolls in through the main gate for an empty farm, Chuck
+looks round and works it out, and your cows walk out of the gate and off up the road past the Freedom sign.
+
+## Next: cameras (planned, not built)
+
+More than one thing to stay unseen from. A security camera on a post: a slow left-right sweep with its own
+cone on the ground (the same look as Chuck's), narrower (50 degrees) and shorter (25 m) than him, blocked by
+walls the same way. Seeing a cow for about a second trips it: a siren, and Chuck hears it from anywhere on
+the farm and comes to look at that spot. It doesn't catch you itself.
+
+- Level 3: one camera over the gate lever, sweeping the lever and the path to the plank. The fuse box then
+  becomes a choice: it kills the floodlight and the camera together for a while, but Chuck comes to check.
+- Level 4: two cameras in the plant's corridor, sweeping out of step. The cow at the push bar can see both
+  through the window and calls the gap; the other cow goes on the call.
+- A moo in a camera's view makes it stop and turn to the sound for a few seconds, so one cow can pull a
+  camera off the other.
+- Built like the lookout and the floodlight: the host runs the sweeps and the trips, sends each camera's
+  angle and state in the game block, every copy draws them, and the two-cow test waits for the gaps.
+
 ## Help in the game
 
 - Each level opens with a card and Moocrates' line; E next to him says it again.
@@ -86,7 +105,7 @@ that block. Guests only send their cow's position and how many times they've moo
 - `breakowt/coop.py`: the levels, co-op Chuck, the props, Moocrates.
 - `breakowt/netproto.py`: the UDP protocol (no game code; tested in `tools/test_net.py`).
 - `breakowt/net.py`: draws the other players' cows.
-- `tools/coopcheck.py`: two real copies of the game, a host and a guest, play all three levels with bots
+- `tools/coopcheck.py`: two real copies of the game, a host and a guest, play all four levels with bots
   and take screenshots: `xvfb-run -a python tools/coopcheck.py SHOT_DIR`.
 - `tools/solocheck.py`: the solo test mode (swap, follow, the leg up, the plank):
   `xvfb-run -a python tools/solocheck.py SHOT_DIR`.

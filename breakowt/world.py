@@ -2160,7 +2160,9 @@ class World:
         self.spawns["grid_south"] = (0, 0, 78, 0)
         # outside: road sign + mailbox
         self.box("wood_dark", (7, 1.2, 100), (0.15, 2.4, 0.15))
-        self.sign("road_sign", (7, 2.4, 99.9), (2.4, 1.2), rot_y=0, double=True)
+        # two faces, not one double-sided quad: from the road the double one read back to front
+        self.sign("road_sign", (7, 2.4, 99.88), (2.4, 1.2), rot_y=0)
+        self.sign("road_sign", (7, 2.4, 99.92), (2.4, 1.2), rot_y=180)
         self.add_ia("road_sign", (7, 2.3, 100), 1.2, "Road sign", reach=4)
         self.box("wood_dark", (6, 0.6, 88.5), (0.12, 1.2, 0.12))
         self.mb("white").box((6, 1.3, 88.5), (0.4, 0.35, 0.6), color=(0.3, 0.35, 0.4, 1))

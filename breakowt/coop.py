@@ -895,6 +895,8 @@ class Coop:
         self.host = core.role == "host"
         self.remotes = {}
         self.chuck = CoopChuck(g)
+        self.ending = False          # the last cutscene is playing: Chuck and the other cows' avatars stay hidden
+        self.end_ents = []
         self.moo_n = 0
         self.level = -1
         self.ents = []
@@ -1015,6 +1017,10 @@ class Coop:
             r.destroy()
         self.remotes = {}
         self.chuck.destroy()
+        for e in self.end_ents:
+            destroy(e)
+        self.end_ents = []
+        self.ending = False
         destroy(self.danger)
         g.env.flash = None
         g.ui.set_center_text("")
@@ -1355,6 +1361,8 @@ class Coop:
             traceback.print_exc()
         for ev, pid in core.events:
             name = (core.peers().get(pid) or {}).get("name") or (f"Cow {pid}" if pid is not None else "")
+            if self.ending:
+                continue                # everyone's watching the ending; the host leaving at its end is expected
             if ev in ("host_left", "host_lost"):
                 self.leave("The host ended the co-op game." if ev == "host_left" else "Lost the host.")
                 return
@@ -1377,7 +1385,7 @@ class Coop:
             r = self.remotes.get(pid)
             if r is None:
                 r = self.remotes[pid] = self.RemoteCow(pid, st)
-            r.update(dt, st, visible=True)
+            r.update(dt, st, visible=not self.ending)
         if self.host:
             self._host_update(dt, peers)
             core.set_game(self.gs)
@@ -2044,6 +2052,8 @@ class Coop:
             g.audio.play("dun_dun", vol=0.6)
             g.ui.toast(f"Chuck caught you! Back to the start (-{CATCH_PENALTY}).")
         # Chuck
+        if self.ending:
+            return
         self.chuck.show(dt, gs.get("ch", []), self.host)
         if self.chuck.model.enabled and self.chuck.torch and g.env.is_dark:
             f = math.radians(self.chuck.yaw)
@@ -2311,16 +2321,150 @@ class Coop:
             g.ui.set_center_text("")
 
     def _ending(self, score, caught):
+        """Dawn after the last level: the truck rolls in for an empty farm, Chuck finds out, and the cows are
+        already walking off up the road. Plays on every machine from the same moment; nothing in it is shared."""
         g = self.g
+        from ursina import camera, time
+        from .game import aim_camera
         g.audio.play("dun_dun", vol=0.9)
-        yield from g.card("You broke out!", f"Final score {score}  ·  caught {caught} time{'s' if caught != 1 else ''}",
-                          7.0, sting=False)
-        if self.host:
-            self.leave(f"Co-op: you broke out with {score} points.")
-        else:
-            yield from g.wait(1.0)
-            if not self.leaving:
-                self.leave(f"Co-op: you broke out with {score} points.")
+        yield from g.fade_out(0.8)
+        self.ending = True
+        g.cutscene_start(letterbox=True)
+        g.ui.set_prompt(None)
+        g.ui.set_suspicion(0.0, "")
+        g.env.flash = None
+        self.danger_a = 0.0
+        self.danger.enabled = False
+        self.chuck.set_on(False)
+        self.chuck.tag.text = ""
+        self._xray(False)
+        for r in self.remotes.values():
+            r.model.enabled = False
+        if self.friend is not None:
+            self.friend.visible = False
+        g.player.teleport(-30.0, 0.0, -36.0, 90.0)     # out of every shot
+        g.player.body.enabled = False
+        g.env.set_preset("sunrise")
+        w = g.world
+        for k in ("main_left", "main_right"):
+            if k in w.doors:
+                w.doors[k].set_open(True, instant=True)
+        ents = self.end_ents = []
+        # the cows: everyone in the game, in the coats the others saw them in
+        from .net import REMOTE_HIDES
+        me = getattr(self.core, "my_id", 0) or 0
+        cast = [(me, getattr(self.core, "name", None) or "You")]
+        for pid, st in sorted(self.core.peers().items()):
+            if "x" in st:
+                cast.append((pid, st.get("name") or f"Cow {pid}"))
+        cows = []
+        for i, (pid, nm) in enumerate(cast[:4]):
+            m = models.CowModel(hide=REMOTE_HIDES[pid % len(REMOTE_HIDES)], tag="tag_blank", bell=False,
+                                horns=pid % 2 == 1)
+            lane = (-1.0 if i % 2 == 0 else 1.0) * (0.9 + 0.5 * (i // 2))
+            lb = Text(nm, parent=m, position=(0, 2.45, 0), origin=(0, 0), scale=9, billboard=True,
+                      color=color.rgba(1, 0.92, 0.55, 1))
+            lb.hide(SHADOW_MASK)
+            m.enabled = False
+            cows.append([m, lane, 81.0 - i * 1.6, 1.75 + 0.05 * i, lb])
+            ents.append(m)
+        truck = models.cattle_truck_model(position=(0, 0, 132), rotation_y=180)
+        farmer = models.FarmerModel()
+        farmer.position = (6.0, 0, 58.0)
+        farmer.rotation_y = -25
+        mark = _label(farmer, "", 2.6, scale=34)
+        ents += [truck, farmer]
+        g.audio.music_play("music_ending", 0.9, fade=0.5)
+        g.audio.loop("coop_truck", "loop_truck", vol=1.0, pos=(0, 1, 132), rng=120, group="sfx")
+
+        def place_cows(dt):
+            cp = camera.world_position
+            for c in cows:
+                m, x, z, spd, lb = c
+                c[2] = z = z + spd * dt
+                m.enabled = True
+                m.position = (x, 0, z)
+                m.rotation_y = 0
+                m.animate(dt, spd, None)
+                lb.scale = max(5.0, min(16.0, math.hypot(cp[0] - x, cp[2] - z) * 1.1))
+
+        # 1. the truck comes through the gate at dawn; Chuck walks down the drive to meet it
+        g.cam_set((-8.5, 2.4, 52.0), (0, 1.8, 86))
+        g.runner.start(g.fade_in(1.2), name="coop_end_fade")
+        t, T = 0.0, 6.0
+        while t < T:
+            dt = min(0.05, time.dt)
+            t += dt
+            k = min(1.0, t / T)
+            k = 1 - (1 - k) ** 2                       # brakes at the end
+            truck.position = (0, 0, 132 - (132 - 70) * k)
+            g.audio.set_loop("coop_truck", pos=(0, 1, truck.z))
+            fz = 58.0 + min(t, 4.0) * 1.4
+            farmer.position = (6.0 - min(t, 4.0) * 0.6, 0, fz)
+            farmer.animate(dt, 1.4 if t < 4.0 else 0.0, "walk" if t < 4.0 else "idle")
+            aim = (truck.x * 0.6 + farmer.x * 0.4, 1.8, truck.z * 0.6 + farmer.z * 0.4)
+            camera.position = (-8.5, 2.4, 52.0 + t * 0.6)
+            aim_camera(aim)
+            yield None
+        g.audio.stop_loop("coop_truck", 1.2)
+        g.audio.play("door_creak", vol=0.7, pos=(0, 1.5, 67), rng=50)
+        # 2. close on Chuck: he turns round, looks for the cows, and gets it
+        fx, fz = farmer.x, farmer.z
+        g.cam_set((fx + 3.2, 1.75, fz + 3.0), (fx, 1.55, fz))
+        farmer.rotation_y = 150
+        t = 0.0
+        while t < 4.6:
+            dt = min(0.05, time.dt)
+            t += dt
+            if t < 1.6:
+                farmer.rotation_y = 150 + math.sin(t * 3.0) * 40
+                pose, mk = "look", "?"
+            elif t < 3.0:
+                farmer.rotation_y = 150 + math.sin(t * 3.0) * 40
+                pose, mk = "shrug", "?"
+            else:
+                farmer.rotation_y = 155
+                pose, mk = "point", "!"
+            if mk != mark.text:
+                mark.text = mk
+                if mk == "!":
+                    g.audio.play(f"farmer_angry_{random.randrange(2)}", vol=0.9, pos=(farmer.x, 1.6, farmer.z), rng=60)
+            farmer.animate(dt, 0.0, pose)
+            yield None
+        # 3. out on the road: the cows walk off north past the sign, the farm behind them
+        yield from g.fade_out(0.35)
+        mark.text = ""
+        g.cam_set((2.6, 1.3, 99.0), (0, 1.2, 84.0))
+        g.runner.start(g.fade_in(0.5), name="coop_end_fade")
+        g.audio.play(f"moo_herd_{random.randrange(10)}", vol=0.7)
+        mv = g.cam_move((6.5, 3.6, 110.0), (0, 1.2, 84.0), dur=10.0, look_to=(0, 1.0, 97.0))
+        t = 0.0
+        card = None
+        for _ in mv:
+            dt = min(0.05, time.dt)
+            t += dt
+            place_cows(dt)
+            if card is None and t > 7.0:
+                card = g.runner.start(g.card("You broke out!", f"Final score {score}  ·  caught {caught} time"
+                                                               f"{'s' if caught != 1 else ''}", 6.0, sting=False),
+                                      name="coop_end_card")
+            yield None
+        t = 0.0
+        while t < 3.5:
+            dt = min(0.05, time.dt)
+            t += dt
+            place_cows(dt)
+            yield None
+        yield from g.fade_out(1.5)
+        g.ui.title_card("", "", 0)
+        note = f"Co-op: you broke out with {score} points."
+        if not self.host:
+            yield from g.wait(0.5)
+        g.cutscene = False
+        g.player.frozen = False
+        g.ui.letterbox(False)
+        if not self.leaving:
+            self.leave(note)
 
 
 def begin(g, role, addr=None, name=None, port=None):
