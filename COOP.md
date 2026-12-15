@@ -43,8 +43,8 @@ for each level, and 75 off each time Chuck catches someone (that cow goes back t
    gives the other a leg up. Up there are four bales; each one shoved over lands with a thump that brings
    Chuck to look, and a bale he finds lying around he takes back (lose two and the level starts over).
    Carry three of them one at a time (slowly) to the east fence while Chuck walks his round past the
-   farmhouse, stack them into steps, and hop over. A cow up on the feed sacks by the silo sees Chuck
-   through the house and the barn, and so does everyone.
+   farmhouse, stack them into steps, and hop over. A cow up on the feed sacks by the silo makes Chuck's
+   name tag show through the house and the barn (just the name, not him), for everyone.
 3. **Lights Out** (night). Chuck has no torch and you can't see him in the dark unless he's close. First two
    cows carry a plank together (it won't move for one) to bridge the cattle grid. Then one cow climbs the
    hay stack lookout by the grid, which shows Chuck to everyone, while the other sneaks round to the gate

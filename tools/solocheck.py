@@ -137,7 +137,7 @@ def main():
     run(bot.climb_to(lx0, lz0, 0.9))
     run(bot.climb_to(coop.L2_LOOK[-1][0], coop.L2_LOOK[-1][1], 1.8))
     check(until(lambda: c().gs.get("lk"), 120) and getattr(c(), "xray_on", False),
-          "up on the feed sacks by the silo: Chuck shows through walls")
+          "up on the feed sacks by the silo: Chuck's name shows through walls")
     harness.shot(app, str(Path(shots) / "solo_3b_silo_lookout"))
     # the plank (level 3): both cows to it, the other one following, carry it to the grid
     c()._host_level(2)

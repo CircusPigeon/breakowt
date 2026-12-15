@@ -77,7 +77,7 @@ LEVELS = [
                 "Have the cow below ready to grab it, or drop one on purpose to pull him into the barn.",
                 "Carry the bales one at a time to the marked spot by the east fence; you're slow with a bale "
                 "on your back. Chuck walks his rounds past the farmhouse, so go while he's round the back. A cow "
-                "up on the feed sacks by the silo can see him through the house and call it. "
+                "up on the feed sacks by the silo can see his name tag through the house and call it. "
                 "The cow in the loft can drop down where the railing's broken, over the tractor.",
                 "Three bales make the steps. Hop up and over the fence, everyone."]),
     dict(key="dark", name="Lights Out", sub="Chuck's out there in the dark, listening",
@@ -241,7 +241,8 @@ class CoopChuck(Walker):
         self.model = models.FarmerModel()
         self.col = g.phys.add_dynamic(0.0, 0.0, 0.42, 0, 1.9, owner=self)
         self.mark = _label(self.model, "", 2.5, scale=30)
-        self.tag = _label(self.model, "", 3.1, scale=34)
+        self.tagr = Entity()        # the name tag hangs off its own root so it can show while his body is hidden
+        self.tag = _label(self.tagr, "", 3.1, scale=34)
         self.tag.color = color.rgba(1, 0.3, 0.22, 1)
         self.mode = "off"           # off / guard / patrol / investigate / look / chase / return
         self.post = None
@@ -278,6 +279,7 @@ class CoopChuck(Walker):
 
     def set_on(self, on):
         self.model.enabled = on
+        self.tagr.enabled = on
         self.col.enabled = on
         self.cone.enabled = on
         if not on:
@@ -293,6 +295,7 @@ class CoopChuck(Walker):
     def _apply(self):
         self.model.position = (self.x, self.y, self.z)
         self.model.rotation_y = self.yaw
+        self.tagr.position = (self.x, self.y, self.z)
         self.col.x, self.col.z = self.x, self.z
 
     # ---- host side ------------------------------------------------------------------------------
@@ -552,6 +555,7 @@ class CoopChuck(Walker):
             return
         if not self.model.enabled:
             self.model.enabled = True
+            self.tagr.enabled = True
             self.col.enabled = True
         x, z, yaw, spd, pose_i, mark, torch = blk[:7]
         if not host:
@@ -596,6 +600,7 @@ class CoopChuck(Walker):
         self.g.phys.remove(self.col)
         destroy(self.model)
         destroy(self.cone)
+        destroy(self.tagr)
 
 
 # ----------------------------------------------------------------------------------------------------
@@ -1117,8 +1122,9 @@ class Coop:
             self._bale_block(x, z, top)
 
     def _xray(self, on):
-        """Chuck drawn through walls (a cow up on a lookout can see where he is behind the buildings)."""
-        m = self.chuck.model
+        """Chuck's name drawn through walls (a cow up on a lookout can see where he is behind the buildings).
+        Only the name tag: his body stays hidden behind whatever's in the way."""
+        m = self.chuck.tag
         if on == getattr(self, "xray_on", False):
             return
         self.xray_on = on
@@ -2165,7 +2171,7 @@ class Coop:
             if look != self.last_look:
                 self.last_look = look
                 if look:
-                    g.ui.toast("Up on the feed sacks: you can all see Chuck, even through walls.")
+                    g.ui.toast("Up on the feed sacks: you can all see where Chuck is, even through walls.")
             bu = gs.get("bu", [0, -1])
             if bu[0] != self.last_lift:
                 if bu[0] > self.last_lift and bu[1] == me:
@@ -2265,7 +2271,8 @@ class Coop:
                 p = g.player
                 close = math.hypot(c.x - p.x, c.z - p.z) < L3_SEE
                 lit = fl and math.hypot(c.x - L3_LIT[0], c.z - L3_LIT[1]) < L3_LIT[2]
-                c.model.visible = look or close or chasing_me or lit
+                c.model.visible = close or chasing_me or lit
+                self._xray(look)
                 c.tag.text = "CHUCK" if look else ""
                 if look != self.last_look:
                     self.last_look = look
