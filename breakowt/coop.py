@@ -33,7 +33,7 @@ from . import models, netproto
 from .engine.meshbuilder import MeshBuilder
 from .engine.shading import SHADOW_MASK
 from .npc import Walker, ang_diff
-from .world import coop_at
+from .world import PASTURE, coop_at
 
 COOP_DAY = 100          # what "day" a co-op cow reports, so story-mode tools never mistake it for a day
 CATCH_PENALTY = 75
@@ -294,6 +294,7 @@ class CoopChuck(Walker):
         self.linger = 4.0           # how long he stands looking round where he heard something
         self.step_t = 0.0
         self.cone = make_view_cone()
+        self.home = None            # (x0, x1, z0, z1): where a cow's allowed to be, so he pays her no mind
         self.set_on(False)
 
     def sight(self):
@@ -397,6 +398,9 @@ class CoopChuck(Walker):
         """A noise at pos that carries radius metres in the open (MUFFLE of that through a wall or a building)."""
         if self.mode in ("off", "chase"):
             return False
+        h = self.home
+        if h and h[0] <= pos[0] <= h[1] and h[2] <= pos[2] <= h[3]:
+            return False                # cows mooing in their own pasture: he doesn't look up
         d = math.hypot(pos[0] - self.x, pos[2] - self.z)
         if d > radius:
             return False
@@ -420,6 +424,8 @@ class CoopChuck(Walker):
             if invuln.get(pid, 0.0) > 0:
                 s = max(0.0, s - dt)
                 v, d = 0.0, 99.0
+            elif self.home and self.home[0] <= p["x"] <= self.home[1] and self.home[2] <= p["z"] <= self.home[3]:
+                v, d = 0.0, 99.0        # a cow in her own pasture is just a cow: nothing to see
             else:
                 v, d = self.sees(p)
             sees_now[pid] = v > 0
@@ -709,13 +715,43 @@ def scene_root():
     return scene
 
 
+PLATE_GREEN = (0.35, 1.0, 0.45)
+
+
 def make_plate(x, z, r=1.5, label=""):
-    """Where a cow has to stand: a patch of trampled straw and earth (no glow; what it works shows it's working)."""
+    """Where a cow has to stand: a glowing green ring on the ground with a faint fill (a marker, not a thing in
+    the world). It breathes gently while it's empty and burns steady while a cow's standing in it."""
+    from panda3d.core import TransparencyAttrib
+    import numpy as np
+    n = 40
+    verts, cols = [(0.0, 0.0, 0.0)], [(1, 1, 1, 0.16)]
+    for rad, a in ((0.78, 0.22), (0.86, 0.95), (1.0, 0.95), (1.08, 0.0)):
+        for k in range(n):
+            t = 2 * math.pi * k / n
+            verts.append((rad * math.cos(t), 0.0, rad * math.sin(t)))
+            cols.append((1, 1, 1, a))
+    tris = [(0, 1 + (k + 1) % n, 1 + k) for k in range(n)]
+    for ring in range(3):
+        a0, b0 = 1 + ring * n, 1 + (ring + 1) * n
+        for k in range(n):
+            k1 = (k + 1) % n
+            tris += [(a0 + k, a0 + k1, b0 + k1), (a0 + k, b0 + k1, b0 + k)]
     mb = MeshBuilder()
-    mb.disk((0, 0.03, 0), r, r * 0.85, color=(0.42, 0.31, 0.18, 1), segs=20)
-    mb.disk((0, 0.04, 0), r * 0.7, r * 0.6, color=(0.72, 0.6, 0.32, 1), segs=16)
-    e = _ent(mb, position=(x, 0.0, z))
-    e.label = _label(e, label, 1.6, scale=10) if label else None
+    mb._push(verts, [(0, 1, 0)] * len(verts), [(0, 0)] * len(verts), np.array(cols), tris, mapped=False)
+    e = Entity(position=(x, 0.06, z))
+    ring = models.part(e, mb, scale=(r, 1, r))
+    ring.set_shader_input("u_unlit", 1.0)
+    ring.setTransparency(TransparencyAttrib.MAlpha)
+    ring.setDepthWrite(False)
+    ring.setBin("transparent", 0)
+    ring.setTwoSided(True)
+    ring.hide(SHADOW_MASK)
+    ring.color = color.rgba(*PLATE_GREEN, 0.7)
+    e.ring = ring
+    e.r = r
+    e.label = _label(e, label, 1.4, scale=6) if label else None
+    if e.label is not None:
+        e.label.color = color.rgba(0.85, 1.0, 0.88, 0.9)
     e.no_glow = True
     return e
 
@@ -862,30 +898,39 @@ def make_fuse_box(x, z):
 
 
 def make_cowshed_doors():
-    """The cowshed's two front doors (closed across x -58..-46 at z -12), a bar across them inside and a bolt."""
+    """The cowshed's two front doors (closed across x -58..-46 at z -12), a bar across them inside and a bolt.
+    Everything fixed to a door (its bar brackets, the bolt) is parented to that door, so it swings with it;
+    the bolt's staple is on the frame, past the east door's hinge."""
+    from ursina import Entity
     leaves = []
+    metal = (0.3, 0.3, 0.32, 1)
     for hx, sgn in ((-58.0, 1), (-46.0, -1)):
         mb = MeshBuilder()
         mb.box((sgn * 3.0, 1.7, 0), (5.9, 3.4, 0.12), color=(0.55, 0.17, 0.13, 1), uv_rect=models.WHITE)
         for y in (0.5, 2.9):
             mb.box((sgn * 3.0, y, 0.08), (5.8, 0.18, 0.05), color=WOODC, uv_rect=models.WHITE)
         mb.box((sgn * 3.0, 1.7, 0.09), (0.16, 2.6, 0.05), color=WOODC, uv_rect=models.WHITE, )
+        # the bar's brackets, on the inside face: one near the hinge, one near the middle
+        for bx in (1.0, 5.5):
+            mb.box((sgn * bx, 1.5, 0.18), (0.1, 0.42, 0.2), color=metal, uv_rect=models.WHITE)
         leaves.append(_ent(mb, position=(hx, 0, -12.1)))
     bar = MeshBuilder()
     bar.box((0, 0, 0), (10.6, 0.22, 0.16), color=DARKWOOD, uv_rect=models.WHITE)
     bar_e = _ent(bar, position=(-52.0, 1.5, -11.85))
-    br = MeshBuilder()
-    for x in (-57.0, -52.0, -47.0):
-        br.box((x, 1.5, -11.92), (0.1, 0.42, 0.2), color=(0.3, 0.3, 0.32, 1), uv_rect=models.WHITE)
-    brackets = _ent(br, position=(0, 0, 0))
     bolt = MeshBuilder()
     bolt.box((0, 0, 0), (0.9, 0.09, 0.09), color=(0.62, 0.62, 0.66, 1), uv_rect=models.WHITE)
     bolt.box((0.3, 0.12, 0), (0.06, 0.24, 0.06), color=(0.62, 0.62, 0.66, 1), uv_rect=models.WHITE)
-    bolt_e = _ent(bolt, position=(-46.8, 0.9, -11.95))
+    bolt_e = Entity(parent=leaves[1], position=(BOLT_SHUT, 0.9, 0.15))
+    models.part(bolt_e, bolt)
     hasp = MeshBuilder()
-    hasp.box((-46.4, 0.9, -11.98), (0.2, 0.2, 0.08), color=(0.3, 0.3, 0.32, 1), uv_rect=models.WHITE)
+    hasp.box((-45.85, 0.9, -11.98), (0.2, 0.2, 0.08), color=metal, uv_rect=models.WHITE)
     hasp_e = _ent(hasp, position=(0, 0, 0))
-    return dict(leaves=leaves, bar=bar_e, bolt=bolt_e, ents=leaves + [bar_e, brackets, bolt_e, hasp_e])
+    return dict(leaves=leaves, bar=bar_e, bolt=bolt_e, ents=leaves + [bar_e, hasp_e])
+
+
+# the bolt on the east cowshed door, in that door's own coordinates: shot into the staple on the frame, or drawn
+BOLT_SHUT = -0.38
+BOLT_DRAWN = -1.0
 
 
 def make_ribbon_post(x, z, col=(0.9, 0.2, 0.15, 1)):
@@ -929,7 +974,10 @@ class SoloCore:
         pass
 
 
-SOLO_KEYS = "[Tab] swap cows    [F] other cow follows / stays    [G] other cow moos    [M] moo    [H] hint    [Esc] twice to leave"
+# the controls: shown in the Esc menu, not on the HUD
+COOP_KEYS = ("WASD move    Mouse look    Shift gallop    C crouch    Space hop\n"
+             "M moo    E talk to Moocrates    H hint")
+SOLO_KEYS = "Tab swap cows    F other cow follows / stays    G other cow moos"
 FOLLOW_GAP = 2.2            # how far behind you the other cow walks, along the way you went
 
 
@@ -946,6 +994,7 @@ class Coop:
         self.end_ents = []
         self.moo_n = 0
         self.level = -1
+        self.start_lv = 0
         self.ents = []
         self.plates = []
         self.sack_ents = []
@@ -1035,11 +1084,11 @@ class Coop:
         g.ui.show_hud(True)
         g.ui.set_health(0, 0, False)
         g.ui.clover_text.enabled = False      # single-player's Golden Clovers mean nothing in co-op
-        g.ui.keys_hint.text = SOLO_KEYS if self.solo else "[M] moo    [H] hint    [Esc] twice to leave"
+        g.ui.keys_hint.enabled = False       # the controls are in the Esc menu
         g.ambience("day")
         g.audio.music_play("music_title", 0.5, fade=2.0)
         if self.host:
-            self._host_level(0, "wait")
+            self._host_level(self.start_lv, "wait")
         else:
             g.ui.set_day("Co-op", "Joining...")
             g.set_objectives([])
@@ -1075,8 +1124,9 @@ class Coop:
         g.ui.set_center_text("")
         g.ui.set_suspicion(0.0, "")
         g.ui.set_prompt(None)
-        g.ui.keys_hint.text = "[Tab] journal & map    [H] hint"
+        g.ui.keys_hint.enabled = True
         g.ui.clover_text.enabled = True
+        g.world.chain.enabled = True
         g.__dict__.pop("carry_slow", None)
         g.coop = None
         g.state = "play"
@@ -1248,6 +1298,7 @@ class Coop:
         self._clear_level()
         L = LEVELS[lv]
         g.env.set_preset(SKY[L["sky"]])
+        w.chain.enabled = lv != 2       # level 3's gate runs off a lever: no chain and padlock to float in the air
         g.ambience("night" if L["sky"] == "night" else "day")
         if lv == 0:
             self.hooks = []
@@ -1369,6 +1420,44 @@ class Coop:
         r = math.radians(yaw + 90)
         return (sx + math.sin(r) * k * 2.2, 0.0, sz + math.cos(r) * k * 2.2, yaw)
 
+    # ---------------------------------------------------------------- the Esc menu
+    def open_menu(self):
+        """Like single player's pause menu, with the controls under it. Online the game carries on underneath
+        (the others are still playing); practising alone, it waits for you."""
+        from ursina import Text
+        g = self.g
+        ui = g.ui
+        L = LEVELS[self.level] if 0 <= self.level < len(LEVELS) else None
+        sub = f"Level {self.level + 1}: {L['name']}" if L else "Co-op"
+        if not self.solo:
+            sub += "  ·  the game keeps going"
+        ui.open_menu("MENU", [
+            ("Resume", self.close_menu),
+            ("Settings", lambda: ui.open_settings(self._back_to_menu)),
+            ("Leave co-op", self.leave),
+            ("Quit game", g._quit_game),
+        ], subtitle=sub, name="menu")
+        ui._modal_state["back_cb"] = self.close_menu
+        # the controls, on a panel of their own under the menu
+        from ursina import Quad
+        h = 0.2 + 4 * 0.07
+        lines = ["CONTROLS"] + COOP_KEYS.split("\n") + ([SOLO_KEYS] if self.solo else [])
+        ph = 0.05 + 0.04 * len(lines)
+        top = -h / 2 - 0.02
+        Entity(parent=ui.modal_root, model=Quad(radius=0.02, aspect=0.9 / ph), scale=(0.9, ph), color=color.rgba(0.08, 0.07, 0.06, 0.97),
+               position=(0, top - ph / 2, 0.05))
+        for i, ln in enumerate(lines):
+            Text(ln, parent=ui.modal_root, position=(0, top - 0.035 - i * 0.04, -0.03), origin=(0, 0),
+                 scale=1.0 if i else 0.9, color=color.rgba(0.98, 0.78, 0.25, 1) if i == 0 else color.rgba(0.95, 0.92, 0.85, 1))
+
+    def _back_to_menu(self):
+        self.g.ui.close_modal()
+        self.open_menu()
+
+    def close_menu(self):
+        self.g.ui.close_modal()
+        self.g.set_mouse(True)
+
     def my_id(self):
         if self.solo:
             return self.active
@@ -1378,12 +1467,12 @@ class Coop:
     def input(self, key):
         g = self.g
         p = g.player
+        if g.ui.modal is not None:
+            g._modal_input(key)         # the Esc menu and Settings take their own keys (Esc backs out)
+            return
         if key == "escape":
-            if self.esc_t > 0:
-                self.leave()
-            else:
-                self.esc_t = 2.5
-                g.ui.toast("Press Esc again to leave co-op")
+            if not self.ending:
+                self.open_menu()
             return
         if not g.controls_enabled():
             return
@@ -1419,6 +1508,8 @@ class Coop:
     # ---------------------------------------------------------------- per frame
     def update(self, dt):
         g = self.g
+        if self.solo and g.ui.modal is not None and not self.ending:
+            return                      # practising alone, the menu waits for you
         self.t += dt
         self.esc_t = max(0.0, self.esc_t - dt)
         core = self.core
@@ -1630,6 +1721,7 @@ class Coop:
         self.invuln = {}
         self.gs_level = lv
         ch = self.chuck
+        ch.home = PASTURE if lv == 0 else None     # level 1: the pasture's where the herd lives, by day
         if lv == 0:
             ch.start_patrol(L1_ROUTE_SHED, night=False)
         elif lv == 1:
@@ -2060,7 +2152,7 @@ class Coop:
         ob = []
         if self.phase == "wait":
             if n >= 2 and self.phase_t > 1.0:
-                self._host_level(0)
+                self._host_level(self.start_lv)
         elif self.phase == "intro":
             if self.phase_t > 3.0:
                 self._set_phase("play")
@@ -2244,10 +2336,16 @@ class Coop:
         self.danger.enabled = self.danger_a > 0.01
         # plates, doors, gates and things
         pl_ = g.player
+        cows_at = [(pl_.x, pl_.z)] + [(r.x, r.z) for r in self.remotes.values()]
         for p in self.plates:       # a billboard label fills the screen up close: hide it once you're on top of it
             lab = getattr(p, "label", None)
             if lab is not None:
-                lab.enabled = 3.2 < math.hypot(p.x - pl_.x, p.z - pl_.z) < 14.0
+                lab.enabled = 3.2 < math.hypot(p.x - pl_.x, p.z - pl_.z) < 10.0
+            ring = getattr(p, "ring", None)
+            if ring is not None:
+                on = any(math.hypot(p.x - cx, p.z - cz) < p.r for cx, cz in cows_at)
+                a = 1.0 if on else 0.5 + 0.2 * math.sin(self.t * 3.0 + p.x)
+                ring.color = color.rgba(*PLATE_GREEN, a)
         on_list = gs.get("pl", [])
         for i, h in enumerate(getattr(self, "hooks", []) if lv == 0 else []):
             on = bool(i < len(on_list) and on_list[i])
@@ -2275,7 +2373,7 @@ class Coop:
             by = 0.12 if co else (2.15 if cp[0] else 1.5)
             cs["bar"].y += (by - cs["bar"].y) * k
             cs["bar"].z += ((-10.6 if co else -11.85) - cs["bar"].z) * k
-            bx = -47.4 if (cp[1] or co) else -46.8
+            bx = BOLT_DRAWN if (cp[1] or co) else BOLT_SHUT
             cs["bolt"].x += (bx - cs["bolt"].x) * k
             if co and not self.cshed_open:
                 self.cshed_open = True
@@ -2640,7 +2738,7 @@ class Coop:
             self.leave(note)
 
 
-def begin(g, role, addr=None, name=None, port=None):
+def begin(g, role, addr=None, name=None, port=None, level=0):
     """Start a co-op session (from the title screen or the command line). Returns the NetCore or None."""
     name = (name or default_name())[:24]
     try:
@@ -2665,6 +2763,7 @@ def begin(g, role, addr=None, name=None, port=None):
         st.clear_day()
         g.runner.stop("story")
         c = Coop(g, core)
+        c.start_lv = max(0, min(len(LEVELS) - 1, int(level or 0)))     # level select: where the host starts
         g.coop = c
         c.start()
 

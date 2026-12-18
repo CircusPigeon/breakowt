@@ -486,6 +486,7 @@ def _lerp(a, b, t):
 SHADOW_MASK = BitMask32.bit(1)
 SHADOW_SIZE = 2048
 SHADOW_FILM = 110.0
+LAMP_FADE = 4.0     # metres over which the 6th-nearest lamp fades out before the 7th takes its place
 
 
 def no_shadow(np):
@@ -629,8 +630,18 @@ class Environment:
         center = PVec3(cx, 0.0, cz)
         self.sun_np.setPos(center + PVec3(*d) * 200.0)
         self.sun_np.lookAt(center)
+        # snapping in the world's x and z doesn't line the map up with its own texels (the sun looks down at a
+        # slant), so edges still crawled as you walked: nudge the sun camera sideways in its own plane until
+        # the world's origin lands exactly on a texel corner. Then every texel stays put from frame to frame.
+        proj = self.sun_lens.getProjectionMat()
+        half = self.shadow_size / 2.0
+        o = (self.render.getMat(self.sun_np) * proj).xformPoint(PVec3(0, 0, 0))
+        tx, ty = o[0] * half, o[1] * half
+        texel = SHADOW_FILM / self.shadow_size
+        # (the engine's frame is y-up: the sun camera looks down its own z, and its film is its x and y)
+        self.sun_np.setPos(self.sun_np, (tx - round(tx)) * texel, (ty - round(ty)) * texel, 0)
         # world -> sun camera -> clip -> [0, 1] texture space
-        m = self.render.getMat(self.sun_np) * self.sun_lens.getProjectionMat()
+        m = self.render.getMat(self.sun_np) * proj
         m = m * LMatrix4f.scaleMat(0.5) * LMatrix4f.translateMat(0.5, 0.5, 0.5)
         self.render.set_shader_input("u_shadow_vp", m)
 
@@ -705,11 +716,17 @@ class Environment:
             r.set_shader_input("u_flash", PVec4(0.9, 0.95, 1.0, 0.0))
         lp = PTA_LVecBase4f()
         lc = PTA_LVecBase4f()
-        # the 6 closest lamps to the camera
-        items = sorted(self.lamps.values(), key=lambda L: (L[0][0] - cam.x) ** 2 + (L[0][2] - cam.z) ** 2)[:6]
+        # the 6 lamps whose light comes nearest the camera. A lamp about to give its place to the 7th fades out
+        # first (over LAMP_FADE metres), so walking about never snaps a light off or on
+        ranked = sorted(((math.hypot(L[0][0] - cam.x, L[0][2] - cam.z) - L[1], L) for L in self.lamps.values()),
+                        key=lambda t: t[0])
+        cut = ranked[6][0] if len(ranked) > 6 else None
+        items = ranked[:6]
         for i in range(6):
             if i < len(items):
-                (x, y, z), rad, c, inten = items[i]
+                d, ((x, y, z), rad, c, inten) = items[i]
+                if cut is not None:
+                    inten *= max(0.0, min(1.0, (cut - d) / LAMP_FADE))
                 lp.push_back(PVec4(x, y, z, rad))
                 lc.push_back(PVec4(c[0], c[1], c[2], inten))
             else:

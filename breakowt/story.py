@@ -505,12 +505,28 @@ class Story(DayScripts):
             opts.append(("Start over" if d == 1 else f"Start on {DAYS[d]['name']}", lambda: self.new_game(d)))
             opts.append(("Back", lambda: self.open_title(back)))
         elif mode == "coop":
-            Text("Two to four cows, one farm, three levels. Everyone needs to be on the same network.",
+            Text("Two to four cows, one farm, four levels. Everyone needs to be on the same network.",
                  parent=r, x=-A / 2 + 0.09, y=0.17, scale=0.9, color=CREAM, origin=(-0.5, 0))
             opts.append(("Host a co-op game", self._coop_host))
             opts.append(("Join a co-op game", lambda: self.open_title("coop_join")))
             opts.append(("Practice alone (play both cows)", self._coop_solo))
+            opts.append(("Level select", lambda: self.open_title("coop_levels")))
             opts.append(("Back", lambda: self.open_title("main")))
+        elif mode == "coop_levels":
+            from .coop import LEVELS
+            Text("Start a co-op game on any level. Everyone who joins plays from there.", parent=r,
+                 x=-A / 2 + 0.09, y=0.17, scale=0.9, color=CREAM, origin=(-0.5, 0))
+            for i, L in enumerate(LEVELS):
+                opts.append((f"Level {i + 1}: {L['name']}", (lambda i=i: self._coop_pick(i))))
+            opts.append(("Back", lambda: self.open_title("coop")))
+        elif mode == "coop_level":
+            from .coop import LEVELS
+            i = self.coop_level
+            Text(f"Level {i + 1}: {LEVELS[i]['name']}. {LEVELS[i]['sub']}.", parent=r,
+                 x=-A / 2 + 0.09, y=0.17, scale=0.9, color=CREAM, origin=(-0.5, 0))
+            opts.append(("Host a co-op game", lambda: self._coop_host(i)))
+            opts.append(("Practice alone (play both cows)", lambda: self._coop_solo(i)))
+            opts.append(("Back", lambda: self.open_title("coop_levels")))
         elif mode == "coop_join":
             from ursina import InputField
             Text("The host's address (it's on their screen):", parent=r, x=-A / 2 + 0.09, y=0.17, scale=0.9,
@@ -558,13 +574,17 @@ class Story(DayScripts):
             self.open_title("confirm")
         else:
             self.new_game(day)
-    def _coop_host(self):
-        from . import coop
-        coop.begin(self.g, "host")
+    def _coop_pick(self, i):
+        self.coop_level = i
+        self.open_title("coop_level")
 
-    def _coop_solo(self):
+    def _coop_host(self, level=0):
         from . import coop
-        coop.begin(self.g, "solo")
+        coop.begin(self.g, "host", level=level)
+
+    def _coop_solo(self, level=0):
+        from . import coop
+        coop.begin(self.g, "solo", level=level)
 
     def _coop_join(self):
         from . import coop
@@ -673,7 +693,9 @@ class Story(DayScripts):
             self.g.audio.play("blip_hi", vol=0.4)
             self.title_buttons[self.title_sel]._cb()
         elif key == "escape" and self.title_mode != "main":
-            self.open_title(self._confirm[1] if self.title_mode == "confirm" else "main")
+            back = {"confirm": self._confirm[1] if self.title_mode == "confirm" else "main",
+                    "coop_levels": "coop", "coop_level": "coop_levels"}
+            self.open_title(back.get(self.title_mode, "main"))
 
     # ------------------------------------------------------------------
     # steps

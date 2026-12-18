@@ -142,7 +142,7 @@ class Player:
         camera.position = (0, 0, 0)
         camera.rotation = (0, 0, 0)
         camera.fov = self.fov_base
-        camera.clip_plane_near = 0.08
+        camera.clip_plane_near = 0.15     # the snout starts 0.19 m out; a nearer plane only costs depth precision (shimmer far off)
         self.snout = self._build_snout()
         self.driving = False
         # your own body, seen from outside: only shown while a cutscene has the camera (see sync_body)

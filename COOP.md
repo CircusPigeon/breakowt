@@ -10,12 +10,13 @@ unless you pick **Co-op** on the title screen (or start with `--coop-host` / `--
 - Or from a terminal: `python main.py --coop-host` and `python main.py --coop-join 192.168.1.20`
   (`--port 47474` and `--name Bessie` are optional).
 
-The game starts once a second cow has joined. Press Esc twice to leave.
+The game starts once a second cow has joined. Esc opens the menu (the controls, Settings, Leave co-op).
 
 ## Testing alone
 
 `python main.py --coop-solo --windowed` (or title screen → Co-op → Practice alone) plays the co-op levels on
-one computer with two cows, both yours:
+one computer with two cows, both yours. Add `--coop-level 3` (or use Co-op → Level select) to start on a later
+level; the host's choice is where everyone starts:
 
 - **Tab** swaps which cow you're in. The other one stays exactly where it is, so it keeps holding a plate,
   the breaker or the lever, and stays up in the loft or on the lookout.

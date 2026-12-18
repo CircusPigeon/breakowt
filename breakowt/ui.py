@@ -1345,6 +1345,9 @@ class UI:
             if self.popup_t <= 0:
                 self.popup.text = ""
                 self.popup_bg.enabled = False
+            else:
+                # same as the bark below: a menu draws over it, so don't let the line show through
+                self.popup.enabled = self.popup_bg.enabled = self.modal is None
         if self.bark_t > 0:
             self.bark_t -= dt
             if self.bark_t <= 0:

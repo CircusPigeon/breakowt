@@ -288,15 +288,28 @@ HERD_HIDES = ["hide_bw", "hide_bw", "hide_brown", "hide_black", "hide_gray", "hi
 
 
 def _merged_copy(model):
-    """The cow's parts baked into one GeomNode in their current pose (drawn in one call).
-    flattenStrong() can't do it: each Ursina entity carries its own ShaderAttrib, so Panda won't merge
+    """A far-off cow: the same cow built plain (straight-edged boxes, about 800 triangles instead of about
+    15,000), standing, baked into one GeomNode (drawn in one call).
+    flattenStrong() can't do the merging: each Ursina entity carries its own ShaderAttrib, so Panda won't merge
     the parts even though they share shader and texture."""
+    import os
     from panda3d.core import GeomNode, ShaderAttrib
-    parts = model.rig.findAllMatches("**/+GeomNode")
+    from ursina import destroy
+    was = os.environ.get("BREAKOWT_CLASSIC")
+    os.environ["BREAKOWT_CLASSIC"] = "1"         # the plain build: no rounded corners, no makeover detail
+    try:
+        plain = models.CowModel(hide=model.hide_key, bull=model.bull, horns=model.horns, tag=model.tag,
+                                bell=model.bell, scale_=model.scale_)
+    finally:
+        if was is None:
+            os.environ.pop("BREAKOWT_CLASSIC", None)
+        else:
+            os.environ["BREAKOWT_CLASSIC"] = was
+    parts = plain.rig.findAllMatches("**/+GeomNode")
     gn = GeomNode("cow_far")
     for i in range(parts.getNumPaths()):
         part = parts[i]
-        mat = part.getMat(model)
+        mat = part.getMat(plain)
         node = part.node()
         for k in range(node.getNumGeoms()):
             geom = node.getGeom(k).makeCopy()
@@ -317,6 +330,7 @@ def _merged_copy(model):
                 inp = sa.getShaderInput(name)
                 if inp.getName():
                     far.setShaderInput(inp)
+    destroy(plain)
     far.flattenStrong()     # now that it's one node with one state: pool the vertices, one Geom
     return far
 

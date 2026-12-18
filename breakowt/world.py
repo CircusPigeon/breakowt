@@ -806,7 +806,8 @@ class World:
         d.ground(-3.5, 30, 3.5, 86, y=y, uv_density=0.25)
         d.ground(-3.5, 86, 3.5, 300, y=y, uv_density=0.25)
         d.ground(3.5, 20, 58, 26, y=y + 0.002, uv_density=0.25)
-        d.ground(68, 24, 78, 44, y=y + 0.001, uv_density=0.25)
+        d.ground(68, 26, 78, 44, y=y + 0.001, uv_density=0.25)     # starts where the next strip ends: overlapping
+                                                                    # strips at one height z-fight (shimmer)
         d.ground(58, 20, 78, 26, y=y + 0.001, uv_density=0.25)
         d.ground(-16, -46, 40, -12, y=y, uv_density=0.25)
         d.ground(-3.5, -12, 3.5, 30, y=y + 0.001, uv_density=0.25)

@@ -61,7 +61,7 @@ CAUGHT_AFTER = [
 QUALITY = {
     "low": dict(res_h=720, msaa=0, fxaa=True, shadows=False, shadow_size=1024, shadow_every=2,
                 herd_lod=22, herd_shadows=False),
-    "medium": dict(res_h=1080, msaa=0, fxaa=True, shadows=True, shadow_size=1024, shadow_every=2,
+    "medium": dict(res_h=1080, msaa=0, fxaa=True, shadows=True, shadow_size=1024, shadow_every=1,
                    herd_lod=32, herd_shadows=False),
     "high": dict(res_h=0, msaa=4, fxaa=False, shadows=True, shadow_size=2048, shadow_every=1,
                  herd_lod=50, herd_shadows=True),
