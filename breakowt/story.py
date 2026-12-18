@@ -507,26 +507,26 @@ class Story(DayScripts):
         elif mode == "coop":
             Text("Two to four cows, one farm, four levels. Everyone needs to be on the same network.",
                  parent=r, x=-A / 2 + 0.09, y=0.17, scale=0.9, color=CREAM, origin=(-0.5, 0))
-            opts.append(("Host a co-op game", self._coop_host))
-            opts.append(("Join a co-op game", lambda: self.open_title("coop_join")))
-            opts.append(("Practice alone (play both cows)", self._coop_solo))
+            opts.append(("New game", lambda: self._coop_pick(0, "coop")))
             opts.append(("Level select", lambda: self.open_title("coop_levels")))
             opts.append(("Back", lambda: self.open_title("main")))
         elif mode == "coop_levels":
             from .coop import LEVELS
-            Text("Start a co-op game on any level. Everyone who joins plays from there.", parent=r,
-                 x=-A / 2 + 0.09, y=0.17, scale=0.9, color=CREAM, origin=(-0.5, 0))
-            for i, L in enumerate(LEVELS):
-                opts.append((f"Level {i + 1}: {L['name']}", (lambda i=i: self._coop_pick(i))))
+            Text("Pick a level.", parent=r, x=-A / 2 + 0.09, y=0.17, scale=0.9, color=CREAM, origin=(-0.5, 0))
+            for n, L in enumerate(LEVELS):
+                # n is bound now (n=n): a bare closure would read the loop variable later, after the button
+                # loop below has reused names, which is how every level once opened level 3
+                opts.append((f"Level {n + 1}: {L['name']}", (lambda n=n: self._coop_pick(n, "coop_levels"))))
             opts.append(("Back", lambda: self.open_title("coop")))
-        elif mode == "coop_level":
+        elif mode == "coop_how":
             from .coop import LEVELS
-            i = self.coop_level
-            Text(f"Level {i + 1}: {LEVELS[i]['name']}. {LEVELS[i]['sub']}.", parent=r,
+            lv = self.coop_level
+            Text(f"Level {lv + 1}: {LEVELS[lv]['name']}. How do you want to play it?", parent=r,
                  x=-A / 2 + 0.09, y=0.17, scale=0.9, color=CREAM, origin=(-0.5, 0))
-            opts.append(("Host a co-op game", lambda: self._coop_host(i)))
-            opts.append(("Practice alone (play both cows)", lambda: self._coop_solo(i)))
-            opts.append(("Back", lambda: self.open_title("coop_levels")))
+            opts.append(("Host a game", (lambda lv=lv: self._coop_host(lv))))
+            opts.append(("Join a game", (lambda: self.open_title("coop_join"))))
+            opts.append(("Single player (play both cows)", (lambda lv=lv: self._coop_solo(lv))))
+            opts.append(("Back", (lambda back=self.coop_back: self.open_title(back))))
         elif mode == "coop_join":
             from ursina import InputField
             Text("The host's address (it's on their screen):", parent=r, x=-A / 2 + 0.09, y=0.17, scale=0.9,
@@ -535,7 +535,7 @@ class Story(DayScripts):
                                           y=0.1, scale=(0.46, 0.054), limit_content_to="0123456789.:abcdefghijklmnopqrstuvwxyz-")
             self.title_field.active = True
             opts.append(("Join", self._coop_join))
-            opts.append(("Back", lambda: self.open_title("coop")))
+            opts.append(("Back", lambda: self.open_title("coop_how")))
         else:
             for d in range(1, 8):
                 opts.append((f"{DAYS[d]['name']}  ·  {DAYS[d]['card_sub'].split('·')[0].strip()}",
@@ -574,9 +574,10 @@ class Story(DayScripts):
             self.open_title("confirm")
         else:
             self.new_game(day)
-    def _coop_pick(self, i):
-        self.coop_level = i
-        self.open_title("coop_level")
+    def _coop_pick(self, lv, back):
+        """A level picked (New game is level 1): how to play it comes next. back: the page Back returns to."""
+        self.coop_level, self.coop_back = lv, back
+        self.open_title("coop_how")
 
     def _coop_host(self, level=0):
         from . import coop
@@ -594,7 +595,7 @@ class Story(DayScripts):
             self.g.ui.toast("Type the host's address first.")
             return
         self.coop_addr = addr
-        coop.begin(self.g, "join", addr)
+        coop.begin(self.g, "join", addr, level=getattr(self, "coop_level", 0))
 
     def _title_hl(self, i):
         """Light up button i (None: none lit). The highlight always marks what a click or Enter would pick."""
@@ -694,7 +695,8 @@ class Story(DayScripts):
             self.title_buttons[self.title_sel]._cb()
         elif key == "escape" and self.title_mode != "main":
             back = {"confirm": self._confirm[1] if self.title_mode == "confirm" else "main",
-                    "coop_levels": "coop", "coop_level": "coop_levels"}
+                    "coop_levels": "coop", "coop_how": getattr(self, "coop_back", "coop"),
+                    "coop_join": "coop_how"}
             self.open_title(back.get(self.title_mode, "main"))
 
     # ------------------------------------------------------------------

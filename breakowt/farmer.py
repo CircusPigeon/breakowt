@@ -18,6 +18,10 @@ SIGHT_DAY, SIGHT_DARK, SIGHT_TORCH, SIGHT_LIT = 60.0, 18.0, 42.0, 30.0
 # how far noises carry to him, as a multiple of each noise's own radius
 HEARING = 1.5
 
+# how long he stands looking about after walking over to a distraction (a thrown rock, a crash, a hurt hen)
+DISTRACT_LOOK = {"thrown": 9.0, "crash": 10.0, "hen": 16.0}
+HEN_LINES = ["Aw, who did this to you? C'mere, girl.", "Hey! Who's throwing rocks at my hens?",
+             "Easy, easy. Let's have a look at you."]
 INVESTIGATE_LINES = [
     "Who's there?", "Dang raccoons.", "Dale? That you?", "Huh. Could've sworn...", "Hello? ...Hello?",
     "If that's you again, Gerald, I swear...", "Probably the wind. The wind throws rocks now.",
@@ -388,7 +392,11 @@ class Farmer(Walker):
             return False
         if source == "steps" and self.g.phys.in_zone("pasture", pos[0], pos[2]):
             return False
-        self.investigate(pos)
+        look = DISTRACT_LOOK.get(source)
+        self.investigate(pos, quiet=source == "hen", look=look or 4.0, far=look is not None)
+        if source == "hen":
+            self.say(random.choice(HEN_LINES), force=True)
+            self.bark_cd = 6.0
         return True
 
     # ------------------------------------------------------------------
@@ -545,9 +553,12 @@ class Farmer(Walker):
             d.set_open(False)
             self.g.audio.play("door_close", vol=0.8, pos=(self.x, 1, self.z), rng=35)
 
-    def investigate(self, pos, quiet=False):
+    def investigate(self, pos, quiet=False, look=4.0, far=False):
+        """Go and see what made a noise at pos, then stand looking about for look seconds. far: a thrown rock,
+        a crash or a hurt hen, which he walks all the way over to however far it is."""
         if self.state == "alert" and self.susp > 0.6:
             return
+        self.inv_look = look
         self.state = "investigate"
         self.inv_target = (pos[0], 0.0, pos[2])
         gh, _ = self.g.phys.ground(pos[0], pos[2], (pos[1] if len(pos) > 1 else 0) + 0.5)
@@ -555,6 +566,8 @@ class Farmer(Walker):
         self.goto(self.inv_target, 2.8)
         self.inv_phase = "go"
         self.inv_timer = 12.0
+        if far:
+            self.inv_timer = max(12.0, math.hypot(pos[0] - self.x, pos[2] - self.z) / 2.6 + 8.0)
         self.set_marker("?")
         if self.bark_cd <= 0 and not quiet:
             self.say(random.choice(["Huh?", "What was that?", "Hm?", "Who's there?"]))
@@ -585,7 +598,8 @@ class Farmer(Walker):
                 self.pose = "walk"
                 if not self.path or self.inv_timer < 6:
                     self.inv_phase = "look"
-                    self.inv_timer = 4.0
+                    self.inv_timer = getattr(self, "inv_look", 4.0)
+                    self.inv_look = 4.0
                     self.pose = "look"
                     self.path = []
                     if self.door_to_close:

@@ -6,11 +6,13 @@ import math
 import random
 from collections import defaultdict
 
+import numpy as np
+
 from ursina import Entity, destroy
 from panda3d.core import TransparencyAttrib
 
 from .engine.assets import tex
-from .engine.meshbuilder import MeshBuilder
+from .engine.meshbuilder import MeshBuilder, rot_matrix
 from .engine.shading import FARM_SHADER, no_shadow
 from .engine.physics import Box
 from .interact import Handler, Interactable
@@ -49,6 +51,7 @@ POND = (-45, -60, 9, 7)
 OAK = (-50, -35)
 GATE_PASTURE = (-18, -38, -32)      # x, z0, z1
 MOOHOLE = (-18, -67, -65.2)         # x, z0, z1
+COWSHED_BOARDS = (-53.4, -51.6)       # x span of the soft boards in the cowshed's back wall, behind stall 5
 
 C_WHITE = (1, 1, 1, 1)
 
@@ -391,6 +394,7 @@ class World:
         self.ia = game.ia
         self.batches: dict[str, MeshBuilder] = defaultdict(MeshBuilder)
         self.entities: list[Entity] = []
+        self.sign_list: list = []
         self.doors: dict[str, Door] = {}
         self.items: dict[str, WorldItem] = {}
         self.pushables: dict[str, Pushable] = {}
@@ -507,7 +511,9 @@ class World:
         box(mid, (ys + yt) / 2, w, 0.05, 0.05)
 
     def gable_roof(self, x0, x1, z0, z1, y, rise, texname="shingles", overhang=0.6, thick=0.2, along="x",
-                   end_tex=None, color=C_WHITE):
+                   end_tex=None, color=C_WHITE, trim="wood_dark", trim_color=C_WHITE, cap=None, cap_color=None):
+        """trim: boards along the sloped ends and the eaves that cover the sheets' raw edges; cap: a strip
+        over the ridge where the two sheets meet (both left off with None)."""
         if along == "x":
             half = (z1 - z0) / 2
             cz = (z0 + z1) / 2
@@ -517,7 +523,24 @@ class World:
             for s in (-1, 1):
                 mid_z = cz + s * (half / 2 + overhang / 4)
                 mid_y = y + rise / 2 - overhang * math.sin(math.radians(ang)) / 4
-                self.mb(texname).box(((x0 + x1) / 2, mid_y + thick / 2, mid_z), (w, thick, L), color=color,
+                C = np.array(((x0 + x1) / 2, mid_y + thick / 2, mid_z))
+                self.mb(texname).box(tuple(C), (w, thick, L), color=color, rot=(s * ang, 0, 0), uv_density=0.4)
+                R = rot_matrix(s * ang, 0, 0)
+                # which end of the sheet is the ridge (the other is the eave)
+                ends = [C + R @ np.array((0.0, 0.0, e * L / 2)) for e in (-1, 1)]
+                er = -1 if abs(ends[0][2] - cz) < abs(ends[1][2] - cz) else 1
+                if trim:
+                    for ex in (-1, 1):           # barge boards up the two sloped ends
+                        p = C + R @ np.array((ex * (w / 2 + 0.03), 0.05, 0.0))
+                        self.mb(trim).box(tuple(p), (0.06, thick + 0.2, L + 0.04), color=trim_color,
+                                          rot=(s * ang, 0, 0), uv_density=0.6)
+                    p = C + R @ np.array((0.0, 0.05, -er * (L / 2 + 0.03)))    # fascia along the eave
+                    self.mb(trim).box(tuple(p), (w + 0.12, thick + 0.2, 0.06), color=trim_color,
+                                      rot=(s * ang, 0, 0), uv_density=0.6)
+                if cap:
+                    # lies on the sheet (1 cm proud, never flush) and meets the other side's strip at the ridge
+                    p = C + R @ np.array((0.0, thick / 2 + 0.035, er * (L / 2 - 0.2)))
+                    self.mb(cap).box(tuple(p), (w + 0.02, 0.05, 0.42), color=cap_color or C_WHITE,
                                      rot=(s * ang, 0, 0), uv_density=0.4)
             et = end_tex or "wood"
             for xx in (x0, x1):
@@ -543,6 +566,8 @@ class World:
         if emissive:
             e.set_shader_input("u_emissive", emissive)
         self.entities.append(e)
+        # kept for tools/buildcheck.py, which looks for a surface flush with each sign (it flickers)
+        self.sign_list.append((texname, e))
         return e
 
     def add_ia(self, key, pos, radius=0.7, name="", text_key=None, prompt="Examine", reach=2.6, **kw):
@@ -570,7 +595,111 @@ class World:
             w, d = (size[0], size[2]) if abs(rot % 180) < 45 else (size[2], size[0])
             return self.phys.add_box_c(x, z, w, d, y, y + size[1], sight=sight)
 
+    def shrub(self, x, z, r=1.2, rng=None):
+        """A bush a cow can push into: nothing stops you walking in, but it blocks Chuck's view, and a cow
+        standing in it is hidden (like the hay: no need to crouch)."""
+        rng = rng or random.Random(int(x * 1000 + z * 7))
+        k = rng.uniform(0.9, 1.08)
+        mb = self.mb("leaves")
+        mb.sphere((x, r * 0.62, z), r, segs=8, rings=6, uv_density=0.6, scale=(1.2, 0.85, 1.2),
+                  color=(0.85 * k, 0.95 * k, 0.8 * k, 1))
+        for _ in range(2):
+            a = rng.uniform(0, 6.28)
+            rr = r * rng.uniform(0.55, 0.75)
+            mb.sphere((x + math.sin(a) * r * 0.7, rr * 0.75, z + math.cos(a) * r * 0.7), rr, segs=7, rings=5,
+                      uv_density=0.6, scale=(1.15, 0.9, 1.15), color=(0.78 * k, 0.9 * k, 0.72 * k, 1))
+        top = r * 0.62 + r * 0.85
+        self.phys.add_circle(x, z, r * 1.05, 0, max(1.7, top), solid=False, sight=True, tag="shrub")
+        h = r * 1.0
+        self.phys.add_zone("hide", x - h, x + h, z - h, z + h, data={"kind": "shrub"})
+        self.shrubs.append((x, z, r))
+
+    def build_cover(self):
+        """More places to hide across the open grass: shrubs (walk in and you're hidden) and stacks of hay bales
+        (solid; hide behind them). Seeded on their own, so nothing else on the farm moves. Kept off the roads,
+        the buildings, the fences, Chuck's co-op rounds and the spots the levels need clear."""
+        from . import coop as C
+        rng = random.Random(4471)
+        roads = [(-3.5, 3.5, -12, 300), (3.5, 58, 20, 26), (58, 78, 20, 26), (68, 78, 26, 44), (-16, 40, -46, -12),
+                 (40, 56, -46, -30), (-30, -18, -40, -28), (-60, -44, -18, -12), (38, 44, 21, 27)]
+        keep_out = [(-12, 12, 70, 92), (-36, -22, 66, 84), (26, 40, 70, 86),     # main gate, lookout, lever
+                    (-24, -12, -42, -28)]                                          # the pasture gate
+        segs = []
+        for route in (C.L1_ROUTE_SHED, C.L1_ROUTE_SOUTH, C.L2_ROUTE, C.L3_ROUTE, C.L4_ROUTE):
+            pts = [p[:2] for p in route]
+            segs += list(zip(pts, pts[1:] + pts[:1]))
+        spots = list(C.L1_LATCHES) + [C.L1_SHED_PLATE, C.L1_CUTTERS, C.L1_CUT, C.L1_BREAKER, C.L1_HENS, C.CS_BAR,
+                                      C.CS_BOLT, C.L2_BRACE, C.L2_STAIR, C.L3_LEVER, C.L3_PLANK, C.L3_GRID,
+                                      C.L3_FUSE, C.L3_FLOOD, C.L4_PUSH, C.L4_WEDGE] + \
+            [(b[0], b[1]) for b in C.L2_BALES + C.L2_DROPS] + [(c["x"], c["z"]) for cs in C.CAMS.values() for c in cs]
+        spots += [(ia.pos[0], ia.pos[2]) for ia in self.ia.items.values()]
+        spots += [(q[0], q[2]) for q in self.nav_points() if q[1] == 0]      # Chuck's and the cows' waypoints
+
+        def seg_d(p, a, b):
+            ax, az = a
+            bx, bz = b
+            dx, dz = bx - ax, bz - az
+            L2 = dx * dx + dz * dz or 1e-9
+            t = max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - az) * dz) / L2))
+            return math.hypot(p[0] - ax - dx * t, p[1] - az - dz * t)
+
+        placed = []
+
+        def clear(x, z, r, route_gap):
+            if not (-76 < x < 76 and -76 < z < 82) or in_pond(x, z, 3 + r):
+                return False
+            if any(a - 2 - r <= x <= b + 2 + r and c - 2 - r <= z <= d + 2 + r for (a, b, c, d) in self.ROOFED):
+                return False
+            if any(a - 1 - r <= x <= b + 1 + r and c - 1 - r <= z <= d + 1 + r for (a, b, c, d) in roads + keep_out):
+                return False
+            if any(math.hypot(x - sx, z - sz) < 4.5 + r for sx, sz in spots):
+                return False
+            if any(seg_d((x, z), a, b) < route_gap + r for a, b in segs):
+                return False
+            if any(math.hypot(x - px, z - pz) < pr + r + 3.0 for px, pz, pr in placed):
+                return False
+            for s in self.phys.shapes:
+                if not s.enabled or s.tag == "shrub":
+                    continue
+                if hasattr(s, "r"):
+                    if math.hypot(x - s.x, z - s.z) < s.r + r + 1.8:
+                        return False
+                elif s.x0 - r - 1.8 <= x <= s.x1 + r + 1.8 and s.z0 - r - 1.8 <= z <= s.z1 + r + 1.8:
+                    return False
+            return True
+
+        # hay: a dozen little stacks in the big open stretches (two bales side by side, one on top)
+        n_hay = 0
+        for _ in range(400):
+            if n_hay >= 14:
+                break
+            x, z = rng.uniform(-74, 74), rng.uniform(-74, 80)
+            if not clear(x, z, 2.0, 4.5):
+                continue
+            rot = rng.choice((0, 90))
+            dx, dz = (1.25, 0) if rot == 0 else (0, 1.25)
+            self.hay_bale(x - dx / 2, 0, z - dz / 2, rot)
+            self.hay_bale(x + dx / 2, 0, z + dz / 2, rot)
+            if rng.random() < 0.7:
+                self.hay_bale(x + rng.choice((-1, 1)) * dx / 2, 0.9, z + rng.choice((-1, 1)) * dz / 2, rot)
+            placed.append((x, z, 2.0))
+            n_hay += 1
+        # shrubs: lots, in ones and little clumps
+        n = 0
+        for _ in range(3000):
+            if n >= 120:
+                break
+            x, z = rng.uniform(-74, 74), rng.uniform(-74, 80)
+            r = rng.uniform(1.0, 1.35)
+            if not clear(x, z, r, 2.2):
+                continue
+            self.shrub(x, z, r, rng)
+            placed.append((x, z, r))
+            n += 1
+        self.cover_counts = (n_hay, n)
+
     def tall_grass(self, x0, x1, z0, z1, density=2.5, height=1.25, name="grass"):
+
         n = int((x1 - x0) * (z1 - z0) * density)
         mb = self.mb("blades")
         for _ in range(n):
@@ -668,7 +797,7 @@ class World:
 
     def set_moohole_wire(self, top=None):
         """The bottom wire at the moo-hole: sagging between its posts, or (top = height of whatever's propping
-        it) lifted into a tent over the prop."""
+        it) lifted into a tent over the prop, or (top = "down") torn loose and lying in the grass."""
         if self.moohole_wire is not None:
             destroy(self.moohole_wire)
         x = PASTURE[1]
@@ -676,6 +805,9 @@ class World:
         c, half = (a + b) / 2, (b - a) / 2
         if top is None:
             pts = [(a + (b - a) * k / 8, 0.45 - 0.27 * (1 - ((a + (b - a) * k / 8 - c) / half) ** 2)) for k in range(9)]
+        elif top == "down":
+            # torn off its far post (co-op: the trough dragged it away): it hangs from the near post to the grass
+            pts = [(a, 0.45), (a + 0.25, 0.2), (a + 0.6, 0.04), (b - 0.3, 0.03), (b + 0.4, 0.03)]
         else:
             pts = [(a, 0.45), (c - 0.5, top - 0.06), (c - 0.12, top), (c + 0.12, top), (c + 0.5, top - 0.06), (b, 0.45)]
         mb = MeshBuilder()
@@ -762,21 +894,30 @@ class World:
     BATCH_TEX = {"blades": "white"}
     BATCH_SWAY = {"blades": 0.07, "leaves": 0.012}
 
+    # A batch with more than TILE_SPLIT triangles is cut into TILE m squares of the farm, one mesh each. One mesh
+    # for the whole farm can't be culled, so every bush and fence post was drawn every frame, behind you or not,
+    # twice with shadows. Big tiles and only for the big batches, so the number of draw calls stays small (each
+    # one costs time on a Mac).
+    TILE, TILE_SPLIT = 48.0, 6000
+
     def finalize(self):
         for texname, mb in self.batches.items():
-            m = mb.build()
-            if m is None:
-                continue
-            e = Entity(model=m, texture=tex(self.BATCH_TEX.get(texname, texname)), shader=FARM_SHADER)
-            if texname in self.BATCH_SWAY:
-                e.set_shader_input("u_sway", self.BATCH_SWAY[texname])
-            self.entities.append(e)
+            parts = mb.split_tiles(self.TILE) if mb.tris() > self.TILE_SPLIT else {None: mb}
+            for part in parts.values():
+                m = part.build()
+                if m is None:
+                    continue
+                e = Entity(model=m, texture=tex(self.BATCH_TEX.get(texname, texname)), shader=FARM_SHADER)
+                if texname in self.BATCH_SWAY:
+                    e.set_shader_input("u_sway", self.BATCH_SWAY[texname])
+                self.entities.append(e)
         self.batches.clear()
 
     # ------------------------------------------------------------------
     # build
     # ------------------------------------------------------------------
     def build(self):
+        self.shrubs = []
         self.build_ground()
         self.build_pasture()
         self.build_cowshed()
@@ -789,6 +930,7 @@ class World:
         self.build_yard_props()
         self.build_scenery()
         self.build_zones()
+        self.build_cover()
         self.finalize()
         self.build_dynamic()
         self.build_nav()
@@ -825,7 +967,11 @@ class World:
         # electric fence: south, west, north, east (with gate gap)
         self.elec_fence(x0, z0, x1, z0)
         self.elec_fence(x0, z0, x0, z1)
-        self.elec_fence(x0, z1, x1, z1)
+        # north: the cowshed's back wall is the fence where they meet (short wired runs close the ends)
+        sx0, sx1, _, sz1 = COWSHED
+        self.elec_fence(x0, z1, x1, z1, skip=[(sx0, sx1)])
+        self.elec_fence(sx0, sz1, sx0, z1)
+        self.elec_fence(sx1, sz1, sx1, z1)
         mc = (mz0 + mz1) / 2
         self.moohole_span = (mc - 2.1, mc + 2.1)
         self.elec_fence(x1, z0, x1, z1, skip=[(gz0, gz1)], sag=self.moohole_span)
@@ -834,12 +980,15 @@ class World:
         H = 1.5
         self.phys.add_box(x0, x1, z0 - 0.15, z0 + 0.15, 0, H, sight=False, tag="fence")
         self.phys.add_box(x0 - 0.15, x0 + 0.15, z0, z1, 0, H, sight=False, tag="fence")
-        self.phys.add_box(x0, x1, z1 - 0.15, z1 + 0.15, 0, H, sight=False, tag="fence")
+        self.phys.add_box(x0, sx0, z1 - 0.15, z1 + 0.15, 0, H, sight=False, tag="fence")
+        self.phys.add_box(sx1, x1, z1 - 0.15, z1 + 0.15, 0, H, sight=False, tag="fence")
+        for sx in (sx0, sx1):
+            self.phys.add_box(sx - 0.15, sx + 0.15, sz1, z1 + 0.15, 0, H, sight=False, tag="fence")
         self.phys.add_box(x1 - 0.15, x1 + 0.15, z0, mz0, 0, H, sight=False, tag="fence")
         self.colliders["moohole"] = self.phys.add_box(x1 - 0.15, x1 + 0.15, mz0, mz1, 0, H, sight=False, tag="fence")
         self.phys.add_box(x1 - 0.15, x1 + 0.15, mz1, gz0, 0, H, sight=False, tag="fence")
         self.phys.add_box(x1 - 0.15, x1 + 0.15, gz1, z1, 0, H, sight=False, tag="fence")
-        for (fx, fz) in [(x0 + 10, z0), (x1, -10), (-50, z1), (x0, -40)]:
+        for (fx, fz) in [(x0 + 10, z0), (x1, -10), (-72, z1), (x0, -40)]:
             self.add_ia(f"fence_{fx}_{fz}", (fx, 0.8, fz), 0.6, "Electric fence", text_key="fence")
         # sagging wire at the moo-hole (the story decides if it's usable)
         self.add_ia("moohole", (mx, 0.5, (mz0 + mz1) / 2), 0.8, "Sagging wire", prompt="Examine")
@@ -897,7 +1046,7 @@ class World:
         # Cardboard Chuck
         scx, scz = -28, -66
         self.box("wood_dark", (scx, 0.6, scz), (0.08, 1.2, 0.08))
-        self.props["scarecrow"] = self.sign("poster_employee", (scx, 1.4, scz - 0.05), (1.0, 1.4), rot_y=0, double=True)
+        self.props["scarecrow"] = self.sign("poster_employee", (scx, 1.4, scz - 0.07), (1.0, 1.4), rot_y=0, double=True)
         self.add_ia("scarecrow", (scx, 1.4, scz), 0.7, "Cardboard Chuck")
         # rock piles
         for i, (rx_, rz_) in enumerate([(-27, -27), (-40, -44), (-14, -31), (8, -13), (40, 22), (31, -31), (-8, 18)]):
@@ -916,13 +1065,34 @@ class World:
         x0, x1, z0, z1 = COWSHED
         H = 4.2
         inside = ((x0 + x1) / 2, (z0 + z1) / 2)
-        self.wall(x0, z1, x1, z1, H, 0.25, "barn_red", tex_in="wood_dark", inside=inside)
+        # the back (north) wall is the pasture's edge here; behind stall 5 a patch of old boards has gone soft
+        # (only co-op's night level kicks it out: CowshedBoards)
+        bx0, bx1 = COWSHED_BOARDS
+        self.wall_gaps(x0, z1, x1, z1, H, [(bx0, bx1, 2.2)], 0.25, "barn_red", tex_in="wood_dark", inside=inside)
         self.wall(x0, z0, x0, z1, H, 0.25, "barn_red", tex_in="wood_dark", inside=inside)
         self.wall(x1, z0, x1, z1, H, 0.25, "barn_red", tex_in="wood_dark", inside=inside)
+        self.cowshed_boards = []
+        for k in range(4):
+            w = (bx1 - bx0) / 4
+            mb = MeshBuilder()
+            # each board hinges at its foot on the outside face, so kicked out it falls flat into the yard
+            # a touch wider than its share, every other one proud of its neighbours, so no daylight between them
+            mb.box((0, 1.1, 0.012 * (k % 2)), (w + 0.03, 2.2, 0.1), color=(0.62 - k % 2 * 0.06, 0.4, 0.33, 1),
+                   uv_density=0.6, rot=(0, 0, (k - 1.5) * 0.8))
+            mb.box((0, 0.55, 0.06), (w - 0.06, 0.12, 0.03), color=(0.42, 0.3, 0.22, 1), uv_density=0.6)
+            e = Entity(model=mb.build(), texture=tex("wood"), shader=FARM_SHADER,
+                       position=(bx0 + w * (k + 0.5), 0, z1 + 0.06))
+            self.cowshed_boards.append(e)
+        self.colliders["cowshed_back"] = self.phys.add_box(bx0, bx1, z1 - 0.13, z1 + 0.13, 0, 2.2)
         self.wall_gaps(x0, z0, x1, z0, H, [(-58, -46, 3.4)], 0.25, "barn_red", tex_in="wood_dark", inside=inside)
-        self.gable_roof(x0 - 0.2, x1 + 0.2, z0 - 0.2, z1 + 0.2, H, 2.6, "metal_rust", along="x", end_tex="barn_red")
+        # corrugated tin, white trim on the ends and eaves, a ridge cap: the old roof was two bare sheets with
+        # their raw edges showing and loud orange rust blotches all over
+        self.gable_roof(x0 - 0.2, x1 + 0.2, z0 - 0.2, z1 + 0.2, H, 2.6, "metal_rust", along="x", end_tex="barn_red",
+                        trim="white", trim_color=(0.9, 0.88, 0.82, 1), cap="metal", cap_color=(0.8, 0.8, 0.82, 1))
         self.mb("hay").ground(x0 + 0.1, z0 + 0.1, x1 - 0.1, z1 - 0.1, y=0.025, uv_density=0.35)
-        self.sign("sign_cowshed", (-52, 3.8, z0 - 0.15), (3.2, 1.0))
+        # between the door's top (3.4) and the eave (4.2), and in front of the doors' faces: it used to hang down
+        # over the top of the doors and up into the eave, where the new trim cut its letters off
+        self.sign("sign_cowshed", (-52, 3.8, z0 - 0.2), (2.4, 0.74))
         # stalls along the back wall
         for i in range(9):
             sx = x0 + 3 * i
@@ -954,8 +1124,22 @@ class World:
         self.wall_gaps(x1, z0, x1, z1, H, [(-22.8, -21.2, 2.3)], 0.2, "wood", tex_in="wood_dark", inside=inside)
         # west (back) wall with the loose board gap z -23..-21.4 (board is dynamic)
         self.wall_gaps(x0, z0, x0, z1, H, [(-23.0, -21.4, 2.0)], 0.2, "wood", tex_in="wood_dark", inside=inside)
-        self.mb("metal_rust").box(((x0 + x1) / 2, H + 0.08, (z0 + z1) / 2), (x1 - x0 + 1.0, 0.14, z1 - z0 + 1.0),
-                                  rot=(0, 0, -3), uv_density=0.4)
+        # a lean-to roof, high at the back (west) wall. It used to be a flat sheet tipped 3 degrees and laid on
+        # level walls, which left a wedge of daylight up to 20 cm tall along both long walls. Now the long walls
+        # step up under it as triangles and the back wall is raised to meet it, so the sheet sits on wood all round.
+        a = math.radians(3.0)
+        tn = math.tan(a)
+        rise = (x1 - x0) * tn
+        cx_r = (x0 + x1) / 2
+        under_c = H + (x1 - cx_r) * tn          # the sheet's underside over the middle of the shed
+        self.mb("metal_rust").box((cx_r + 0.07 * math.sin(a), under_c + 0.07 * math.cos(a), (z0 + z1) / 2),
+                                  (x1 - x0 + 1.0, 0.14, z1 - z0 + 1.0), rot=(0, 0, -3), uv_density=0.4)
+        for zz, out in ((z0, -1), (z1, 1)):
+            for face, tx in ((out, "wood"), (-out, "wood_dark")):
+                zf = zz + face * 0.1
+                self.mb(tx).poly([(x1 + 0.1, H, zf), (x0 - 0.1, H, zf), (x0 - 0.1, H + rise + 0.1 * tn, zf)],
+                                 uv_density=0.5)
+        self.mb("wood").box((x0, H + rise / 2, (z0 + z1) / 2), (0.2, rise, z1 - z0 + 0.2), uv_density=0.5)
         self.mb("floorboards").ground(x0 + 0.1, z0 + 0.1, x1 - 0.1, z1 - 0.1, y=0.03, uv_density=0.5)
         # generator
         gx, gz = -10.4, -24.6
@@ -1731,7 +1915,7 @@ class World:
         self.mb("white").box((dx_ + 0.24, DT + 0.1, 46.685), (0.04, 0.02, 0.01), color=(0.1, 0.9, 0.3, 1))
         scr = self.sign("monitor", (dx_, DT + 0.35, 46.684), (0.5, 0.375), rot_y=0, emissive=0.9)
         self.props["monitor_screen"] = scr
-        self.sign("sticky_password", (dx_ + 0.25, DT + 0.52, 46.683), (0.12, 0.12), rot_y=0)
+        self.sign("sticky_password", (dx_ + 0.25, DT + 0.52, 46.679), (0.12, 0.12), rot_y=0)
         self.add_ia("computer", (47.5, y + 1.1, 46.7), 0.4, "Computer")
         self.add_ia("password_note", (dx_ + 0.25, DT + 0.52, 46.66), 0.09, "Sticky note", text_key=None,
                     prompt="Read the note", reach=2.4).text = [
@@ -2034,10 +2218,13 @@ class World:
         self.build_plant_inside(x0, x1, z0, z1, H)
         self.mb("concrete").box(((x0 + x1) / 2, H + 0.1, (z0 + z1) / 2), (x1 - x0 + 0.6, 0.3, z1 - z0 + 0.6))
         self.mb("metal").box((x0 - 0.25, 2.2, -41), (0.1, 4.4, 5.0), uv_density=0.5)
-        self.sign("sign_processing", (x0 - 0.3, 5.2, -41), (6.0, 3.0), rot_y=90)
+        # the sign stands on a steel frame at the roof's edge, clear of the door below it. It used to hang in
+        # the plane of the roof's edge (x0 - 0.3) and of the door's face, and flickered against both.
+        self.mb("metal").box((x0 - 0.315, 5.85, -41), (0.19, 2.7, 5.5), color=(0.35, 0.37, 0.4, 1), uv_density=0.5)
+        self.sign("sign_processing", (x0 - 0.44, 5.85, -41), (5.2, 2.6), rot_y=90)
         self.mb("metal").cylinder((73, H, -46), 0.7, 7.0, segs=10)
         self.add_ia("processing_door", (x0 - 0.3, 1.5, -41), 2.0, "Big door", reach=3.5)
-        self.add_ia("processing_sign", (x0 - 0.3, 5.2, -41), 2.5, "Sign", reach=8.0)
+        self.add_ia("processing_sign", (x0 - 0.44, 5.85, -41), 2.5, "Sign", reach=8.0)
         # cattle chute (ominous)
         self.wood_fence(50.5, -44, 56, -44, h=1.5)
         self.wood_fence(50.5, -38, 56, -38, h=1.5)
@@ -2251,7 +2438,7 @@ class World:
         self.tall_grass(69, 72, 30, 34)
         self.tall_grass(44, 49.5, 27.6, 29.6)
         for (bx, bz, r) in [(-14, -63, 1.3), (-15.5, -70, 1.1), (7, 13, 1.0), (70.5, 29, 1.1), (45, 26.5, 1.0)]:
-            self.mb("leaves").sphere((bx, r * 0.6, bz), r, segs=8, rings=6, uv_density=0.6, scale=(1.2, 0.8, 1.2))
+            self.shrub(bx, bz, r)
 
     def build_scenery(self):
         random.seed(12)
@@ -2419,10 +2606,11 @@ class World:
         Entity(parent=self.chimes, model=cord.build(), texture=tex("white"), shader=FARM_SHADER)
         self.add_ia("chimes", (58.5, HOUSE_Y + 2.15, 27.2), 0.4, "Wind chimes", reach=3.2)
 
-    def build_nav(self):
+    def nav_points(self):
+        """The nav graph's waypoints (the cover is kept off them, so no hay stack lands on one)."""
         Y = HOUSE_Y
         L = LOFT_Y
-        nodes = [
+        return [
             # pasture
             (-22, 0, -35), (-30, 0, -30), (-40, 0, -40), (-50, 0, -25), (-52, 0, -15), (-52, 0, -6), (-30, 0, -55),
             (-60, 0, -45), (-35, 0, -20), (-45, 0, -68), (-65, 0, -20), (-70, 0, -60), (-30, 0, -70), (-35, 0, -10),
@@ -2441,15 +2629,20 @@ class World:
             (31.4, L, 5.2), (25, L, 8), (18, L, 8), (13, L, 9),
             # either side of the moo-hole, the pasture gate, the shed's back wall and the cattle grid
             (-21, 0, -66.1), (-15, 0, -66.1), (-21, 0, -35), (-15, 0, -35), (-16, 0, -22.2),
+            (-52.5, 0, 0.6), (-52.5, 0, 7.0),
             (0, 0, 88), (0, 0, 100), (0, 0, 130),
         ]
+
+    def build_nav(self):
+        L = LOFT_Y
+        nodes = self.nav_points()
         self.nav_nodes = nodes
         n = len(nodes)
         edges = {i: [] for i in range(n)}
         # Openings (doors, gates, the moo-hole...) are built open so edges can pass through them;
         # find_path skips an edge while any opening it crosses is shut.
         gates = {k: d.col for k, d in self.doors.items()}
-        for k in ("moohole", "shed_board", "cattle_grid"):
+        for k in ("moohole", "shed_board", "cattle_grid", "cowshed_back"):
             if k in self.colliders:
                 gates[k] = self.colliders[k]
         saved = {k: c.enabled for k, c in gates.items()}

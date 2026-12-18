@@ -117,6 +117,19 @@ def main():
     check(until(lambda: c().gs.get("lv") == 1 and c().gs.get("ph") == "play", 300), "level 2 starts")
     chuck_off()
     steps(10)
+    # out of the pasture first: both cows on the trough shove it out of the gap under the sagging wire
+    px, pz = coop.L2_PUSH
+    run(bot.walk(px - 0.2, pz + 0.7, tol=0.4))
+    g.input("tab")
+    steps(3)
+    run(bot.walk(px - 0.2, pz - 0.7, tol=0.4))
+    check(until(lambda: (c().gs.get("tr") or 0.0) >= coop.L2_TROUGH_OUT, 300),
+          "both cows on the trough: it goes out and leaves a gap")
+    for zz in (-64.0, -68.0):
+        run(bot.walk(-14.0, zz, route=[(-21.0, -66.1), (-15.0, -66.1)], tol=0.8))
+        check(p.x > -15.0, "through the gap where the trough was, and round it")
+        g.input("tab")
+        steps(3)
     run(bot.walk(*coop.L2_BRACE, tol=0.5))
     g.input("tab")
     steps(3)
@@ -144,6 +157,9 @@ def main():
     check(until(lambda: c().gs.get("lv") == 2 and c().gs.get("ph") == "play", 300), "level 3 starts")
     chuck_off()
     steps(10)
+    # out of the cowshed: kick the soft boards at the back of stall 5 through
+    run(bot.walk(*coop.L3_KICK, tol=0.4))
+    check(until(lambda: (c().gs.get("kb") or [0, 0])[1], 600), "kicked the boards in stall 5 through")
     x0, z0 = coop.L3_PLANK[0], coop.L3_PLANK[1]
     run(bot.walk(x0 + 1.0, z0 + 1.0, tol=0.6))
     g.input("tab")

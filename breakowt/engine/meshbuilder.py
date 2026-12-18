@@ -46,17 +46,25 @@ _FACES = [
 _SOFT_CACHE: dict = {}
 
 
-def _soft_shape(h, r, faces):
+def _lowpoly():
+    """BREAKOWT_LOWPOLY=1 while building a far-off copy of a model: one facet per rounded edge, half the
+    sphere segments."""
+    import os
+    return os.environ.get("BREAKOWT_LOWPOLY") == "1"
+
+
+def _soft_shape(h, r, faces, low=False):
     """The unrotated rounded box with half-size h: vertices, normals, flat face coords, triangles, and per
-    vertex the (min, span) of its face's flat coords for uv_rect mapping."""
+    vertex the (min, span) of its face's flat coords for uv_rect mapping.
+    Each face's grid only has rows where the edges curve. (It used to add two more rows across the flat middle
+    of every face, which change nothing you can see on a flat face but nearly doubled every rounded box's
+    triangles: a cow was 15,000.)"""
     inner = h - r
 
     def samples(hh, ii):
-        s = [-hh, -ii - r * 0.414, -ii]
-        if ii > r * 0.5:
-            s += [-ii * 0.33, ii * 0.33]
-        s += [ii, ii + r * 0.414, hh]
-        return np.array(s)
+        if low:
+            return np.array([-hh, -ii, ii, hh])
+        return np.array([-hh, -ii - r * 0.414, -ii, ii, ii + r * 0.414, hh])
 
     V, N, F, T, S = [], [], [], [], []
     k = 0
@@ -204,10 +212,11 @@ class MeshBuilder:
         if r <= 1e-4:
             return MeshBuilder.box(self, pos, size, color=color, rot=rot, uv_rect=uv_rect, uv_density=uv_density,
                                    faces=faces)
-        key = (tuple(round(x, 5) for x in h), round(r, 5), tuple(faces) if faces is not None else None)
+        low = _lowpoly()
+        key = (tuple(round(x, 5) for x in h), round(r, 5), tuple(faces) if faces is not None else None, low)
         shape = _SOFT_CACHE.get(key)
         if shape is None:
-            shape = _SOFT_CACHE[key] = _soft_shape(np.array(h), r, faces)
+            shape = _SOFT_CACHE[key] = _soft_shape(np.array(h), r, faces, low)
         verts, norms, flat, tris, spans = shape
         R = rot_matrix(*rot) if isinstance(rot, (tuple, list)) else rot_matrix(0, rot, 0)
         wv = verts @ R.T + np.asarray(pos, dtype=np.float64)
@@ -347,6 +356,8 @@ class MeshBuilder:
     def sphere(self, pos, radius, color=(1, 1, 1, 1), segs=10, rings=7, scale=(1, 1, 1), rot=(0, 0, 0),
                uv_density=None, dome=False):
         """dome=True: only the top half, sitting on pos (for piles that rest on a floor)."""
+        if _lowpoly():
+            segs, rings = max(5, (segs + 1) // 2), max(3, (rings + 1) // 2)
         R = rot_matrix(*rot)
         sc = np.array(scale, dtype=np.float64) * radius
         verts, norms, uvs, tris = [], [], [], []
@@ -446,6 +457,31 @@ class MeshBuilder:
         return self
 
     # ------------------------------------------------------------------
+    def tris(self) -> int:
+        return sum(len(t) for t in self.t)
+
+    def split_tiles(self, tile):
+        """This builder's pieces sorted into square tiles of the ground (by each piece's middle), one builder per
+        tile. A piece stays whole, so nothing is cut; it just goes in with its neighbours."""
+        out = {}
+        base = 0                        # where this piece's vertices start in the whole builder
+        for v, n, uv, c, t, m in zip(self.v, self.n, self.uv, self.c, self.t, self.mapped):
+            mid = v.mean(axis=0)
+            key = (int(np.floor(mid[0] / tile)), int(np.floor(mid[2] / tile)))
+            mb = out.get(key)
+            if mb is None:
+                mb = out[key] = MeshBuilder()
+                mb.flip = self.flip
+            mb.v.append(v)
+            mb.n.append(n)
+            mb.uv.append(uv)
+            mb.c.append(c)
+            mb.t.append(t - base + mb.count)
+            mb.mapped.append(m)
+            mb.count += len(v)
+            base += len(v)
+        return out
+
     def build(self, solid_rect=None) -> Mesh | None:
         """solid_rect: (u0, v0, u1, v1) of a plain region of the texture. Chunks built without
         explicit UVs (spheres, cylinders, untextured boxes) get pointed at its center, so a shared

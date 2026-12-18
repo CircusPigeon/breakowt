@@ -134,7 +134,12 @@ float sun_visibility() {
 float sun_visibility() { return 1.0; }
 #endif
 
-float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// value-noise lattice hash in exact integer arithmetic (a permutation polynomial mod 289, every step exact in
+// fp32). The usual fract(sin(dot(p, k)) * 43758.5) blows a one-ulp difference in its input up into a different
+// value, and a GPU compiler that folds dot(i + vec2(1, 0), k) into dot(i, k) + k.x rounds the two neighbouring
+// cells' shared corner differently, so the noise jumps at every cell edge: a grid of seams across the grass.
+float perm289(float x) { return mod((34.0 * x + 1.0) * x, 289.0); }
+float hash2(vec2 p) { p = mod(p, 289.0); return perm289(perm289(p.x) + p.y) / 289.0; }
 float vnoise2(vec2 p) {
     vec2 i = floor(p); vec2 f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
@@ -364,7 +369,12 @@ uniform float u_clouds;
 uniform float u_time;
 uniform float u_moon;
 out vec4 frag;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// value-noise lattice hash in exact integer arithmetic (a permutation polynomial mod 289, every step exact in
+// fp32). The usual fract(sin(dot(p, k)) * 43758.5) blows a one-ulp difference in its input up into a different
+// value, and a GPU compiler that folds dot(i + vec2(1, 0), k) into dot(i, k) + k.x rounds the two neighbouring
+// cells' shared corner differently, so the noise jumps at every cell edge: a grid of seams across the grass.
+float perm289(float x) { return mod((34.0 * x + 1.0) * x, 289.0); }
+float hash(vec2 p) { p = mod(p, 289.0); return perm289(perm289(p.x) + p.y) / 289.0; }
 float vnoise(vec2 p) {
     vec2 i = floor(p); vec2 f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
@@ -508,6 +518,7 @@ class Environment:
         self.shadow_size = SHADOW_SIZE
         self.shadow_every = 1       # redraw the shadow map every Nth frame
         self._shadow_n = 0
+        self.indoors_at = None      # (x, y, z) -> under a roof? The game sets it once the world is built
         self.shadows = False
         # the sampler and matrix need something bound even while shadows are off
         self._blank = Texture("no_shadow")
@@ -736,7 +747,8 @@ class Environment:
         r.set_shader_input("u_lamp_col", lc)
         self.sky.position = cam
         if self.motes is not None:
-            self.motes.update(cam, camera.right, camera.up, s)
+            self.motes.update(cam, camera.right, camera.up, s,
+                              indoors=bool(self.indoors_at and self.indoors_at(cam[0], cam[1], cam[2])))
         self._place_sun()
 
     @property

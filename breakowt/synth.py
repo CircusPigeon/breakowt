@@ -557,6 +557,30 @@ def sfx_crash():
     return tr.out(0.2)
 
 
+def sfx_glass_smash():
+    """A bottle shattering: a bright crack, then a shower of small tinkles."""
+    tr = Track(1.4)
+    t = tt(0.12)
+    tr.add(0.0, bandpass(noise(len(t)), 2500, 11000) * np.exp(-t / 0.02) * 1.0)
+    tr.add(0.0, metal_hit(0.3, base=2400, vel=0.5))
+    for _ in range(22):
+        t0 = _rng.uniform(0.01, 0.7) ** 1.5
+        tr.add(t0, metal_hit(0.18, base=_rng.uniform(2600, 5200), vel=_rng.uniform(0.08, 0.35)))
+    return tr.out(0.15)
+
+
+def sfx_sweep():
+    """A broom over grit: three strokes of brushed noise with glass tinkling in it."""
+    tr = Track(2.0)
+    for k in range(3):
+        t = tt(0.45)
+        stroke = bandpass(noise(len(t)), 1500, 7000) * np.sin(np.pi * t / 0.45) ** 2 * 0.5
+        tr.add(k * 0.62, stroke)
+        for _ in range(3):
+            tr.add(k * 0.62 + _rng.uniform(0.05, 0.35), metal_hit(0.12, base=_rng.uniform(3000, 5000), vel=0.08))
+    return tr.out(0.1)
+
+
 def sfx_kazoo_fanfare():
     tr = Track(1.3)
     notes = [(0, "C5", 0.13), (0.15, "E5", 0.13), (0.3, "G5", 0.13), (0.45, "C6", 0.6)]
@@ -1758,6 +1782,8 @@ def catalog():
         "rock_land": sfx_rock_land,
         "metal_clang": lambda: metal_hit(1.2, 380),
         "crash": sfx_crash,
+        "glass_smash": sfx_glass_smash,
+        "sweep": sfx_sweep,
         "fanfare": sfx_kazoo_fanfare,
         "sad_trombone": sfx_sad_trombone,
         "alert": sfx_alert,

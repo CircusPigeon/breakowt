@@ -10,7 +10,7 @@ import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-TEX_VERSION = "17"
+TEX_VERSION = "18"
 _rng = np.random.default_rng(1987)
 
 FONT_DIRS = [r"C:\Windows\Fonts", "/usr/share/fonts/truetype/dejavu", "/Library/Fonts",
@@ -254,14 +254,39 @@ def tex_metal():
 
 
 def tex_metal_rust():
+    """Old corrugated tin: grey-green ribs, a darker overlap every fourth rib, and rust that runs down the
+    ribs in thin streaks from the rows of nails (the ribs run down the slope on a roof). It used to be orange
+    blotches scattered all over, which read as camouflage from a distance."""
     size = 256
     x = np.arange(size)
-    ridge = (np.sin(x / size * 2 * math.pi * 12) * 0.5 + 0.5)[None, :]
-    rust = tile_noise(size, 2.2)
-    base = colorize(0.6 * ridge + 0.4 * tile_noise(size, 1.0), (110, 110, 112), (175, 175, 178))
-    rustc = colorize(rust, (120, 60, 30), (170, 90, 45))
-    m = np.clip((rust - 0.45) * 3, 0, 1)[..., None]
-    return to_img(base * (1 - m) + rustc * m)
+    y = np.arange(size)
+    ribs = 12
+    ph = x / size * ribs
+    ridge = (np.sin(ph * 2 * math.pi) * 0.5 + 0.5)
+    shade = 0.55 + 0.45 * ridge                                   # lit crests, dark troughs
+    lap = (np.abs(((ph + 0.5) % 4) - 0.5) < 0.06).astype(float)    # the overlap where two sheets meet
+    shade = shade * (1 - 0.35 * lap)
+    grime = tile_noise(size, 2.6)
+    base = colorize(np.clip(0.75 * shade[None, :] + 0.25 * grime, 0, 1), (88, 92, 90), (168, 172, 170))
+    # rust: streaks under the two rows of nails, each rib its own length and strength
+    rng = np.random.default_rng(41)
+    strength = rng.uniform(0, 1, size // 4).repeat(4)[x] ** 2.2
+    length = rng.uniform(0.08, 0.35, size // 4).repeat(4)[x] * size
+    m = np.zeros((size, size))
+    for row in (0.12, 0.62):
+        r0 = row * size
+        d = (y[:, None] - r0) % size
+        m = np.maximum(m, strength[None, :] * np.exp(-d / length[None, :]) * (d >= 0))
+    m = np.clip(m * (1.0 + 0.6 * grime) * ridge[None, :] ** 0.5, 0, 0.7)
+    rustc = colorize(grime, (104, 66, 46), (138, 86, 56))
+    img = base * (1 - m[..., None]) + rustc * m[..., None]
+    # the nails
+    for row in (0.12, 0.62):
+        r0 = int(row * size)
+        for k in range(ribs):
+            cx = int((k + 0.25) / ribs * size)
+            img[r0 - 1:r0 + 2, cx - 1:cx + 2] = (60, 58, 56)
+    return to_img(img)
 
 
 def tex_shingles():

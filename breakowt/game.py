@@ -57,14 +57,15 @@ CAUGHT_AFTER = [
 
 
 # Graphics presets. res_h caps the height the 3D scene is drawn at (the UI always draws at the
-# window's full resolution); herd_lod is how far away a herd cow switches to its one-piece model.
+# window's full resolution); herd_lod is how far away a herd cow switches to its one-piece model. That model is
+# the same cow built low-poly (a third of the triangles, one draw call), so it can take over close in.
 QUALITY = {
     "low": dict(res_h=720, msaa=0, fxaa=True, shadows=False, shadow_size=1024, shadow_every=2,
-                herd_lod=22, herd_shadows=False),
+                herd_lod=12, herd_shadows=False),
     "medium": dict(res_h=1080, msaa=0, fxaa=True, shadows=True, shadow_size=1024, shadow_every=1,
-                   herd_lod=32, herd_shadows=False),
+                   herd_lod=18, herd_shadows=False),
     "high": dict(res_h=0, msaa=4, fxaa=False, shadows=True, shadow_size=2048, shadow_every=1,
-                 herd_lod=50, herd_shadows=True),
+                 herd_lod=30, herd_shadows=True),
 }
 QUALITY_NAMES = {"low": "Low", "medium": "Medium", "high": "High"}
 
@@ -123,6 +124,8 @@ class Game(Entity):
         self.fullscreen = not getattr(args, "windowed", False)
         self.ui = UI(self, fonts)
         self.world = World(self)
+        roofed = ("barn", "coop", "cowshed", "house", "processing", "shed")
+        self.env.indoors_at = lambda x, y, z: any(n in roofed for n in self.phys.zones_at(x, z, y))
         self.player = Player(self)
         self.farmer = Farmer(self)
         self.cows = {k: NPCCow(self, k, (0, 0, 0)) for k in FRIENDS}
@@ -417,12 +420,13 @@ class Game(Entity):
         p = self.player
         if self.flags.get("_hiding"):
             return True
+        grass = False
         for zn in self.phys.zones:
             if zn.name == "hide" and zn.contains(p.x, p.z, p.y):
-                if zn.data.get("kind") == "hay":
-                    return True
-                return p.crouching
-        return False
+                if zn.data.get("kind") in ("hay", "shrub"):
+                    return True             # in the hay, or right inside a bush: hidden standing up
+                grass = True
+        return grass and p.crouching
 
     def player_lit(self):
         p = self.player
@@ -433,10 +437,10 @@ class Game(Entity):
                     return True
         return False
 
-    def noise(self, pos, radius, source="misc"):
+    def noise(self, pos, radius, source="misc", item=None):
         if self.state == "coop":
             if self.coop is not None:
-                self.coop.on_noise(pos, radius, source)
+                self.coop.on_noise(pos, radius, source, item)
             return
         if self.farmer is not None:
             self.farmer.hear(pos, radius, source)
@@ -733,7 +737,50 @@ class Game(Entity):
                 hit = True
         return hit or self.story.on_kick(pos, yaw)
 
+    def _hen_hit(self, p0, p1):
+        """A thrown thing hitting a hen: she squawks and wobbles, and the farmer comes to see to her."""
+        for h in self.hens:
+            hx, hy, hz = h.x, h.y + 0.45, h.z
+            dx, dy, dz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+            L2 = dx * dx + dy * dy + dz * dz
+            if L2 < 1e-9:
+                continue
+            t = max(0, min(1, ((hx - p0[0]) * dx + (hy - p0[1]) * dy + (hz - p0[2]) * dz) / L2))
+            cx, cy, cz = p0[0] + dx * t, p0[1] + dy * t, p0[2] + dz * t
+            if (cx - hx) ** 2 + (cy - hy) ** 2 + (cz - hz) ** 2 < 0.45 ** 2:
+                h.bonk()
+                self.noise((hx, 0.5, hz), 60, source="hen")
+                return True
+        return False
+
     def on_projectile_move(self, proj, p0, p1):
+        if self._hen_hit(p0, p1):
+            return True
+        if self.state == "coop":
+            # co-op: only the cans, buckets and bins react to a rock (the story's targets sit out), and an egg
+            # in Chuck's face blinds him for a bit
+            ch = self.coop.chuck if self.coop is not None else None
+            if proj.kind == "egg" and ch is not None and ch.mode != "off" and ch.model.enabled:
+                dx, dz = p1[0] - p0[0], p1[2] - p0[2]
+                L2 = dx * dx + dz * dz
+                if L2 > 1e-9:
+                    t = max(0.0, min(1.0, ((ch.x - p0[0]) * dx + (ch.z - p0[2]) * dz) / L2))
+                    cy = p0[1] + (p1[1] - p0[1]) * t
+                    if math.hypot(p0[0] + dx * t - ch.x, p0[2] + dz * t - ch.z) < 0.5 and 0.2 < cy < 2.0:
+                        self.coop.egg_hit()
+                        return True
+            for k in self.knockables:
+                if k["down"]:
+                    continue
+                kx, kz = k["x"], k["z"]
+                for t in (0.0, 0.5, 1.0):
+                    cx, cy, cz = (p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t,
+                                  p0[2] + (p1[2] - p0[2]) * t)
+                    if cy < 1.1 and (cx - kx) ** 2 + (cz - kz) ** 2 < 0.55 ** 2:
+                        if self.coop is not None:
+                            self.coop._knock(k)
+                        return True
+            return False
         for e in list(self.enemies):
             if e.alive and e.segment_hit(p0, p1):
                 e.take_hit(1, "rock", p0)
@@ -756,7 +803,8 @@ class Game(Entity):
         return False
 
     def on_projectile_land(self, proj, p):
-        self.story.on_projectile_land(proj, p)
+        if self.state != "coop":
+            self.story.on_projectile_land(proj, p)
 
     def on_player_moo(self):
         return self.story.on_player_moo()
@@ -1104,6 +1152,8 @@ class Game(Entity):
             e.ignore = True
 
     def update(self):
+        if self._fps_text is not None:
+            self._frame_readout(time.dt)
         dt = min(time.dt, 0.05)
         self._prune_t = getattr(self, "_prune_t", 0.0) - dt
         if self._prune_t <= 0:
@@ -1231,6 +1281,9 @@ class Game(Entity):
             return
         if key == "f12":
             self.screenshot()
+            return
+        if key == "f3":
+            self.toggle_frame_readout()
             return
         if self.state == "title":
             self.story.title_input(key)
@@ -1440,6 +1493,38 @@ class Game(Entity):
         self.moodals.save()
         self.save_settings()
         application.quit()
+
+    # ------------------------------------------------------------------
+    # F3: frame rate readout
+    # ------------------------------------------------------------------
+    _fps_text = None
+
+    def toggle_frame_readout(self):
+        """F3, anywhere: the frame rate in the top right corner, with the preset and the size the 3D is drawn at,
+        so "it's laggy" on a machine we can't test on comes back as a number."""
+        if self._fps_text is not None:
+            destroy(self._fps_text)
+            self._fps_text = None
+            return
+        from .ui import txt
+        self._fps_text = txt(camera.ui, "", window.aspect_ratio / 2 - 0.02, 0.485, scale=0.75, origin=(0.5, 0.5),
+                             z=-0.9)
+        self._fps_n, self._fps_t, self._fps_worst = 0, 0.0, 0.0
+
+    def _frame_readout(self, dt):
+        self._fps_n += 1
+        self._fps_t += dt
+        self._fps_worst = max(self._fps_worst, dt)
+        if self._fps_t < 0.5:
+            return
+        fps = self._fps_n / self._fps_t
+        win = application.base.win
+        w, h = win.getXSize(), win.getYSize()
+        cap = QUALITY.get(self.quality, {}).get("res_h") or h
+        s = min(1.0, cap / max(1, h)) if self.postfx is not None else 1.0
+        self._fps_text.text = (f"{fps:.0f} fps  ({1000 / fps:.0f} ms, worst {self._fps_worst * 1000:.0f})\n"
+                               f"{self.quality}, 3D at {int(w * s)}x{int(h * s)}")
+        self._fps_n, self._fps_t, self._fps_worst = 0, 0.0, 0.0
 
     # ------------------------------------------------------------------
     # debug

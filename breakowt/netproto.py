@@ -24,7 +24,8 @@ TIMEOUT = 5.0          # a player we haven't heard from in this long has left
 MAX_PACKET = 1400
 
 # what each player's state carries; anything else in a packet is ignored
-STATE_KEYS = ("x", "y", "z", "yaw", "spd", "crouch", "gallop", "bell", "disguise", "day", "name", "moo")
+STATE_KEYS = ("x", "y", "z", "yaw", "spd", "crouch", "gallop", "bell", "disguise", "day", "name", "moo", "nz", "kn")
+NOISE_KINDS = ("thrown", "crash", "hen", "splat", "glass", "pickup", "bell")    # co-op: noises a cow made that the host's Chuck should hear
 MAX_GAME_BYTES = 900   # the host's co-op block has to fit in one packet next to the positions
 
 
@@ -43,6 +44,20 @@ def clean_state(d):
             out[k] = d[k]
     if isinstance(d.get("name"), str):
         out["name"] = d["name"][:24]
+    # the last few noises this cow made (a rock landing, a can knocked over, a hen hit): [seq, x, z, reach, kind]
+    if isinstance(d.get("nz"), list):
+        nz = []
+        for e in d["nz"][:6]:
+            if isinstance(e, list) and len(e) == 5 and isinstance(e[0], int) and not isinstance(e[0], bool) \
+                    and all(isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) < 1e4
+                            for v in e[1:4]) and e[4] in NOISE_KINDS:
+                nz.append([e[0], float(e[1]), float(e[2]), min(100.0, max(0.0, float(e[3]))), e[4]])
+        out["nz"] = nz
+    # ... and the last few things it knocked over: [seq, which]
+    if isinstance(d.get("kn"), list):
+        out["kn"] = [[e[0], e[1][:16]] for e in d["kn"][:6]
+                     if isinstance(e, list) and len(e) == 2 and isinstance(e[0], int) and not isinstance(e[0], bool)
+                     and isinstance(e[1], str)]
     return out
 
 
@@ -62,7 +77,7 @@ def clean_game(d, depth=0):
         return [v for v in out if v is not None]
     if isinstance(d, dict):
         out = {}
-        for k, v in list(d.items())[:32]:
+        for k, v in list(d.items())[:48]:
             if isinstance(k, str) and len(k) <= 12:
                 cv = clean_game(v, depth + 1)
                 if cv is not None:

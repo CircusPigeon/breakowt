@@ -124,6 +124,18 @@ class Bot:
         p = g.player
         p.crouch_toggle = False
         self.last_pos = (p.x, p.z)
+        from breakowt import coop
+        if self.gs().get("lv") == 0 and self.gs().get("sg", 0) > 0 and not self.gs().get("gt") \
+                and (p.x < -18.3) != (x < -18.3) and not direct:
+            # level 1, the pasture gate's shut (Chuck found it open) and this walk goes through it: lift it first
+            lx, lz = coop.GATE_LIFT[0] if p.x < -18.3 else coop.GATE_LIFT[1]
+            gx_, gz_ = coop.GATE_OUTSIDE
+            far = lambda: (self.chuck() is None or
+                           math.hypot(self.chuck()[0] - gx_, self.chuck()[1] - gz_) > 28.0)
+            yield from self.wait_until(far, 150, "Chuck well away from the pasture gate")
+            self.say("the pasture gate's shut: lifting it")
+            yield from self.walk(lx, lz, tol=0.6, run=True)
+            yield from self.wait_until(lambda: self.gs().get("gt"), 10, "the gate to lift")
         pts = list(route or []) + [(x, z)]
         t = 0.0
         stall_t, last, side_n = 0.0, (p.x, p.z), 0
@@ -187,14 +199,14 @@ class Bot:
                     self.taken.add("ending")
                     self.shot("6_ending")
                 yield from self.wait_until(lambda: g.coop is None, 45, "the title")
-                self.say("ending seen; final score", gs.get("sc"))
+                self.say("ending seen; total time", gs.get("tt"))
                 return
             if ph != "play":
                 yield
                 continue
             if lv != lv_seen:
                 lv_seen = lv
-                self.say(f"level {lv + 1} starts, score {gs.get('sc')}")
+                self.say(f"level {lv + 1} starts, time so far {gs.get('tt')}")
             try:
                 yield from (self.level1, self.level2, self.level3, self.level4)[lv]()
             except Caught:
@@ -312,7 +324,10 @@ class Bot:
         moment the breaker cow lets go (a live fence zaps)."""
         from breakowt import coop
         gs = self.gs
-        stage = (-24.0, -56.0)      # west of his round, out of his way
+        # wait in a bush inside the loop of his south round, out of his way. (It used to be inside the pasture,
+        # but now he shuts the gate when he finds it open, and that left the cutter shut in.)
+        sx, sz, _ = min(self.g.world.shrubs, key=lambda s: math.hypot(s[0] - 11.0, s[1] + 60.0))
+        stage = (sx, sz)
         cx, cz = coop.L1_CUT
         back = (cx, cz + 3.5)
         yield from self.walk(*stage)
@@ -452,6 +467,17 @@ class Bot:
         p = self.g.player
         bl = lambda: gs().get("bl") or [-1] * len(coop.L2_BALES)
         down = lambda: sum(1 for c in bl() if c != -1)
+        if (gs().get("tr") or 0.0) < coop.L2_TROUGH_OUT:
+            # 0. out of the pasture: both cows shove the trough out of the gap under the sagging wire
+            x, z = coop.L2_PUSH
+            yield from self.walk(x - 0.2, z + (0.7 if host else -0.7), tol=0.4)
+            self.say("shoving the trough")
+            yield from self.wait_until(lambda: (gs().get("tr") or 0.0) >= coop.L2_TROUGH_OUT, 40, "the trough")
+            if "l2_trough" not in self.taken:
+                self.taken.add("l2_trough")
+                self.shot("2_trough_out", face=(-15.0, -66.1))
+        if p.x < -17.0 and p.z < -40.0:
+            yield from self.walk(-14.0, -64.0 if host else -68.0, route=[(-21.0, -66.1), (-15.0, -66.1)])
         if down() < coop.L2_NEED:
             if host:
                 if p.y < 2.5:
@@ -580,6 +606,28 @@ class Bot:
         pk = lambda: gs().get("pk") or [coop.L3_PLANK[0], coop.L3_PLANK[1], 90, 0]
         lx, lz, ltop = coop.L3_LOOK[-1]
         ch = self.chuck
+        broken = lambda: bool((gs().get("kb") or [0, 0])[1])
+        if not broken():
+            # 0. out of the cowshed: the host kicks the soft boards through; Chuck hears it and comes over. Both
+            # wait inside (in the cowshed he pays a cow no mind) till he's been, had his look and gone again.
+            if host:
+                yield from self.walk(*coop.L3_KICK, tol=0.4)
+                self.say("kicking the boards")
+                yield from self.wait_until(broken, 20, "the boards")
+                if "l3_boards" not in self.taken:
+                    self.taken.add("l3_boards")
+                    self.shot("3_boards_out", face=(-52.5, 6.0))
+                yield from self.walk(-50.0 if host else -47.0, -6.0)
+            else:
+                yield from self.walk(-47.0, -6.0)
+                yield from self.wait_until(broken, 40, "the boards")
+            ka = coop.L3_KICK_AT
+            came = lambda: ch() and math.hypot(ch()[0] - ka[0], ch()[1] - ka[1]) < 8.0
+            yield from self.wait_until(came, 70, "Chuck to come and look")
+            self.say("Chuck's at the boards; waiting in the cowshed")
+            yield from self.wait_until(lambda: ch() and math.hypot(ch()[0] - ka[0], ch()[1] - ka[1]) > 30.0, 90,
+                                       "Chuck to go back to his round")
+            self.say("he's gone back: out the back")
         if host and gs().get("fl", 0) and not gs().get("ld"):
             # 0. the yard light over the lever: the host pops the farmhouse fuse box, then gets away south of the house
             fx, fz = coop.L3_FUSE
@@ -646,8 +694,10 @@ class Bot:
                     yield from self.walk(coop.L3_LEVER[0] - 1.6, coop.L3_LEVER[1] + 3.0, tol=0.8, route=route)
                 else:
                     yield from self.walk(coop.L3_LEVER[0] - 1.6, coop.L3_LEVER[1] + 3.0, tol=0.8)
-                yield from self.wait_until(lambda: gs().get("lk") and ch() and ch()[1] < 64.5 and -12 < ch()[0] < 4,
-                                           240, "the lookout's call: Chuck on his south leg")
+                o = self.other
+                gone = lambda: bool(o() and o()["z"] > coop.L3_OUT_Z)     # the other cow's already out: no lookout
+                yield from self.wait_until(lambda: (gs().get("lk") or gone()) and ch() and ch()[1] < 64.5
+                                           and -12 < ch()[0] < 4, 240, "the lookout's call: Chuck on his south leg")
                 yield from self.walk(coop.L3_LEVER[0] - 1.6, coop.L3_LEVER[1], tol=0.5)
                 self.say("on the lever")
                 yield from self.wait_until(lambda: gs().get("gt"), 20, "the gate to open")
@@ -656,9 +706,15 @@ class Bot:
                     self.shot("3_lever_gate_open", face=(0.0, 86.0))
         # 4. everyone out before the spring pulls it shut (if it shut first: work the lever yourself and run)
         gx = 0.0 + (1.0 if host else -1.0)
-        if p.x < -5:        # from the lookout: straight along the north side, galloping (Chuck's far south)
+        if p.x < -5 and p.z > 70:   # from the lookout: straight along the north side, galloping (Chuck's far south)
             yield from self.walk(-6.0, 80.0, direct=True, run=True)
         yield from self.walk(gx, 84.0, tol=1.2, run=not host)
+        if not gs().get("gt") and p.z < coop.L3_OUT_Z and (gs().get("pl") or [0])[0]:
+            # the lookout set off when the lever started, so she can beat the clunk: wait for it at the grid
+            try:
+                yield from self.wait_until(lambda: gs().get("gt"), coop.L3_LEVER_SECS + 2.0, "the lever's clunk")
+            except TimeoutError:
+                pass
         if not gs().get("gt") and p.z < coop.L3_OUT_Z:
             self.say("the gate shut before I got there: back to the lever")
             yield from self.wait_until(lambda: ch() and ch()[1] < 64.5 and -12 < ch()[0] < 4, 240, "Chuck south")
@@ -733,7 +789,7 @@ def player(role, shots, size, fps):
         g.story.open_title("coop")
         harness.step(app, 5)
         harness.shot(app, str(Path(shots) / "host_0_title_coop_menu"))
-        coop.begin(g, "host", name="Ethan", port=PORT)
+        coop.begin(g, "host", name="Ethan", port=PORT, level=int(os.environ.get("COOPCHECK_LEVEL", "0")))
     else:
         g.story.open_title("coop_join")
         g.story.title_field.text = f"127.0.0.1:{PORT}"
@@ -748,7 +804,7 @@ def player(role, shots, size, fps):
     lobby_shot = False
     t0 = time.monotonic()
     try:
-        while time.monotonic() - t0 < float(os.environ.get("COOPCHECK_LIMIT", "1500")):
+        while time.monotonic() - t0 < float(os.environ.get("COOPCHECK_LIMIT", "3000")):
             app.step()
             time.sleep(0.003)
             if role == "host" and not lobby_shot and g.coop is not None and g.coop.gs.get("ph") == "wait" \
@@ -778,7 +834,7 @@ def player(role, shots, size, fps):
                 p = g.player
                 bot.say(f"lv {gs.get('lv')} {gs.get('ph')} me ({p.x:.0f},{p.z:.0f}) chuck {gs.get('ch')} "
                         f"sg {gs.get('sg')} cb {gs.get('cb')} bl {gs.get('bl')} lk {gs.get('lk')} pk {gs.get('pk')} gt {gs.get('gt')} "
-                        f"sc {gs.get('sc')}" + (f" chuck->{g.coop.chuck.mode} {[(round(q[0]), round(q[2])) for q in g.coop.chuck.path[-1:]]} ri {g.coop.chuck.ri}" if role == "host" else ""))
+                        f"t {gs.get('tm')}" + (f" chuck->{g.coop.chuck.mode} {[(round(q[0]), round(q[2])) for q in g.coop.chuck.path[-1:]]} ri {g.coop.chuck.ri}" if role == "host" else ""))
             try:
                 next(plan)
             except StopIteration:

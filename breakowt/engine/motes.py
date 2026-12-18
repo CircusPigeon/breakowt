@@ -40,6 +40,8 @@ void main() {
     wp.y = mix(0.25, mix(5.5, 2.4, u_night), s.y) + wob.y * 0.4;
     float d = length(wp - u_cam);
     fade = (1.0 - smoothstep(BOX * 0.32, BOX * 0.5, length(rel.xz))) * smoothstep(0.5, 1.6, d);
+    // a firefly right in front of your face is a big green blob, not a firefly: they keep a few metres off
+    fade *= mix(1.0, smoothstep(1.8, 4.0, d), u_night);
     // at night only some of them are fireflies
     fade *= mix(1.0, step(seed, 0.42), u_night);
     float size = mix(0.022, 0.07, u_night) * (0.7 + seed * 0.6);
@@ -106,11 +108,16 @@ class Motes:
         self.np.setTwoSided(True)
         self.np.setLightOff(1)
 
-    def update(self, cam_pos, right, up, state):
+    def update(self, cam_pos, right, up, state, indoors=False):
         sun = state["sun_col"]
         amb = state["amb_sky"]
         lum = sun[0] + amb[0]
         night = min(1.0, max(0.0, (0.9 - lum) / 0.45))
+        # dust in a barn by day is fine; fireflies inside a shut cowshed at night aren't
+        if indoors and night > 0.5:
+            self.np.hide()
+            return
+        self.np.show()
         self.np.setShaderInput("u_night", float(night))
         self.np.setShaderInput("u_day_light", float(min(1.0, max(0.0, sun[0] * 0.9))))
         self.np.setShaderInput("u_cam_right", PVec3(right[0], right[1], right[2]))

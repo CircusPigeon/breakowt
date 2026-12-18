@@ -21,7 +21,7 @@ SNOUT_Y = -0.36
 
 MOO_THOUGHTS = ["Moo.", "Moo.", "Mooo.", "Moooo.", "MOO.", "Moo?", "Moo!", "Mm. Moo."]
 
-THROWABLE = {"rock": 14.0, "cowbell": 18.0, "egg": 12.0, "rubber_chicken": 16.0, "shoes": 12.0, "boot": 12.0,
+THROWABLE = {"rock": 18.0, "bottle": 16.0, "cowbell": 18.0, "egg": 12.0, "rubber_chicken": 16.0, "shoes": 12.0, "boot": 12.0,
              "tincan": 16.0}
 # thrown things you can go and pick up again (the rest break, splat, or are Chuck's problem now)
 REUSABLE = ("cowbell", "rubber_chicken", "boot", "tincan")
@@ -75,10 +75,10 @@ class Projectile:
         self.ent.position = p
         self.pos = list(p)
         snd = {"rock": "rock_land", "cowbell": "cowbell_drop", "egg": "splash", "rubber_chicken": "squawk",
-               "shoes": "thump", "boot": "thump", "tincan": "metal_clang"}.get(self.kind, "rock_land")
+               "shoes": "thump", "boot": "thump", "tincan": "metal_clang", "bottle": "glass_smash"}.get(self.kind, "rock_land")
         g.audio.play(snd, vol=1.0, pos=p, rng=60 if self.kind == "tincan" else 45)
-        loud = {"rock": 15, "cowbell": 22, "egg": 9, "rubber_chicken": 18, "tincan": 28}.get(self.kind, 14)
-        g.noise(p, loud, source="thrown")
+        loud = {"rock": 24, "cowbell": 30, "egg": 9, "rubber_chicken": 22, "tincan": 40, "bottle": 34}.get(self.kind, 18)
+        g.noise(p, loud, source="thrown", item=self.kind)
         g.on_projectile_land(self, p)
         self.landed_t = 3.0 if self.kind == "rock" else 1.0
         if self.kind in REUSABLE:

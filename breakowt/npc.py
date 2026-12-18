@@ -288,27 +288,29 @@ HERD_HIDES = ["hide_bw", "hide_bw", "hide_brown", "hide_black", "hide_gray", "hi
 
 
 def _merged_copy(model):
-    """A far-off cow: the same cow built plain (straight-edged boxes, about 800 triangles instead of about
-    15,000), standing, baked into one GeomNode (drawn in one call).
+    """A far-off cow: the same cow built low-poly (one facet on each rounded edge, half the sphere segments:
+    about 2,000 triangles instead of about 8,000), standing, baked into one GeomNode (drawn in one call). It used
+    to be the old classic cow (straight boxes, no eyes), which looked like another animal as cows crossed the
+    switch distance, so the switch had to sit far out, where few cows ever were.
     flattenStrong() can't do the merging: each Ursina entity carries its own ShaderAttrib, so Panda won't merge
     the parts even though they share shader and texture."""
     import os
     from panda3d.core import GeomNode, ShaderAttrib
     from ursina import destroy
-    was = os.environ.get("BREAKOWT_CLASSIC")
-    os.environ["BREAKOWT_CLASSIC"] = "1"         # the plain build: no rounded corners, no makeover detail
+    was = os.environ.get("BREAKOWT_LOWPOLY")
+    os.environ["BREAKOWT_LOWPOLY"] = "1"
     try:
         plain = models.CowModel(hide=model.hide_key, bull=model.bull, horns=model.horns, tag=model.tag,
-                                bell=model.bell, scale_=model.scale_)
+                                bell=model.bell, scale_=model.scale_, pupils=model.pupil_off)
     finally:
         if was is None:
-            os.environ.pop("BREAKOWT_CLASSIC", None)
+            os.environ.pop("BREAKOWT_LOWPOLY", None)
         else:
-            os.environ["BREAKOWT_CLASSIC"] = was
-    parts = plain.rig.findAllMatches("**/+GeomNode")
+            os.environ["BREAKOWT_LOWPOLY"] = was
+    # not the parts hidden while the cow stands about (the eyelids are hidden until a blink)
+    parts = [p for p in plain.rig.findAllMatches("**/+GeomNode") if not p.isHidden()]
     gn = GeomNode("cow_far")
-    for i in range(parts.getNumPaths()):
-        part = parts[i]
+    for part in parts:
         mat = part.getMat(plain)
         node = part.node()
         for k in range(node.getNumGeoms()):
@@ -316,7 +318,7 @@ def _merged_copy(model):
             geom.transformVertices(mat)
             gn.addGeom(geom, node.getGeomState(k))
     far = model.attachNewNode(gn)
-    if parts.getNumPaths():
+    if parts:
         # Take the texture and render state, but not the shader's inputs: the net ShaderAttrib carries a snapshot
         # of every scene-wide input (sun, ambient, fog, lamps, shadow matrix). A copy made by day then kept the
         # daylight after dark, so far-off cows glowed in the moonlight. Just the shader; inputs come from above.
@@ -507,6 +509,9 @@ class HerdCow(Walker):
                 self.g.audio.play(self.voice, vol=0.5, pitch=self.pitch, pos=(self.x, 1.4, self.z), rng=40, group="voice")
 
 
+HEN_DAZE = 15.0     # how long a hen hit by a rock wobbles about
+
+
 class Hen(Walker):
     def __init__(self, g, pos):
         super().__init__(g, pos[0], pos[1], random.uniform(0, 360), 0.25)
@@ -516,8 +521,41 @@ class Hen(Walker):
         self.model.scale = 0.75
         self.timer = random.uniform(1, 4)
         self.peck = False
+        self.daze = 0.0         # seconds left of being dazed after a rock bonked her
+
+    def bonk(self):
+        """Hit by a rock: a squawk, a flapping hop, then a dizzy wobble and a limp for a while. Cartoon, not hurt."""
+        self.daze = HEN_DAZE
+        self.path = []
+        self.g.audio.play("squawk", vol=1.0, pos=(self.x, 0.5, self.z), rng=50)
 
     def update(self, dt):
+        if self.daze > 0:
+            self.daze -= dt
+            m = self.model
+            gone = HEN_DAZE - self.daze
+            if gone < 0.9:
+                # the hop: up and down, wings going like mad
+                hop = math.sin(gone / 0.9 * math.pi) * 0.7
+                m.rig.rotation_z = math.sin(gone * 40) * 14
+                m.head.rotation_x = -30
+            else:
+                hop = 0.0
+                # dizzy: a wobble that dies away, and a hobble when she moves
+                k = min(1.0, self.daze / 4.0)
+                m.rig.rotation_z = math.sin(self.daze * 7) * 16 * k
+                m.head.rotation_x = math.sin(self.daze * 4) * 25 * k
+                if not self.path and random.random() < dt * 0.6:
+                    hx, hz = coop_at(random.uniform(36, 46.5), random.uniform(-40, -26))
+                    self.path = [(hx, 0, hz)]
+                    self.walk_speed = 0.5
+            spd = self._step(dt)
+            limp = abs(math.sin(self.daze * 9)) * 0.06 * min(1, spd * 3) if gone >= 0.9 else 0.0
+            m.position = (self.x, self.y + hop + limp, self.z)
+            m.rotation_y = self.yaw
+            if self.daze <= 0:
+                m.rig.rotation_z = 0
+            return
         self.timer -= dt
         if self.timer <= 0:
             self.timer = random.uniform(1.5, 5)

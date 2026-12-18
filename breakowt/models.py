@@ -256,28 +256,33 @@ class CowModel(Entity):
                     hm.cone((sx * 0.5, 0.33, 0.18), 0.04, 0.2, color=HORN, segs=6, rot=(0, 0, -sx * 10))
                 else:
                     hm.cone((sx * 0.16, 0.26, 0.18), 0.055, L, color=HORN, segs=6, rot=(0, 0, -sx * 22))
-        # googly eyes (the makeover sets them a little in and smaller, so they sit on the face instead of
-        # poking out past the rounded sides of the head)
-        EX, ER, EZ = (0.155, 0.097, 0.53) if MK else (0.19, 0.105, 0.52)
+        # googly eyes. With the makeover the white's centre sits right on the face (z 0.58), so half of it
+        # bulges a clear 5 cm out of the head. It used to sit 5 cm further in and only grazed the face, so the
+        # whites were nearly flush with it: they flickered in and out with distance and angle, and the black
+        # pupils were left floating on the hide's black patches.
+        EX, EY, ER, EZ = (0.14, 0.16, 0.082, 0.585) if MK else (0.19, 0.17, 0.105, 0.52)
+        PZ = 0.036 if MK else 0.055
         for i, sx in enumerate((-1, 1)):
-            hm.sphere((sx * EX, 0.17, EZ), ER, color=EYEW, segs=10, rings=7, scale=(1, 1, 0.55))
+            hm.sphere((sx * EX, EY, EZ), ER, color=EYEW, segs=12, rings=8, scale=(1, 1, 0.55))
             ox, oy = self.pupil_off[i]
             if MK:
                 ox *= 0.85
-            hm.sphere((sx * EX + ox, 0.155 + oy, EZ + 0.055), 0.05 if not MK else 0.046, color=PUPIL, segs=8,
+            hm.sphere((sx * EX + ox, EY - 0.015 + oy, EZ + PZ), 0.05 if not MK else 0.046, color=PUPIL, segs=8,
                       rings=5, scale=(1, 1, 0.5))
             if MK:
-                # a shine in each eye
-                hm.sphere((sx * EX + ox + 0.016, 0.173 + oy, EZ + 0.077), 0.013, color=(1, 1, 1, 1), segs=6, rings=4,
-                          scale=(1, 1, 0.4))
+                # a shine in each eye, just proud of the pupil
+                hm.sphere((sx * EX + ox + 0.016, EY + 0.003 + oy, EZ + PZ + 0.022), 0.013, color=(1, 1, 1, 1),
+                          segs=6, rings=4, scale=(1, 1, 0.4))
         self.lids = []
         if MK:
-            # eyelids: a pivot at the top of each eye; scaling it down the eye is a blink
+            # eyelids: a pivot at the top of each eye; scaling it down the eye is a blink. Deep enough (z 0.8 of
+            # its radius) to cover the pupil and its shine, which stand proud of the white: a shallower lid let
+            # the pupil poke through a closed eye.
             for sx in (-1, 1):
-                pv = Entity(parent=self.head, position=(sx * EX, 0.17 + ER + 0.004, EZ))
+                pv = Entity(parent=self.head, position=(sx * EX, EY + ER + 0.006, EZ))
                 lm = MeshBuilder()
-                lm.sphere((0, -(ER + 0.004), 0.003), ER + 0.004, color=_LID.get(self.hide_key, (0.9, 0.88, 0.85, 1)), segs=10,
-                          rings=7, scale=(1, 1, 0.6))
+                lm.sphere((0, -(ER + 0.006), 0.003), ER + 0.006, color=_LID.get(self.hide_key, (0.9, 0.88, 0.85, 1)),
+                          segs=12, rings=8, scale=(1, 1, 0.8))
                 part(pv, lm)
                 # hidden while the eye is open (squashed flat, the lid showed as a rim along the top of the head)
                 pv.hide()
@@ -381,10 +386,15 @@ class CowModel(Entity):
         self._body_y = by
         # lying down
         self.lying += (self.lying_target - self.lying) * min(1, dt * 2)
+        lh = (0.0, 0.0, 0.0, 0.0)
         if self.lying > 0.01:
             by -= self.lying * 0.55
+            # Folded under, the way a cow lies: front legs tucked back under the chest, hind legs forward and
+            # out to the side. (They used to stick straight out front and back, like a table's.) Each hind leg
+            # turns out so it doesn't lie inside the front leg on the same side.
             for i in range(4):
-                lr[i] = (-80 if i < 2 else 80) * self.lying
+                lr[i] = (80 if i < 2 else -75) * self.lying
+            lh = (0.0, 0.0, -32.0 * self.lying, 32.0 * self.lying)
         self.body.setY(by)
         walk_k = min(1.0, speed / 2.0) if speed > 0.05 else 0.0
         # visual only (no game state, no RNG): a slow breath when standing still, and now and then a
@@ -409,10 +419,20 @@ class CowModel(Entity):
                 e.setHpr(flick * 18 * which * sx, flick * 10 * which, sx * (droop + flick * 30 * which))
             bcyc = 3.2 + seed * 2.6
             bph = (self.t + seed * 5.0) % bcyc
-            shut = bph < 0.13
+            # a blink is the lid sliding down over 0.06 s, staying shut 0.04 s and lifting over 0.08 s (it used to
+            # pop fully shut for a frame or two and vanish again)
+            if bph < 0.06:
+                shut = bph / 0.06
+            elif bph < 0.10:
+                shut = 1.0
+            elif bph < 0.18:
+                shut = 1.0 - (bph - 0.10) / 0.08
+            else:
+                shut = 0.0
             for l in self.lids:
-                if shut:
+                if shut > 0.02:
                     l.show()
+                    l.setScale(1, shut, 1)
                 else:
                     l.hide()
         swat = 0.0
@@ -421,7 +441,7 @@ class CowModel(Entity):
         if ph < 0.7:
             swat = math.sin(ph / 0.7 * math.pi * 3) * 32 * (1 - ph / 0.7)
         for i, lg in enumerate(self.legs):
-            lg.setHpr(0, -lr[i], 0)
+            lg.setHpr(lh[i], -lr[i], 0)
         self.tail.setHpr(0, -12 - abs(swat) * 0.3, math.sin(self.t * 2.1) * 14 + math.sin(self.t * 5.3) * 4 + swat)
         # head
         if look_target is not None:
@@ -953,6 +973,11 @@ def item_model(name, parent=None, **kw):
         mb.cylinder((0, -0.06, 0), 0.05, 0.12, color=(0.95, 0.95, 0.95, 1), segs=10)
     elif name == "tincan":
         mb.cylinder((0, -0.06, 0), 0.05, 0.12, color=METAL, segs=10)
+    elif name == "bottle":
+        G = (0.25, 0.55, 0.3, 1)
+        mb.cylinder((0, -0.1, 0), 0.045, 0.14, color=G, segs=10)
+        mb.cylinder((0, 0.04, 0), 0.045, 0.03, color=G, segs=10, radius_top=0.018)
+        mb.cylinder((0, 0.07, 0), 0.017, 0.07, color=G, segs=8)
     elif name == "shoes":
         mb.box((-0.06, 0, 0), (0.08, 0.06, 0.2), color=(0.8, 0.15, 0.15, 1), uv_rect=WHITE)
         mb.box((0.06, 0, 0), (0.08, 0.06, 0.2), color=(0.15, 0.4, 0.8, 1), uv_rect=WHITE)

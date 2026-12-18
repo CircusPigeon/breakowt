@@ -60,6 +60,8 @@ ITEMS = {
                "shells", True, False, False),
     "plank": ("Plank", "A long plank. Three of these could bridge a cattle grid.", "plank", True, False, True),
     "chimes": ("Wind Chimes", "Seashells on strings.", "chimes", False, False, True),
+    "bottle": ("Glass Bottle", "Empty. Chuck's. [Q] to throw: it smashes, and Chuck has to sweep up every bit.",
+               "bottle", False, True, True),
 }
 
 # number keys for hotbar slots: 1-9, then 0 for the tenth; past that, the scroll wheel
