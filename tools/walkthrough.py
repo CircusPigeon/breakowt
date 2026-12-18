@@ -541,11 +541,12 @@ class Bot:
         yield from self.wait(0.6)
         # the coop
         yield from self.wait_ready()
-        self.place(31.5, -35, 90)
+        from breakowt.world import coop_at
+        self.place(*coop_at(31.5, -35), 90)
         yield from self.open_door("coop_gate")
         yield from self.until(lambda: g.world.doors["coop_gate"].is_open, 3, "coop gate")
         yield from self.wait(0.6)
-        yield from self.walk_to(37.5, -35)
+        yield from self.walk_to(*coop_at(37.5, -35))
         yield from self.fight_cluck()
         yield from self.interact("st_jerrycan")
         yield from self.interact("tractor")

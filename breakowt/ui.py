@@ -1392,7 +1392,7 @@ def build_map_image():
     rect((-4.3, 4.3, 80.6, 84.4), (60, 60, 60))
     f = texgen.font(texgen.BOLD, 14)
     for label, (x, z) in [("Cowshed", (-52, -4)), ("Pasture", (-60, -45)), ("Shed", (-8, -30)), ("Barn", (22, 2)),
-                          ("Coop", (43, -38)), ("House", (56, 39)), ("Processing", (66, -41)), ("Silo", (42, 14)),
+                          ("Coop", W.coop_at(43, -38)), ("House", (56, 39)), ("Processing", (66, -41)), ("Silo", (42, 14)),
                           ("Main gate", (0, 89)), ("Pond", (-45, -60)), ("Oak", (-50, -41))]:
         px, py = P(x, z)
         bb = d.textbbox((0, 0), label, font=f)

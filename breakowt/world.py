@@ -24,8 +24,18 @@ COWSHED = (-66, -38, -12, 3)
 SHED = (-12, -4, -26, -18)
 BARN = (10, 34, -10, 14)
 LOFT_Y = 3.2
-COOP_HUT = (38, 44, -32, -27)
-COOP_RUN = (34, 48, -42, -24)
+# the chicken coop and its run stand in the northwest yard, between the cowshed and the main gate (they used to be
+# right beside the processing plant). Every spot that belongs to the coop is written where it was and moved here by
+# COOP_DX / COOP_DZ (coop_at), so its door, gate, hens and rooster all keep their places relative to it.
+COOP_DX, COOP_DZ = -68.0, 64.0
+COOP_HUT = (38 + COOP_DX, 44 + COOP_DX, -32 + COOP_DZ, -27 + COOP_DZ)
+COOP_RUN = (34 + COOP_DX, 48 + COOP_DX, -42 + COOP_DZ, -24 + COOP_DZ)
+
+
+def coop_at(x, z):
+    """A spot given where it was beside the old coop, at the coop's place now."""
+    return (x + COOP_DX, z + COOP_DZ)
+
 SILO = (42, 8)
 HOUSE = (44, 68, 30, 48)
 HOUSE_Y = 0.3
@@ -1130,16 +1140,16 @@ class World:
         self.wall(x0, z0, x1, z0, H, 0.15, "wood", inside=inside)
         self.wall(x0, z1, x1, z1, H, 0.15, "wood", inside=inside)
         self.wall(x1, z0, x1, z1, H, 0.15, "wood", inside=inside)
-        self.wall_gaps(x0, z0, x0, z1, H, [(-30.2, -28.8, 1.0)], 0.15, "wood", inside=inside)
+        self.wall_gaps(x0, z0, x0, z1, H, [(-30.2 + COOP_DZ, -28.8 + COOP_DZ, 1.0)], 0.15, "wood", inside=inside)
         self.gable_roof(x0 - 0.2, x1 + 0.2, z0 - 0.2, z1 + 0.2, H, 1.2, "shingles", along="x", end_tex="wood")
-        self.mb("wood").box((x0 - 0.9, 0.25, -29.5), (1.8, 0.08, 1.2), rot=(0, 0, 15))
+        self.mb("wood").box((x0 - 0.9, 0.25, -29.5 + COOP_DZ), (1.8, 0.08, 1.2), rot=(0, 0, 15))
         # run fence (wood posts + translucent chicken wire)
         rx0, rx1, rz0, rz1 = COOP_RUN
         self.wood_fence(rx0, rz0, rx1, rz0, h=1.4)
         self.wood_fence(rx0, rz1, rx1, rz1, h=1.4)
         self.wood_fence(rx1, rz0, rx1, rz1, h=1.4)
-        self.wood_fence(rx0, rz0, rx0, -36.2, h=1.4)
-        self.wood_fence(rx0, -33.8, rx0, rz1, h=1.4)
+        self.wood_fence(rx0, rz0, rx0, -36.2 + COOP_DZ, h=1.4)
+        self.wood_fence(rx0, -33.8 + COOP_DZ, rx0, rz1, h=1.4)
         wire = MeshBuilder()
         for (a, b, c, d) in [(rx0, rz0, rx1, rz0), (rx0, rz1, rx1, rz1), (rx1, rz0, rx1, rz1)]:
             if b == d:
@@ -1151,8 +1161,10 @@ class World:
         no_shadow(we)
         self.entities.append(we)
         self.mb("dirt").ground(rx0, rz0, rx1, rz1, y=0.03, uv_density=0.3)
-        self.add_ia("coop", (41, 1.2, -29.5), 1.5, "Chicken coop")
-        self.spawns["coop_gate_out"] = (32, 0, -35, 90)
+        cx, cz = coop_at(41, -29.5)
+        self.add_ia("coop", (cx, 1.2, cz), 1.5, "Chicken coop")
+        gx_, gz_ = coop_at(32, -35)
+        self.spawns["coop_gate_out"] = (gx_, 0, gz_, 90)
 
     # ------------------------------------------------------------------
     # furniture helpers (the farmhouse)
@@ -2361,9 +2373,9 @@ class World:
                                        y0=HOUSE_Y, texture="wood_dark", open_angle=100)
         self.add_ia("back_door", (HOUSE[1] + 0.2, HOUSE_Y + 1.2, 41.0), 0.7, "Back door")
         # coop gate
-        self.doors["coop_gate"] = Door(self, "coop_gate", (COOP_RUN[0], -36.2), 2.4, along="z", sign=1, height=1.3,
+        self.doors["coop_gate"] = Door(self, "coop_gate", (COOP_RUN[0], -36.2 + COOP_DZ), 2.4, along="z", sign=1, height=1.3,
                                        texture="fence_wood", open_angle=-95)
-        self.add_ia("coop_gate", (COOP_RUN[0] - 0.2, 0.8, -35), 0.7, "Coop gate", text_key=None).text = [
+        self.add_ia("coop_gate", (COOP_RUN[0] - 0.2, 0.8, -35 + COOP_DZ), 0.7, "Coop gate", text_key=None).text = [
             "The gate to the chicken run. A sign: 'BEWARE OF ROOSTER'. Underneath, in smaller letters: 'SERIOUSLY'."]
         # main gate leaves (chained)
 
@@ -2416,7 +2428,8 @@ class World:
             # yard
             (-14, 0, -35), (-2, 0, -22), (-7, 0, -22), (0, 0, -30), (-8, 0, -44), (0, 0, -10), (14, 0, -14),
             (22, 0, -14), (22, 0, -7), (15, 0, 3), (29, 0, 5), (31.4, 0, -7.5), (5.5, 0, 0.7), (12.5, 0, 0.7),
-            (30, 0, -20), (32, 0, -35), (38, 0, -35), (45, 0, -38), (46, 0, -26), (0, 0, 10), (0, 0, 30),
+            (30, 0, -20), *[(cx_, 0, cz_) for cx_, cz_ in (coop_at(32, -35), coop_at(38, -35), coop_at(45, -38),
+                                                coop_at(46, -26))], (0, 0, 10), (0, 0, 30),
             (0, 0, 50), (0, 0, 75), (0, 0, 80), (20, 0, 23), (40, 0, 18), (56, 0, 23), (56, Y, 28),
             (56, Y, 32), (50, Y, 35), (KX, Y, 34.9), (63.5, Y, 37), (48.9, Y, 39.2), (51.2, Y, 38.9), (48.9, Y, 41),
             (57, Y, 41),

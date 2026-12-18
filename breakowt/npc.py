@@ -12,7 +12,7 @@ from .engine.shading import SHADOW_MASK
 MAIN_MASK = BitMask32.bit(0)     # the main camera's mask (see Environment)
 from .interact import Interactable
 from . import models
-from .world import PASTURE, in_pond, OAK, MOOHOLE, GATE_PASTURE
+from .world import PASTURE, in_pond, OAK, MOOHOLE, GATE_PASTURE, coop_at
 
 # spots the herd must never park in: the gap under the fence and the pasture gate.
 # A cow standing there plugs the only way through, and the player can't push cows.
@@ -508,7 +508,8 @@ class Hen(Walker):
         if self.timer <= 0:
             self.timer = random.uniform(1.5, 5)
             if random.random() < 0.5:
-                self.path = [(random.uniform(36, 46.5), 0, random.uniform(-40, -26))]
+                hx, hz = coop_at(random.uniform(36, 46.5), random.uniform(-40, -26))
+                self.path = [(hx, 0, hz)]
                 self.walk_speed = 1.2
                 self.peck = False
             else:

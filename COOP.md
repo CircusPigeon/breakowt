@@ -92,7 +92,7 @@ the farm and comes to look at that spot. It doesn't catch you itself.
   80 m; through a wall a sound carries half as far. Crouched (C) and keeping still, you are much harder to make out
   from far off. He walks over to look. Edges of the screen go red while he's
   making you out, and throb in a chase.
-- Level 1 also has the hen house (east of the barn): kick its door and the hens keep Chuck busy for a while.
+- Level 1 also has the hen house (in the northwest yard, between the cowshed and the main gate): kick its door and the hens keep Chuck busy for a while.
 - H shows a one-line hint. If nobody makes progress for a minute, or Chuck catches cows twice, Moocrates
   offers a hint by himself.
 

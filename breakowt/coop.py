@@ -33,6 +33,7 @@ from . import models, netproto
 from .engine.meshbuilder import MeshBuilder
 from .engine.shading import SHADOW_MASK
 from .npc import Walker, ang_diff
+from .world import coop_at
 
 COOP_DAY = 100          # what "day" a co-op cow reports, so story-mode tools never mistake it for a day
 CATCH_PENALTY = 75
@@ -61,7 +62,7 @@ LEVELS = [
                 "off, but only while a cow leans on it. Cutting is loud and Chuck walks the south fence, so "
                 "whoever's on the breaker moos to pull him north (M), then lets go before he gets there. "
                 "Cutting picks up where you left off; cutting live wire doesn't. Or kick the hen house door "
-                "(east of the barn): the racket keeps Chuck busy over there for a good while.",
+                "(the northwest yard, north of the cowshed): the racket keeps Chuck busy up there for a good while.",
                 "Through the hole you cut. Everyone out."]),
     dict(key="loft", name="Hay Loft", sub="The east fence isn't that tall, if you had something to stand on",
          sky="noon", spawn=(16.0, -22.0, 0.0), par=600,
@@ -136,9 +137,9 @@ L1_CUT = (10.0, -76.4)
 L1_CUT_SECS = 10.0
 L1_OUT_Z = -79.0
 L1_BREAKER = (14.0, -40.0)     # the electric fence's breaker: off only while a cow leans on it
-L1_HENS = (35.3, -29.5)        # the hen house door: kick it and the hens go off like an alarm
+L1_HENS = coop_at(35.3, -29.5)  # the hen house door (northwest yard): kick it and the hens go off like an alarm
 L1_HENS_SECS, L1_HENS_WAIT = 9.0, 30.0   # how long the racket lasts, and before they'll do it again
-L1_HENS_3D = (40.0, 1.2, -29.5)
+L1_HENS_3D = (coop_at(40.0, -29.5)[0], 1.2, coop_at(40.0, -29.5)[1])
 L1_LIVE_LAG = 1.5               # seconds the fence takes to come back on after you let go
 L1_ROUTE_SHED = [(3.0, -34.0), (3.0, -15.0), (-11.0, -15.0, 6.0, 0.0), (3.0, -15.0)]   # past the shed door; stops to look at the barn
 # the south fence, then up past the breaker to check the shed and back: he's near the cut about half the time
@@ -1610,7 +1611,7 @@ class Coop:
             st["hens_k"] -= dt
             if st["hens_k"] <= 0:
                 st["hens_k"] = 1.5
-                self.chuck.hear((41.0, 0.0, -29.5), 80.0, linger=8.0)
+                self.chuck.hear((L1_HENS_3D[0] + 1.0, 0.0, L1_HENS_3D[2]), 80.0, linger=8.0)
         # the two latches open the pasture gate
         occ = [[pid for pid, p in players.items() if self._near(p, (x, z), 1.6)] for x, z in L1_LATCHES]
         both = any(a != b for a in occ[0] for b in occ[1]) or (need < 2 and occ[0] and occ[1])
