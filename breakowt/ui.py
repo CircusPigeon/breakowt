@@ -1127,22 +1127,22 @@ class UI:
             from .game import QUALITY_NAMES
             from .engine import shading as _sh
             txt(r, "Graphics quality", left, -0.171, 0.95, CREAM, origin=(-0.5, 0))
-            b = Button(parent=r, position=(w / 2 - 0.19, -0.171), scale=(0.3, 0.043),
+            qb = Button(parent=r, position=(w / 2 - 0.19, -0.171), scale=(0.3, 0.043),
                        color=PANEL_LIGHT, z=-0.02, radius=0.2)
-            b.text_size = 0.9
+            qb.text_size = 0.9
             def quality_label():
-                b.text = QUALITY_NAMES[g.quality]
+                qb.text = QUALITY_NAMES[g.quality]
             def quality():
                 g.cycle_quality()
                 quality_label()
-            b.on_click = quality
+            qb.on_click = quality
             quality_label()
             if not _sh.SHADOWS_SUPPORTED:
                 txt(r, "Shadows unavailable on this device", left, -0.21, 0.68, DIM)
-            b = Button(parent=r, text="Toggle fullscreen (F11)", position=(0, -0.269),
+            fb = Button(parent=r, text="Toggle fullscreen (F11)", position=(0, -0.269),
                        scale=(0.4, 0.045), color=PANEL_LIGHT, z=-0.02, radius=0.2)
-            b.text_size = 0.9
-            b.on_click = g.toggle_fullscreen
+            fb.text_size = 0.9
+            fb.on_click = g.toggle_fullscreen
         else:
             slider("Field of view", 0.265, 60, 110, g.player.fov_base, 5,
                    lambda value: setattr(g.player, "fov_base", value), "°")
