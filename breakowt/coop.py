@@ -89,7 +89,8 @@ LEVELS = [
          line="His torch battery's dead, so he's walking his round in the dark and listening. The yard light "
               "by the gate lever's on, though, and he'll see anyone under it. You won't see "
               "him coming either, unless somebody's up high. The main gate's lever is east of the gate, and "
-              "the gate's on a spring: it won't stay open long.",
+              "the gate's on a spring: it won't stay open long. And there's a new camera on the gate post. If it "
+              "sees you for a second, it goes off and Chuck comes running.",
          hints=["Cows can't cross the cattle grid. There's a plank on the pile west of the grid; it takes two "
                 "to carry, and it bridges the grid. Lay it before you open the gate.",
                 "Hop up the hay stack by the grid: from up there you can see Chuck, and so can everyone. The "
@@ -98,6 +99,8 @@ LEVELS = [
                 "lever is east of the gate. Hold it until it clunks; the lookout says when Chuck's far off.",
                 "The gate only stays open a few seconds. The lookout starts down before it clunks, and you "
                 "both head for the gate together. Don't gallop near Chuck: he hears hooves.",
+                "The camera on the gate post sweeps side to side. Go when it's pointed away, low down, or moo at it "
+                "from just out of its reach and it turns to look at you while the other cow slips past.",
                 "Over the plank and out the main gate, everyone."]),
 ]
 
@@ -108,12 +111,15 @@ LEVEL4 = dict(
          "back isn't.",
     friend=(70.0, -46.5, 20.0),
     line="The truck comes for us at dawn. The back door only opens while somebody leans on its push bar, and "
-         "Chuck's got his torch tonight. The hole you cut in the south fence is still there.",
+         "Chuck's got his torch tonight. The hole you cut in the south fence is still there, but there are cameras "
+         "out the back now: one on the plant's corner and one on a pole by the track.",
     hints=["The back door only opens while a cow leans on the push bar inside. One holds it, the other slips out.",
            "Outside, by the door, there's a wedge on a lever. Hold it till it clunks and the door stays open for "
            "good. Chuck will hear it.",
            "Chuck's torch sees a long way straight ahead and hardly at all to the sides. Wait behind the plant "
            "till it's pointed away, then run for the hole in the south fence.",
+           "The cameras sweep side to side and can't see through the plant. Moo at one from just out of its reach "
+           "and it turns to you, which gets the other cow past.",
            "Through the hole in the south fence, everyone, before the truck comes."])
 if os.environ.get("BREAKOWT_COOP_L4", "1") == "1":      # BREAKOWT_COOP_L4=0 plays the first three only
     LEVELS.append(LEVEL4)
@@ -171,6 +177,21 @@ L3_FLOOD = (31.0, 80.2)  # the floodlight pole by the gate lever
 L3_LIT = (32.0, 76.5, 13.0)   # x, z, radius of the patch it lights (Chuck sees you in there from far off)
 LIT_SIGHT = 30.0
 L3_SEE = 8.0            # how close Chuck has to be in the dark before you see him without a lookout
+
+# security cameras (levels 3 and 4): a slow left-right sweep, a narrow cone, walls block them like they block Chuck.
+# A cow in view for about a second trips one: a siren, and Chuck comes running to look at that spot. A moo in front
+# of one makes it stop and turn to the noise for a few seconds, so one cow can pull it off the other.
+CAM_FOV, CAM_RANGE = 50.0, 22.0
+CAM_TRIP = 1.0          # seconds in view (crouched counts half) before it goes off
+CAM_ALARM = 6.0         # how long the siren goes
+CAM_COOL = 10.0         # and before it can go off again
+CAM_HEAR = 32.0         # a moo this close turns it (so moo from just past its reach, 22 m, and it won't see you)
+CAM_TURNED = 5.0        # seconds it stays looking at the moo
+CAMS = {
+    2: [dict(x=-5.0, z=85.4, h=5.4, yaw=180.0, sweep=55.0, period=11.0, phase=0.0)],    # on the main gate's post
+    3: [dict(x=76.4, z=-50.4, h=4.2, yaw=225.0, sweep=40.0, period=12.0, phase=0.0),    # the plant's south corner
+        dict(x=33.0, z=-57.5, h=4.0, yaw=175.0, sweep=55.0, period=12.0, phase=math.pi)],   # a pole by the track
+}
 
 SKY = {"morning": "morning", "noon": "noon", "night": "night"}
 BURLAP = (0.72, 0.6, 0.4, 1)
@@ -607,14 +628,36 @@ class CoopChuck(Walker):
 # ----------------------------------------------------------------------------------------------------
 # props
 # ----------------------------------------------------------------------------------------------------
-def make_view_cone():
+def make_camera(x, z, h, pole=True):
+    """A security camera on a post (or on whatever's there already). Returns (root, head, led): turn the head."""
+    root = Entity(position=(x, 0, z))
+    if pole:
+        mb = MeshBuilder()
+        mb.box((0, h / 2, 0), (0.16, h, 0.16), color=(0.42, 0.43, 0.45, 1), uv_rect=models.WHITE)
+        models.part(root, mb)
+    head = Entity(parent=root, position=(0, h, 0), scale=1.4)
+    mb = MeshBuilder()
+    mb.box((0, 0.1, 0), (0.08, 0.2, 0.08), color=(0.3, 0.3, 0.32, 1), uv_rect=models.WHITE)
+    mb.box((0, -0.05, 0.2), (0.26, 0.24, 0.5), color=(0.88, 0.88, 0.86, 1), uv_rect=models.WHITE)
+    mb.box((0, 0.1, 0.24), (0.32, 0.04, 0.6), color=(0.88, 0.88, 0.86, 1), uv_rect=models.WHITE)
+    mb.box((0, -0.05, 0.46), (0.16, 0.16, 0.04), color=(0.08, 0.08, 0.1, 1), uv_rect=models.WHITE)
+    body = models.part(head, mb)
+    body.rotation_x = 14                # tipped down at the yard
+    mb = MeshBuilder()
+    mb.box((0.09, 0.03, 0.47), (0.05, 0.05, 0.02), color=(1, 0.1, 0.08, 1), uv_rect=models.WHITE)
+    led = models.part(body, mb)
+    led.set_shader_input("u_unlit", 1.0)
+    return root, head, led
+
+
+def make_view_cone(fov=FOV_DAY, inner=FAR_FROM / SIGHT_DAY):
     """What Chuck can see: a faint wedge on the ground in front of him (unit radius, 120 degrees; scaled to his
-    range). Yellow when he's calm, orange when something's caught his eye, red in a chase."""
+    range). Yellow when he's calm, orange when something's caught his eye, red in a chase. Cameras use it too."""
     from panda3d.core import TransparencyAttrib
     import numpy as np
-    half = math.radians(FOV_DAY / 2)
+    half = math.radians(fov / 2)
     angs = [-half + 2 * half * k / 16 for k in range(17)]
-    inner = FAR_FROM / SIGHT_DAY        # bright out to where he still makes you out quickly
+    # bright out to inner (for Chuck: to where he still makes you out quickly)
     verts, cols = [(0.0, 0.0, 0.0)], [(1, 1, 1, 1)]
     for a in angs:
         verts.append((inner * math.sin(a), 0.0, inner * math.cos(a)))
@@ -908,6 +951,8 @@ class Coop:
         self.bale_ents = []
         self.cutters_ent = None
         self.breaker = None
+        self.cams = []
+        self.last_cam = []
         self.last_zaps = 0
         self.last_lost = 0
         self.last_rs = 0
@@ -1055,6 +1100,8 @@ class Coop:
         self.plank_ent = None
         self.lever = None
         self.breaker = None
+        self.cams = []
+        self.last_cam = []
         self.last_zaps = 0
         self.last_lost = 0
         self.last_on = []
@@ -1173,6 +1220,24 @@ class Coop:
         if k == len(L2_STEPS) - 1:
             self._open_gap("east", z - 1.4, z + 1.4, 1.7)
 
+    def _build_cams(self, lv):
+        """The level's security cameras: a post, a head that turns, a red light, and the wedge it sees."""
+        self.cams = []
+        self.last_cam = []
+        for c in CAMS.get(lv, []):
+            pole = c.get("pole", True)
+            root, head, led = make_camera(c["x"], c["z"], c["h"], pole)
+            cone = make_view_cone(CAM_FOV, 0.7)
+            cone.position = (c["x"], 0.08, c["z"])
+            cone.scale = (CAM_RANGE, 1, CAM_RANGE)
+            cone.enabled = True
+            cone.rotation_y = head.rotation_y = c["yaw"]
+            self.ents += [root, cone]
+            if pole:
+                self.cols.append(self.g.phys.add_box_c(c["x"], c["z"], 0.3, 0.3, 0.0, c["h"]))
+            self.cams.append({"head": head, "led": led, "cone": cone})
+            self.last_cam.append(0)
+
     def _build_level(self, lv):
         """The props for level lv, on every machine."""
         g = self.g
@@ -1261,6 +1326,7 @@ class Coop:
             self._open_gap("south", L1_CUT[0] - 1.1, L1_CUT[0] + 1.1, 0.0)     # the hole you cut, still there
             self.last_bk = 0
             self.last_wd = 0
+        self._build_cams(lv)
         self.level = lv
         self.last_bales = None
         self._place_friend(lv)
@@ -1341,6 +1407,7 @@ class Coop:
             self.moo_n += 1
             if self.host:
                 self.chuck.hear(pos, MOO_REACH)
+                self._cams_hear(pos)
         elif self.host and source == "steps":
             self.chuck.hear(pos, GALLOP_REACH)  # only a gallop makes steps you can hear (no bells in co-op)
         elif self.host and source == "thrown":
@@ -1542,6 +1609,8 @@ class Coop:
         self.prog_sig = None
         self.level_start_score = self.score
         self.st = {"gate": 0, "hold": 0.0, "plate": [], "stage": 0,
+                   "cams": [{"y": c["yaw"], "seen": 0.0, "al": 0.0, "cd": 0.0, "tt": 0.0, "ty": 0.0, "trips": 0}
+                            for c in CAMS.get(lv, [])],
                    # level 1
                    "door": 0, "got": 0, "cut_by": -1, "cut_at": list(L1_CUTTERS) + [0.0], "cut": 0.0, "cut_done": 0,
                    "snip_t": 0.0, "snips": 0, "south": 0, "live": 1, "live_t": 0.0, "zaps": 0, "zap_t": 0.0,
@@ -1898,6 +1967,62 @@ class Coop:
         st["stage"] = 0 if not st["laid"] else (1 if not st["gate"] and not outn else (2 if outn < n else 3))
         return ob, bool(st["laid"]) and outn == n
 
+    def _cam_sees(self, c, yaw, p):
+        """Is this cow in the camera's wedge, with nothing in the way? 0 if not, else how clearly (crouched: half)."""
+        dx, dz = p["x"] - c["x"], p["z"] - c["z"]
+        d = math.hypot(dx, dz)
+        if d > CAM_RANGE or d < 0.8 or abs(ang_diff(math.degrees(math.atan2(dx, dz)), yaw)) > CAM_FOV / 2:
+            return 0.0
+        eye = (c["x"] + math.sin(math.radians(yaw)) * 0.6, c["h"] - 0.2, c["z"] + math.cos(math.radians(yaw)) * 0.6)
+        ignore = [self.chuck.col]
+        if getattr(self.g.player, "col", None) is not None:
+            ignore.append(self.g.player.col)
+        if not self.g.phys.line_of_sight(eye, (p["x"], 0.9, p["z"]), tuple(ignore)):
+            return 0.0
+        return 0.5 if p.get("crouch") else 1.0
+
+    def _host_cams(self, dt, players):
+        st = self.st
+        for c, s in zip(CAMS.get(self.gs_level, []), st["cams"]):
+            if s["tt"] > 0:
+                s["tt"] -= dt
+                aim = s["ty"]
+            else:
+                aim = c["yaw"] + c["sweep"] * math.sin(2 * math.pi * self.lt / c["period"] + c["phase"])
+            d = ang_diff(aim, s["y"])
+            s["y"] = (s["y"] + max(-70.0 * dt, min(70.0 * dt, d))) % 360
+            s["al"] = max(0.0, s["al"] - dt)
+            s["cd"] = max(0.0, s["cd"] - dt)
+            best, who = 0.0, None
+            for pid, p in players.items():
+                if pid in self.invuln:
+                    continue
+                v = self._cam_sees(c, s["y"], p)
+                if v > best:
+                    best, who = v, p
+            if best > 0 and s["cd"] <= 0:
+                s["seen"] += dt * best
+                if s["seen"] >= CAM_TRIP:
+                    s["seen"] = 0.0
+                    s["al"] = CAM_ALARM
+                    s["cd"] = CAM_ALARM + CAM_COOL
+                    s["trips"] += 1
+                    self.score -= 25
+                    self.chuck.hear((who["x"], 0.0, who["z"]), 400.0, linger=10.0)    # he comes to look
+            else:
+                s["seen"] = max(0.0, s["seen"] - dt * 0.5)
+
+    def _cams_hear(self, pos):
+        """A moo near a camera: it stops sweeping and turns to look at it for a few seconds."""
+        st = getattr(self, "st", None)
+        if not st or self.phase != "play":
+            return
+        for c, s in zip(CAMS.get(self.gs_level, []), st.get("cams", [])):
+            dx, dz = pos[0] - c["x"], pos[2] - c["z"]
+            if math.hypot(dx, dz) < CAM_HEAR and s["al"] <= 0:
+                s["tt"] = CAM_TURNED
+                s["ty"] = math.degrees(math.atan2(dx, dz)) % 360
+
     def _host_update(self, dt, peers):
         lv = self.gs_level
         players = self._players(peers)
@@ -1913,6 +2038,7 @@ class Coop:
             m = st.get("moo", 0)
             if pid in self.moo_seen and m > self.moo_seen[pid] and "x" in st:
                 self.chuck.hear((st["x"], 0.0, st["z"]), MOO_REACH)
+                self._cams_hear((st["x"], 0.0, st["z"]))
             self.moo_seen[pid] = m
             if st.get("gallop") and st.get("spd", 0) > 5 and "x" in st:
                 self.gallop_t[pid] = self.gallop_t.get(pid, 0.0) - dt
@@ -1940,6 +2066,8 @@ class Coop:
             self._last_players = players
             self.chuck.host_update(dt, players, self.invuln, self._catch)
             ob, done = (self._level1, self._level2, self._level3, self._level4)[lv](dt, players, n, need)
+            if self.phase == "play":
+                self._host_cams(dt, players)
             if self.phase == "play" and not done:
                 # stuck? anything that moves the level on counts as progress
                 pk = st["plank"]
@@ -1974,6 +2102,8 @@ class Coop:
             "gt": int(st["gate"]), "sg": st["stage"],
             "ob": ob,
             "hn": self.hn, "hl": self.hl, "rs": self.resets, "rn": self.retry_note,
+            "cm": [[round(s["y"], 1), 2 if s["al"] > 0 else (1 if s["seen"] > 0.05 else (3 if s["tt"] > 0 else 0))]
+                   for s in st.get("cams", [])],
         }
         if lv == 0:
             gs.update({"dr": st["door"], "cb": st["cut_by"], "ca": [round(v, 2) for v in st["cut_at"][:2]],
@@ -1998,6 +2128,28 @@ class Coop:
         if r is None:
             return None
         return r.x, r.y, r.z, r.yaw
+
+    def _show_cams(self, dt, cm):
+        g = self.g
+        for i, (cam, blk) in enumerate(zip(self.cams, cm)):
+            yaw, state = blk[0], blk[1]
+            cur = cam["head"].rotation_y
+            cam["head"].rotation_y = cam["cone"].rotation_y = cur + ang_diff(yaw, cur) * min(1.0, dt * 12)
+            if state == 2:
+                flash = int(self.t * 6) % 2 == 0
+                col, a = (1.0, 0.15, 0.12), (0.26 if flash else 0.12)
+            elif state == 1:
+                col, a = (1.0, 0.55, 0.15), 0.24
+            else:
+                col, a = (0.7, 0.85, 1.0), 0.14
+            cam["cone"].color = color.rgba(col[0], col[1], col[2], a)
+            cam["led"].enabled = state in (1, 2) or int(self.t * 1.25) % 2 == 0
+            last = self.last_cam[i]
+            if state == 2 and last != 2:
+                g.audio.play("alert", vol=0.9)
+                g.audio.play("zap", vol=0.35, pitch=1.6)
+                g.ui.toast(f"A camera saw you! Chuck's coming to look (-25).")
+            self.last_cam[i] = state
 
     def _show(self, dt, gs):
         g = self.g
@@ -2305,6 +2457,7 @@ class Coop:
                 want = 35.0 if wd else (0.0 if len(pl) > 1 and pl[1] else -35.0)
                 self.lever.arm.rotation_x += (want - self.lever.arm.rotation_x) * min(1.0, dt * 6)
         self.carry_mul = 0.6 if carrying_me else 1.0
+        self._show_cams(dt, gs.get("cm", []))
         # HUD
         L = LEVELS[lv]
         sc = gs.get("sc", 0)

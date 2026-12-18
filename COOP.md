@@ -63,21 +63,20 @@ for each level, and 75 off each time Chuck catches someone (that cow goes back t
 After level 4 there's an ending: dawn, the truck rolls in through the main gate for an empty farm, Chuck
 looks round and works it out, and your cows walk out of the gate and off up the road past the Freedom sign.
 
-## Next: cameras (planned, not built)
+## Cameras
 
-More than one thing to stay unseen from. A security camera on a post: a slow left-right sweep with its own
-cone on the ground (the same look as Chuck's), narrower (50 degrees) and shorter (25 m) than him, blocked by
-walls the same way. Seeing a cow for about a second trips it: a siren, and Chuck hears it from anywhere on
-the farm and comes to look at that spot. It doesn't catch you itself.
+More than one thing to stay unseen from. A security camera on a post sweeps slowly side to side with its own
+cone on the ground (the same look as Chuck's, pale blue), narrower (50 degrees) and shorter (22 m) than him, and
+blocked by walls the same way. A cow in view for about a second (two seconds crouched) trips it: a siren, -25,
+and Chuck hears it from anywhere on the farm and comes to look where that cow was. It doesn't catch you
+itself, and it rests for ten seconds after.
 
-- Level 3: one camera over the gate lever, sweeping the lever and the path to the plank. The fuse box then
-  becomes a choice: it kills the floodlight and the camera together for a while, but Chuck comes to check.
-- Level 4: two cameras in the plant's corridor, sweeping out of step. The cow at the push bar can see both
-  through the window and calls the gap; the other cow goes on the call.
-- A moo in a camera's view makes it stop and turn to the sound for a few seconds, so one cow can pull a
-  camera off the other.
-- Built like the lookout and the floodlight: the host runs the sweeps and the trips, sends each camera's
-  angle and state in the game block, every copy draws them, and the two-cow test waits for the gaps.
+- Level 3: one camera on the main gate's west post, sweeping the cattle grid and the yard south of it.
+- Level 4: one on the plant's south-east corner and one on a pole by the track, sweeping out of step.
+- A moo within 32 m turns a camera to the sound for five seconds. Its reach is 22 m, so a cow can moo from
+  just outside it and pull the camera off the other cow.
+- The host runs the sweeps and trips (`CAMS`, `_host_cams`) and sends each camera's angle and state as `cm`
+  in the game block; every copy draws them (`_show_cams`).
 
 ## Help in the game
 
