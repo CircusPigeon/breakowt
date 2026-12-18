@@ -17,10 +17,12 @@ from .farmer import HEARING, OWN_DOORS
 from .npc import FRIENDS, ang_diff
 from .vehicle import Tractor
 from .world import BARN, COOP_RUN, DEER_STAND, GATE_PASTURE, HOUSE, HOUSE_Y, LOFT_Y, PASTURE, PLANT_BACK, PROC, \
-    RADIO_SPOT, SHED, TRACTOR_TOP, in_pond
+    RADIO_SPOT, SHED, TRACTOR_TOP, coop_at, in_pond
 
 Y = HOUSE_Y
 L = LOFT_Y
+
+COOP_ROOF = coop_at(41, -29.5)     # the ridge of the hen house roof, where the rooster crows from
 
 DAYS = {
     1: dict(name="Monday", sub="6 days until steak", card="MONDAY", card_sub="Moo-nday  ·  6 days until steak"),
@@ -1919,7 +1921,8 @@ class DayScripts:
             gg.inv.add("jerrycan")
             self.setf("jerrycan_taken")
             gg.complete("fuel_get")
-        self.item("jerrycan", "jerrycan", (36.6, 0.2, -29.6), "Jerry can", "Take the jerry can", take, rot=90,
+        jx, jz = coop_at(36.6, -29.6)
+        self.item("jerrycan", "jerrycan", (jx, 0.2, jz), "Jerry can", "Take the jerry can", take, rot=90,
                   radius=0.4)
 
     def day3(self):
@@ -2096,13 +2099,14 @@ class DayScripts:
         g = self.g
         p = g.player
         g.cutscene_start(letterbox=True)
-        boss = CluckNorris(g, (44.0, 0, -35.0), (COOP_RUN[0] + 0.3, COOP_RUN[1] - 0.3, COOP_RUN[2] + 0.3,
+        bx, bz = coop_at(44.0, -35.0)
+        boss = CluckNorris(g, (bx, 0, bz), (COOP_RUN[0] + 0.3, COOP_RUN[1] - 0.3, COOP_RUN[2] + 0.3,
                                                   COOP_RUN[3] - 0.3))
         boss.active = False
-        boss.yaw = math.degrees(math.atan2(p.x - 44, p.z + 35))
+        boss.yaw = math.degrees(math.atan2(p.x - bx, p.z - bz))
         boss._apply()
         self.enemy = boss
-        g.cam_set((p.x + (44 - p.x) * 0.35, 1.6, p.z + (-35 - p.z) * 0.35 - 0.1), (44, 0.8, -35))
+        g.cam_set((p.x + (bx - p.x) * 0.35, 1.6, p.z + (bz - p.z) * 0.35 - 0.1), (bx, 0.8, bz))
         g.audio.play("squawk", vol=1.0)
         yield from g.talk([
             ("cluck", "BAWK. Stop right there, cow."),
@@ -2143,7 +2147,7 @@ class DayScripts:
             if result["r"] == "lose":
                 g.cutscene_start(letterbox=True)
                 yield from g.fade_out(0.6)
-                p.teleport(31.5, 0, -35, 270)
+                p.teleport(coop_at(31.5, -35)[0], 0, coop_at(31.5, -35)[1], 270)
                 yield from g.fade_in(0.6)
                 g.cutscene_end_now()
                 g.ui.popup_sub("Cluckydides stands on your head for a while, doing a little victory dance, then "
@@ -2181,7 +2185,7 @@ class DayScripts:
         self.setf("cluck_beaten")
         boss.remove()
         self.enemy = None
-        self.prop("cluck_friend", models.RoosterModel(headband=True, scale=1.6, position=(41.5, 0, -33.0),
+        self.prop("cluck_friend", models.RoosterModel(headband=True, scale=1.6, position=(coop_at(41.5, -33.0)[0], 0, coop_at(41.5, -33.0)[1]),
                                                      rotation_y=260))
         self.hook("update", self.wed_update)
 
@@ -2271,7 +2275,7 @@ class DayScripts:
             ("go", (0, 0, -30), 1.9), ("wait", 6, "look", RAIN_LINES),
             ("go", (22, 0, -14), 1.9), ("wait", 6, "look", RAIN_LINES),
             ("go", (40, 0, -12), 1.9), ("wait", 5, "look"),
-            ("go", (32, 0, -35), 1.9), ("wait", 5, "look", RAIN_LINES),
+            ("go", (coop_at(32, -35)[0], 0, coop_at(32, -35)[1]), 1.9), ("wait", 5, "look", RAIN_LINES),
             ("go", (8, 0, -40), 1.9), ("wait", 5, "look"),
             ("go", (-2, 0, -22), 1.9), ("wait", 4, "look", RAIN_LINES),
             ("go", (0, 0, 10), 1.9), ("wait", 4, "look"),
@@ -2591,7 +2595,7 @@ class DayScripts:
         f.set_visible(False)
         g.world.doors["pasture_gate"].set_open(False)
         g.audio.loop("truck", "loop_truck", vol=1.0, pos=(truck.x, 1, truck.z), rng=120, group="sfx")
-        # round the south side of the chicken run to the processing door
+        # round the south side of the yard to the processing door
         path = [(-11.5, 0, -35), (18, 0, -40), (30, 0, -46.5), (47, 0, -46.5), (52.5, 0, -41)]
         for i in range(len(path) - 1):
             a, b = path[i], path[i + 1]
@@ -3508,7 +3512,7 @@ class DayScripts:
             ("cowpernicus", "Archimoodes would be the empty space next to Moogenes. I've left it empty. Don't stand in "
                             "it. Cluck! A practice crow, please. QUIETLY."),
         ])
-        g.audio.play("rooster_crow", vol=1.0, pos=(41, 3.5, -29.5), rng=250)
+        g.audio.play("rooster_crow", vol=1.0, pos=(COOP_ROOF[0], 3.5, COOP_ROOF[1]), rng=250)
         yield 2.6
         g.world.set_lamp("house_bed", True)
         g.audio.play("dun_dun", vol=0.5)
@@ -3598,17 +3602,18 @@ class DayScripts:
         g = self.g
         p = g.player
         g.cutscene_start(letterbox=True)
-        cl = self.prop("cluck_roof", models.RoosterModel(headband=True, scale=1.6, position=(41, 3.35, -29.5),
+        cl = self.prop("cluck_roof", models.RoosterModel(headband=True, scale=1.6,
+                                                          position=(COOP_ROOF[0], 3.35, COOP_ROOF[1]),
                                                           rotation_y=250))
-        g.cam_set((33.5, 2.2, -31.5), (41, 3.6, -29.5))
+        g.cam_set((coop_at(33.5, -31.5)[0], 2.2, coop_at(33.5, -31.5)[1]), (COOP_ROOF[0], 3.6, COOP_ROOF[1]))
         yield from g.fade_in(1.5)
         yield 1.0
         g.set_time("dawn", 60)
-        g.audio.play("rooster_crow", vol=1.0, pos=(41, 3.5, -29.5), rng=200)
+        g.audio.play("rooster_crow", vol=1.0, pos=(COOP_ROOF[0], 3.5, COOP_ROOF[1]), rng=200)
         cl.head.rotation_x = -40
         yield 2.8
         cl.head.rotation_x = 0
-        g.audio.play("rooster_crow", vol=1.0, pitch=0.95, pos=(41, 3.5, -29.5), rng=200)
+        g.audio.play("rooster_crow", vol=1.0, pitch=0.95, pos=(COOP_ROOF[0], 3.5, COOP_ROOF[1]), rng=200)
         yield 2.5
         g.cam_set((-44, 1.5, -6.5), (-45.6, 1.3, -4.2))
         c = g.cows["cowleen"]

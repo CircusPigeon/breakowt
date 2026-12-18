@@ -23,7 +23,7 @@ from .npc import FRIENDS, HerdCow, Hen, NPCCow
 from .farmer import Farmer
 from .player import Player, REUSABLE, THROWABLE
 from .ui import UI, C, CREAM, BRASS, DIM
-from .world import World, PASTURE, in_pond
+from .world import World, PASTURE, in_pond, coop_at
 from . import models
 
 # what the crew moo back at you: just moos, each in their own way
@@ -97,6 +97,7 @@ class Game(Entity):
         self.stats: dict = {}
         self.inv = Inventory(self)
         self.state = "loading"
+        self.coop = None            # a co-op session (coop.py) while state is "coop"
         self.in_dialogue = False
         self.cutscene = False
         self.busy = False           # an interaction script is running
@@ -134,7 +135,7 @@ class Game(Entity):
                 if not in_pond(x, z, 2) and not self.phys.blocked_at(x, z, 1.2) and math.hypot(x + 50, z + 35) > 4:
                     break
             self.herd.append(HerdCow(self, i, (x, z), rnd.uniform(0, 360)))
-        self.hens = [Hen(self, (rnd.uniform(38, 46), rnd.uniform(-40, -34))) for _ in range(4)]
+        self.hens = [Hen(self, coop_at(rnd.uniform(38, 46), rnd.uniform(-40, -34))) for _ in range(4)]
         self._build_knockables()
         from .story import Story
         self.story = Story(self)
@@ -166,7 +167,7 @@ class Game(Entity):
     # ------------------------------------------------------------------
     def _build_knockables(self):
         spots = [("buckets", (-2.6, -26.5), "Stack of buckets"), ("milkcans", (14.5, -12.5), "Milk cans"),
-                 ("feedbin", (33, -24.5), "Feed bin"), ("trashcan", (63.2, 29.0), "Trash can"),
+                 ("feedbin", coop_at(33, -24.5), "Feed bin"), ("trashcan", (63.2, 29.0), "Trash can"),
                  ("milkcans2", (-15.5, -40), "Milk cans"), ("buckets2", (36.5, 3), "Stack of buckets"),
                  ("trashcan2", (70.5, 43), "Trash can")]
         for key, (x, z), name in spots:
@@ -288,7 +289,7 @@ class Game(Entity):
         return self.quality
 
     def controls_enabled(self):
-        return (self.state == "play" and not self.in_dialogue and not self.cutscene and self.ui.modal is None
+        return (self.state in ("play", "coop") and not self.in_dialogue and not self.cutscene and self.ui.modal is None
                 and not self.cam_free)
 
     def toggle_fullscreen(self):
@@ -433,6 +434,10 @@ class Game(Entity):
         return False
 
     def noise(self, pos, radius, source="misc"):
+        if self.state == "coop":
+            if self.coop is not None:
+                self.coop.on_noise(pos, radius, source)
+            return
         if self.farmer is not None:
             self.farmer.hear(pos, radius, source)
         self.story.on_noise(pos, radius, source)
@@ -1064,7 +1069,7 @@ class Game(Entity):
         # key: (sound, position, audible range, volume by preset {day, night, rain})
         "env_frogs": ("loop_frogs", (-45, 0.3, -60), 28, {"day": 0.25, "night": 0.6, "rain": 0.5}),
         "env_windmill": ("loop_windmill", (6, 9, 32), 40, {"day": 0.5, "night": 0.35, "rain": 0.55}),
-        "env_chickens": ("loop_chickens", (42, 1, -33), 30, {"day": 0.6, "rain": 0.35}),
+        "env_chickens": ("loop_chickens", (coop_at(42, -33)[0], 1, coop_at(42, -33)[1]), 30, {"day": 0.6, "rain": 0.35}),
         "env_flies": ("loop_flies", (-30, 1, -22), 8, {"day": 0.45}),
         "env_pigeons": ("loop_pigeons", (20, 5.5, 10), 16, {"day": 0.5, "rain": 0.4}),
         "env_owl": ("loop_owl", (-62, 9, 30), 110, {"night": 0.4}),
@@ -1118,6 +1123,9 @@ class Game(Entity):
             return
         if self.state == "paused":
             self.audio.update(0, (self.player.x, self.player.y + 1.4, self.player.z), self.player.yaw)
+            return
+        if self.state == "coop":
+            self._update_coop(dt)
             return
         self.env.update(dt)
         self.world.update(dt)
@@ -1179,6 +1187,23 @@ class Game(Entity):
         self.ui.set_suspicion(f.susp if f.visible else 0.0, state if f.visible else "")
         self._music_logic()
 
+    def _update_coop(self, dt):
+        """A co-op frame (coop.py): the farm and your own cow as usual; the story, Chuck and the herd sit out."""
+        self.env.update(dt)
+        self.world.update(dt)
+        p = self.player
+        p.update(dt)
+        p.sync_body(dt, False)
+        for h in self.hens:
+            h.update(dt)
+        self.runner.update(dt)
+        if self.coop is not None:
+            self.coop.update(dt)
+        lis = camera.world_position
+        self.audio.update(dt, (lis.x, lis.y, lis.z), p.yaw)
+        if self.state == "coop":
+            self.ui.set_stamina(p.stamina, self.controls_enabled())
+
     def _update_herd(self, dt):
         cam = camera.world_position
         # update a third of the herd each frame (staggered), everyone moves
@@ -1209,6 +1234,10 @@ class Game(Entity):
             return
         if self.state == "title":
             self.story.title_input(key)
+            return
+        if self.state == "coop":
+            if self.coop is not None:
+                self.coop.input(key)
             return
         ui = self.ui
         if ui.modal is not None:

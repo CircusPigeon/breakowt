@@ -32,7 +32,7 @@ def main():
     print("isolated:", isolated)
     Y, L = 0.3, 3.2
     spots = {
-        "pasture": (-40, 0, -30), "shed_in": (-7.5, 0, -22), "loft": (17, L, 10), "coop": (44, 0, -36),
+        "pasture": (-40, 0, -30), "shed_in": (-7.5, 0, -22), "loft": (17, L, 10), "coop": (44 - 68, 0, -36 + 64),
         "living": (50, Y, 35), "kitchen": (62, Y, 35), "office": (48, Y, 44.8), "bedroom": (56.4, Y, 43.9),
         "bath": (65, Y, 45), "porch": (54.5, Y, 27.3), "gate": (0, 0, 80), "outside": (0, 0, 100),
     }
