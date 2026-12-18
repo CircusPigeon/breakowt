@@ -71,7 +71,10 @@ blocked by walls the same way. A cow in view for about a second (two seconds cro
 and Chuck hears it from anywhere on the farm and comes to look where that cow was. It doesn't catch you
 itself, and it rests for ten seconds after.
 
-- Level 3: one camera on the main gate's west post, sweeping the cattle grid and the yard south of it.
+- Level 3: one camera on the main gate's west post, watching the cattle grid (a narrow sweep, so nobody
+  crosses unseen). It runs off the farmhouse fuse box like the yard light, so it has to be shut off: one cow
+  pops the fuse box (and Chuck comes to see why) while the other waits by the plank. If it does go off, the
+  alarm slams the gate shut as well.
 - Level 4: one on the plant's south-east corner and one on a pole by the track, sweeping out of step.
 - A moo within 32 m turns a camera to the sound for five seconds. Its reach is 22 m, so a cow can moo from
   just outside it and pull the camera off the other cow.

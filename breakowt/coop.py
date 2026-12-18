@@ -89,8 +89,9 @@ LEVELS = [
          line="His torch battery's dead, so he's walking his round in the dark and listening. The yard light "
               "by the gate lever's on, though, and he'll see anyone under it. You won't see "
               "him coming either, unless somebody's up high. The main gate's lever is east of the gate, and "
-              "the gate's on a spring: it won't stay open long. And there's a new camera on the gate post. If it "
-              "sees you for a second, it goes off and Chuck comes running.",
+              "the gate's on a spring: it won't stay open long. And there's a new camera on the gate post, watching the "
+              "grid. If it sees you, the alarm slams the gate shut and Chuck comes running. It runs off the "
+              "farmhouse fuse box, same as the yard light.",
          hints=["Cows can't cross the cattle grid. There's a plank on the pile west of the grid; it takes two "
                 "to carry, and it bridges the grid. Lay it before you open the gate.",
                 "Hop up the hay stack by the grid: from up there you can see Chuck, and so can everyone. The "
@@ -99,8 +100,8 @@ LEVELS = [
                 "lever is east of the gate. Hold it until it clunks; the lookout says when Chuck's far off.",
                 "The gate only stays open a few seconds. The lookout starts down before it clunks, and you "
                 "both head for the gate together. Don't gallop near Chuck: he hears hooves.",
-                "The camera on the gate post sweeps side to side. Go when it's pointed away, low down, or moo at it "
-                "from just out of its reach and it turns to look at you while the other cow slips past.",
+                "The camera on the gate post sees anyone on the grid. Cut the power at the fuse box first: one cow "
+                "pops it while the other waits by the plank, then you both go.",
                 "Over the plank and out the main gate, everyone."]),
 ]
 
@@ -188,7 +189,9 @@ CAM_COOL = 10.0         # and before it can go off again
 CAM_HEAR = 32.0         # a moo this close turns it (so moo from just past its reach, 22 m, and it won't see you)
 CAM_TURNED = 5.0        # seconds it stays looking at the moo
 CAMS = {
-    2: [dict(x=-5.0, z=85.4, h=5.4, yaw=180.0, sweep=55.0, period=11.0, phase=0.0)],    # on the main gate's post
+    # on the main gate's post, watching the cattle grid: it runs off the farmhouse fuse box like the yard light,
+    # and while it's on, nobody crosses the grid unseen. Set it off and the alarm slams the gate shut.
+    2: [dict(x=-5.0, z=85.4, h=5.4, yaw=150.0, sweep=18.0, period=9.0, phase=0.0, power="flood", shuts_gate=True, solid=False)],   # (its post is the gate post)
     3: [dict(x=76.4, z=-50.4, h=4.2, yaw=225.0, sweep=40.0, period=12.0, phase=0.0),    # the plant's south corner
         dict(x=33.0, z=-57.5, h=4.0, yaw=175.0, sweep=55.0, period=12.0, phase=math.pi)],   # a pole by the track
 }
@@ -1233,7 +1236,7 @@ class Coop:
             cone.enabled = True
             cone.rotation_y = head.rotation_y = c["yaw"]
             self.ents += [root, cone]
-            if pole:
+            if pole and c.get("solid", True):
                 self.cols.append(self.g.phys.add_box_c(c["x"], c["z"], 0.3, 0.3, 0.0, c["h"]))
             self.cams.append({"head": head, "led": led, "cone": cone})
             self.last_cam.append(0)
@@ -1955,7 +1958,9 @@ class Coop:
         if st.get("looked"):
             ob.append(["Someone up high can see Chuck", True])
         if not st["flood"]:
-            ob.append(["The yard light's out", True])
+            ob.append(["The power's off: yard light and gate camera", True])
+        elif not st["fuse_t"]:
+            ob.append(["Cut the power: the gate camera watches the grid", False])
         elif st["fuse_t"] > 0:
             ob.append([f"Hold the fuse box until it pops ({int(st['fuse_t'])}/{int(L3_FUSE_SECS)} s)", False])
         if st["opens"] or st["lever_t"] > 0:
@@ -1984,6 +1989,10 @@ class Coop:
     def _host_cams(self, dt, players):
         st = self.st
         for c, s in zip(CAMS.get(self.gs_level, []), st["cams"]):
+            s["off"] = int(bool(c.get("power")) and not st.get(c["power"], 1))
+            if s["off"]:
+                s["seen"] = s["al"] = s["tt"] = 0.0
+                continue
             if s["tt"] > 0:
                 s["tt"] -= dt
                 aim = s["ty"]
@@ -2009,6 +2018,8 @@ class Coop:
                     s["trips"] += 1
                     self.score -= 25
                     self.chuck.hear((who["x"], 0.0, who["z"]), 400.0, linger=10.0)    # he comes to look
+                    if c.get("shuts_gate") and st["gate"]:
+                        st["gate"], st["lever_t"], st["open_t"] = 0, 0.0, 0.0      # the alarm slams it shut
             else:
                 s["seen"] = max(0.0, s["seen"] - dt * 0.5)
 
@@ -2019,7 +2030,7 @@ class Coop:
             return
         for c, s in zip(CAMS.get(self.gs_level, []), st.get("cams", [])):
             dx, dz = pos[0] - c["x"], pos[2] - c["z"]
-            if math.hypot(dx, dz) < CAM_HEAR and s["al"] <= 0:
+            if math.hypot(dx, dz) < CAM_HEAR and s["al"] <= 0 and not s.get("off"):
                 s["tt"] = CAM_TURNED
                 s["ty"] = math.degrees(math.atan2(dx, dz)) % 360
 
@@ -2102,7 +2113,8 @@ class Coop:
             "gt": int(st["gate"]), "sg": st["stage"],
             "ob": ob,
             "hn": self.hn, "hl": self.hl, "rs": self.resets, "rn": self.retry_note,
-            "cm": [[round(s["y"], 1), 2 if s["al"] > 0 else (1 if s["seen"] > 0.05 else (3 if s["tt"] > 0 else 0))]
+            "cm": [[round(s["y"], 1), 4 if s.get("off") else (2 if s["al"] > 0 else
+                                                           (1 if s["seen"] > 0.05 else (3 if s["tt"] > 0 else 0)))]
                    for s in st.get("cams", [])],
         }
         if lv == 0:
@@ -2135,20 +2147,27 @@ class Coop:
             yaw, state = blk[0], blk[1]
             cur = cam["head"].rotation_y
             cam["head"].rotation_y = cam["cone"].rotation_y = cur + ang_diff(yaw, cur) * min(1.0, dt * 12)
+            cam["cone"].enabled = state != 4
+            if state == 4:                      # no power
+                cam["led"].enabled = False
+                self.last_cam[i] = state
+                continue
             if state == 2:
                 flash = int(self.t * 6) % 2 == 0
                 col, a = (1.0, 0.15, 0.12), (0.26 if flash else 0.12)
             elif state == 1:
                 col, a = (1.0, 0.55, 0.15), 0.24
             else:
-                col, a = (0.7, 0.85, 1.0), 0.14
+                col, a = (0.7, 0.85, 1.0), 0.2
             cam["cone"].color = color.rgba(col[0], col[1], col[2], a)
             cam["led"].enabled = state in (1, 2) or int(self.t * 1.25) % 2 == 0
             last = self.last_cam[i]
             if state == 2 and last != 2:
                 g.audio.play("alert", vol=0.9)
                 g.audio.play("zap", vol=0.35, pitch=1.6)
-                g.ui.toast(f"A camera saw you! Chuck's coming to look (-25).")
+                shut = CAMS.get(self.level, [{}] * (i + 1))[i].get("shuts_gate")
+                g.ui.toast("The gate camera saw you! The gate slams shut and Chuck's coming (-25)." if shut else
+                           "A camera saw you! Chuck's coming to look (-25).")
             self.last_cam[i] = state
 
     def _show(self, dt, gs):
