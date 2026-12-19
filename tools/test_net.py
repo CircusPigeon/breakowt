@@ -134,6 +134,33 @@ class NetTests(unittest.TestCase):
         self.host.set_game({"big": ["z" * 80] * 16})
         self.assertIsNone(self.host.game)       # too big for a packet: not sent at all
 
+    def test_text_reaches_guests_whole(self):
+        # the objective rows and notes are longer than a game-block string may be: they come in their own packet,
+        # whole, and the guest sees them as part of the game block
+        a = self.join("A")
+        a.set_local({"x": 1.0, "y": 0.0, "z": 0.0, "yaw": 0.0, "spd": 0.0})
+        long_row = "Hold the lever under the yard light, along the fence from the main gate, until it clunks (0/3 s)"
+        self.assertGreater(len(long_row), netproto.MAX_GAME_STR)
+        self.host.set_game({"lv": 2, "sg": 3})
+        self.host.set_text({"ob": [["Goal: out through the main gate", -1], [long_row, False], ["Cut the power", True],
+                                   ["bad row", "x"], "junk"], "rn": "Back to the start.", "evil": 1})
+        pump(self.cores, self.clock)
+        self.assertEqual(a.game["lv"], 2)
+        self.assertEqual(a.game["ob"], [["Goal: out through the main gate", -1], [long_row, False],
+                                        ["Cut the power", True]])
+        self.assertEqual(a.game["rn"], "Back to the start.")
+        self.assertNotIn("evil", a.game)
+        # a change goes out with the next send, and later game blocks keep the words
+        self.host.set_text({"ob": [["Goal: out through the main gate", -1], [long_row, True]]})
+        self.host.set_game({"lv": 2, "sg": 4})
+        pump(self.cores, self.clock, rounds=3)
+        self.assertEqual(a.game["sg"], 4)
+        self.assertEqual(a.game["ob"][1], [long_row, True])
+        self.assertNotIn("rn", a.game)
+        # words too long for their packet aren't sent: the last that fitted stays
+        self.host.set_text({"ob": [["z" * 200, False]] * 16})
+        self.assertEqual(self.host.text["ob"][1], [long_row, True])
+
     def test_parse_join(self):
         self.assertEqual(netproto.parse_join("10.0.0.5"), ("10.0.0.5", netproto.DEFAULT_PORT))
         self.assertEqual(netproto.parse_join("10.0.0.5:5000"), ("10.0.0.5", 5000))

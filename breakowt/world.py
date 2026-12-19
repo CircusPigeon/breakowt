@@ -639,7 +639,9 @@ class World:
         spots = list(C.L1_LATCHES) + [C.L1_SHED_PLATE, C.L1_CUTTERS, C.L1_CUT, C.L1_BREAKER, C.L1_HENS, C.CS_BAR,
                                       C.CS_BOLT, C.L2_BRACE, C.L2_STAIR, C.L3_LEVER, C.L3_PLANK, C.L3_GRID,
                                       C.L3_FUSE, C.L3_FLOOD, C.L4_PUSH, C.L4_WEDGE] + \
-            [(b[0], b[1]) for b in C.L2_BALES] + [(x, C.L2_LAND_Z) for x in C.L2_LANES] + [(c["x"], c["z"]) for cs in C.CAMS.values() for c in cs]
+            [(b[0], b[1]) for b in C.L2_BALES] + [(x, C.L2_LAND_Z) for x in C.L2_LANES] + \
+            [(DEER_STAND[0], DEER_STAND[1] - 0.9)] + [(c["x"], c["z"]) for cs in C.CAMS.values() for c in cs]
+        # (the deer stand is built after this: its front stays clear, so you can still headbutt it)
         spots += [(ia.pos[0], ia.pos[2]) for ia in self.ia.items.values()]
         spots += [(q[0], q[2]) for q in self.nav_points() if q[1] == 0]      # Chuck's and the cows' waypoints
 

@@ -238,7 +238,8 @@ class Bot:
             # out only once Chuck's gone east of the shed: from his stop by the shed he can see the cowshed door
             yield from self.wait_until(lambda: self.chuck() and self.chuck()[0] > 0.0, 120, "Chuck east of the shed")
             yield from self.walk(-52.0 + (-1.5 if host else 1.5), -15.0, direct=True)
-        if not gs().get("gt"):
+        if not gs().get("gt") and not gs().get("g1"):
+            # the hooks are only the first way out; once it's been opened, walk() leans on the shut gate itself
             lx, lz = coop.L1_LATCHES[0 if host else 1]
             yield from self.walk(lx, lz, tol=0.5)
             self.say("on my latch")
@@ -512,21 +513,25 @@ class Bot:
                 yield from self.walk(bx, bz, tol=0.35, route=[(20.0, -13.0), (16.0, -2.0)])
                 self.say("bracing")
                 yield from self.wait_until(lambda: (gs().get("bu") or [0])[0] > 0, 40, "the lift")
-                yield from self.walk(4.0, 24.0, route=[(19.0, -12.0), (4.0, -12.0)])
+                yield from self.walk(14.0, 8.0, tol=1.0)        # in the barn, under the loft: out of his sight
                 yield from self.wait_until(lambda: down() >= coop.L2_NEED, 240, "the bales down")
         if len(gs().get("bo") or []) < coop.L2_NEED:
             if host:
                 while len(gs().get("bo") or []) < coop.L2_NEED and gs().get("lv") == 1:
-                    left = [i for i, c in enumerate(bl()) if c == -2]
+                    left = [i for i, c in enumerate(bl()) if c == -2 or c == 0]
                     if not left:
                         yield
                         continue
                     i = left[0]
                     yield from self.wait_until(self._chuck_north_of_barn, 150, "Chuck lured north of the barn")
-                    b = (gs().get("bp") or [])[i]
-                    yield from self.walk(b[0] - 1.35, b[1], tol=0.4, route=[(22.0, -4.0)])
-                    self.g.input("e")
-                    yield from self.wait_until(lambda: bl()[i] == 0, 3, "picking up the bale")
+                    if 0 not in bl():
+                        b = (gs().get("bp") or [])[i]
+                        side = -1.15 if b[0] < 22.0 else 1.15      # the side away from the tractor
+                        yield from self.walk(b[0] + side, b[1], tol=0.3, route=[(22.0, -4.0)] if b[0] < 22.0 else [(27.0, -4.0)])
+                        self.g.input("e")
+                    # (E takes the top one of a stack, which may not be the one walked to)
+                    yield from self.wait_until(lambda: 0 in bl(), 3, "picking up the bale")
+                    i = bl().index(0)
                     yield from self.walk(coop.L2_STAIR[0] - 1.8, coop.L2_STAIR[1], tol=0.8,
                                          route=[(22.0, -12.0), (36.0, -9.0), (66.0, 0.0)])
                     self.g.input("e")
@@ -536,12 +541,16 @@ class Bot:
                         self.taken.add("l2_carry")
                         self.overview("2_stairs_overview", (66, 7, -4), (79, 0, 6))
                     if len(gs().get("bo") or []) < coop.L2_NEED:
-                        yield from self.walk(77.0, 1.0)      # out of his sight by the fence until he's lured off again
+                        # wait crouched down the fence, away from the corner of his round past the house, till he's
+                        # round the back of the house again
+                        yield from self.walk(77.0, -8.0)
+                        self.g.player.crouch_toggle = True
                         yield from self.wait_until(self._chuck_north_of_barn, 150, "Chuck lured north again")
-                        yield from self.walk(36.0, -9.0, route=[(66.0, 0.0)])
+                        self.g.player.crouch_toggle = False
+                        yield from self.walk(36.0, -9.0, route=[(66.0, -4.0)])
             else:
-                # wait out of sight north-west of the barn; moo him back north if he comes to the yard
-                yield from self.walk(4.0, 24.0)
+                # wait out of sight in the barn; moo him back north if he comes to the yard
+                yield from self.walk(14.0, 8.0, tol=1.0, route=[(22.0, -4.0)] if p.z < -10 else None)
                 while len(gs().get("bo") or []) < coop.L2_NEED and gs().get("lv") == 1:
                     ch = self.chuck()
                     if ch and ch[1] < 14 and ch[5] != "!" and math.hypot(ch[0] - p.x, ch[1] - p.z) < 24.0:
@@ -549,7 +558,7 @@ class Bot:
                         self.say("moo to pull Chuck off the yard")
                         yield from self.walk(-16.0, 52.0, run=True)
                         yield from self.stand(8.0)
-                        yield from self.walk(4.0, 24.0)
+                        yield from self.walk(14.0, 8.0, tol=1.0, route=[(-4.0, -12.0), (22.0, -4.0)])
                     yield
         # up the steps and over
         sx, sz = coop.L2_STAIR

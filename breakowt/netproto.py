@@ -16,7 +16,7 @@ import json
 import socket
 import time
 
-PROTOCOL = 1
+PROTOCOL = 2            # 2: the co-op's words (objectives, notes) come in their own "text" packet
 DEFAULT_PORT = 47474
 MAX_PLAYERS = 4
 SEND_HZ = 20.0
@@ -27,6 +27,14 @@ MAX_PACKET = 1400
 STATE_KEYS = ("x", "y", "z", "yaw", "spd", "crouch", "gallop", "bell", "disguise", "day", "name", "moo", "nz", "kn")
 NOISE_KINDS = ("thrown", "crash", "hen", "splat", "glass", "pickup", "bell")    # co-op: noises a cow made that the host's Chuck should hear
 MAX_GAME_BYTES = 900   # the host's co-op block has to fit in one packet next to the positions
+MAX_GAME_STR = 80      # and no one string in it may be longer
+# the co-op's words -- the objective list and the notes under it -- are too long for the game block, and change
+# far less often, so they go in a packet of their own a few times a second, as whole lines
+TEXT_KEYS = ("ob", "rn")
+MAX_TEXT_BYTES = 1200
+MAX_TEXT_STR = 240
+MAX_TEXT_ROWS = 16
+TEXT_HZ = 4.0
 
 
 def clean_state(d):
@@ -71,7 +79,7 @@ def clean_game(d, depth=0):
     if isinstance(d, (int, float)):
         return d if d == d and abs(d) < 1e7 else None
     if isinstance(d, str):
-        return d[:80]
+        return d[:MAX_GAME_STR]
     if isinstance(d, list):
         out = [clean_game(v, depth + 1) for v in d[:16]]
         return [v for v in out if v is not None]
@@ -84,6 +92,21 @@ def clean_game(d, depth=0):
                     out[k] = cv
         return out
     return None
+
+
+def clean_text(d):
+    """The host's text block: the objective rows ([text, done]: done a bool, or -1 for the goal and the notes)
+    and the retry note. Anything else is dropped."""
+    out = {}
+    if not isinstance(d, dict):
+        return out
+    if isinstance(d.get("ob"), list):
+        out["ob"] = [[r[0][:MAX_TEXT_STR], r[1]] for r in d["ob"][:MAX_TEXT_ROWS]
+                     if isinstance(r, list) and len(r) == 2 and isinstance(r[0], str)
+                     and (isinstance(r[1], bool) or r[1] == -1)]
+    if isinstance(d.get("rn"), str):
+        out["rn"] = d["rn"][:MAX_TEXT_STR]
+    return out
 
 
 def encode(msg):
@@ -141,6 +164,9 @@ class NetCore:
         self.events = []                   # ("joined"/"left"/"full", id) for the game to show
         self.last_heard = None
         self.game = None                   # co-op: the host's game block (host: what we send; join: what came)
+        self.text = None                   # co-op: the host's words (host: what we send; join: the last that came)
+        self._text_t = -1e9
+        self._text_seq = 0
 
     # ---------------------------------------------------------------- public
     @property
@@ -157,6 +183,16 @@ class NetCore:
         if g is not None and len(encode(g)) > MAX_GAME_BYTES:
             g = None                       # never let it push the packet over; the next one will be smaller
         self.game = g
+
+    def set_text(self, d):
+        """Host only: the co-op's words (objective rows, the retry note), sent on their own a few times a second
+        and straight away when they change."""
+        x = clean_text(d)
+        if len(encode(x)) > MAX_TEXT_BYTES:
+            return                         # keep sending the last that fitted
+        if x != self.text:
+            self._text_t = -1e9            # changed: out with the next send
+        self.text = x
 
     def peers(self):
         """id -> state for everyone but me."""
@@ -217,6 +253,11 @@ class NetCore:
             if self.game is not None:
                 msg["g"] = self.game
             self._to(p["addr"], msg)
+        if self.text is not None and now - self._text_t >= 1.0 / TEXT_HZ:
+            self._text_t = now
+            for pid, p in self.players.items():
+                if pid:
+                    self._to(p["addr"], {"t": "text", "seq": self.seq, "x": self.text})
 
     def _handle(self, msg, addr, now):
         t = msg["t"]
@@ -256,9 +297,18 @@ class NetCore:
             self.my_id = msg["id"]
         elif t == "full":
             self.events.append(("full", None))
+        elif t == "text" and isinstance(msg.get("x"), dict) and isinstance(msg.get("seq"), int):
+            if msg["seq"] <= self._text_seq:
+                return                       # out of order: older words than we have
+            self._text_seq = msg["seq"]
+            self.text = clean_text(msg["x"])
+            if self.game is not None:
+                self.game.update(self.text)
         elif t == "world" and isinstance(msg.get("p"), dict):
             if isinstance(msg.get("g"), dict):
                 self.game = clean_game(msg["g"])
+                if self.text:
+                    self.game.update(self.text)
             seen = set()
             for k, st in msg["p"].items():
                 try:

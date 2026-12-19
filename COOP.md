@@ -72,8 +72,8 @@ is noise, level 4 is a door you can't hold open alone.
    and puts it down again in front of you, anywhere; she carries it low on her back, out of her own view.
    Past the silo one stretch of the farm's outer fence has given way (snapped top rail, sagging middle rail,
    a leaning post): see-through bales against it show where the steps go, and E there lays the next one.
-   Three make steps; hop up them and over. Chuck's round takes him round the farmhouse and then down past the
-   silo into the yard, stopping to look over at the barn doors. A cow up on the feed sacks by the silo makes Chuck's name tag show through the house
+   Three make steps; hop up them and over. Chuck's round takes him round the farmhouse and then over to the
+   barn's back wall, where he stops a while; from the house's front corner he can see the broken fence. A cow up on the feed sacks by the silo makes Chuck's name tag show through the house
    and the barn (just the name, not him), for everyone.
 3. **Lights Out** (night). Shut in the cowshed, chained outside. The boards at the back of stall 5 are soft:
    kick them through (four kicks), but every kick is a bang Chuck hears from anywhere on the quiet farm, so
@@ -162,7 +162,9 @@ itself, and it rests for ten seconds after.
 
 The host runs everything that matters (the level, Chuck, the plank, the timer) and sends one small block
 of game state about 20 times a second; every copy of the game, the host's included, draws the farm from
-that block. Guests only send their cow's position and how many times they've mooed.
+that block. The words (the checklist and the notes under it) are too long for that block, so they go in a
+packet of their own four times a second, and straight away when they change; a guest sees them whole. Guests
+only send their cow's position and how many times they've mooed.
 
 - `breakowt/coop.py`: the levels, co-op Chuck, the props, Moocrates.
 - `breakowt/netproto.py`: the UDP protocol (no game code; tested in `tools/test_net.py`).
@@ -172,5 +174,9 @@ that block. Guests only send their cow's position and how many times they've moo
 - `breakowt/netfind.py`: join codes and asking the router to forward the port (tested against a fake router
   in `tools/test_netfind.py`).
 - `tools/standcues.py`: crouch per cow, the line for every stand-here spot, the shed hay, how far he hears.
+- `tools/stepcheck.py`: every level step by step: the checklist, H's rings, catches, the sent-back cow, Tab,
+  Restart level, and that every block the host sends fits its packet with no words cut short.
+- `tools/coopjoin.py`: a real host and guest on every level, from the menus: the level, music, Chuck, items,
+  catches and the guest's checklist.
 - `tools/solocheck.py`: the solo test mode (swap, follow, the leg up, the plank):
   `xvfb-run -a python tools/solocheck.py SHOT_DIR`.

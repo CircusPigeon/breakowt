@@ -32,7 +32,45 @@ def check(ok, what):
 
 def main():
     app, g = harness.boot(size=(1280, 720), fps=30)
-    from breakowt import coop
+    from breakowt import coop, netproto
+    # every game block the host would send a guest, measured as it'd go on the wire: it has to fit in its packet
+    # (a block that's too big isn't sent at all, so the guest's game would freeze) and no text may be cut short
+    wire = {"max": 0, "at": "", "big": 0, "cut": set(), "tmax": 0, "tbig": 0}
+
+    def strings(v):
+        if isinstance(v, str):
+            yield v
+        elif isinstance(v, list):
+            for x in v:
+                yield from strings(x)
+        elif isinstance(v, dict):
+            for x in v.values():
+                yield from strings(x)
+
+    def measure(self, d):
+        self.game = d
+        n = len(netproto.encode(netproto.clean_game(d)))
+        if n > wire["max"]:
+            wire["max"], wire["at"] = n, f"level {d.get('lv', 0) + 1}, step {d.get('sg')}"
+        if n > netproto.MAX_GAME_BYTES:
+            wire["big"] += 1
+        for s in strings(d):
+            if len(s) > netproto.MAX_GAME_STR:
+                wire["cut"].add(s)
+
+    def measure_text(self, d):
+        self.text = d
+        x = netproto.clean_text(d)
+        n = len(netproto.encode(x))
+        wire["tmax"] = max(wire["tmax"], n)
+        if n > netproto.MAX_TEXT_BYTES:
+            wire["tbig"] += 1
+        cut = [s for s in strings(d) if len(s) > netproto.MAX_TEXT_STR]
+        wire["cut"].update(cut)
+        if not cut and x != {k: v for k, v in d.items() if k in netproto.TEXT_KEYS}:
+            wire["cut"].add("(a row dropped) " + str(d)[:120])
+    coop.SoloCore.set_game = measure
+    coop.SoloCore.set_text = measure_text
     from ursina import held_keys
     g.story.start(0)
     harness.step(app, 20)
@@ -465,6 +503,12 @@ def main():
             check(not c._bale_action(c.gs) or c._bale_action(c.gs)[0] != "down", "L2 restart: no put-down prompt left")
         place("me", *c._spawn(lv, c.my_id())[0:1], z=c._spawn(lv, c.my_id())[2])
         run(0.3)
+    print(f"  (largest game block: {wire['max']} bytes, at {wire['at']}; the limit is {netproto.MAX_GAME_BYTES})")
+    print(f"  (largest text block: {wire['tmax']} bytes; the limit is {netproto.MAX_TEXT_BYTES})")
+    check(wire["big"] == 0, f"every game block fits in its packet ({wire['big']} too big)")
+    check(wire["tbig"] == 0, f"every text block fits in its packet ({wire['tbig']} too big)")
+    check(not wire["cut"], "no text in the game block is cut short on the way to a guest" +
+          "".join(f"\n         cut: {s}" for s in sorted(wire["cut"])[:6]))
     print("FAILS:", len(FAILS), flush=True)
     for f in FAILS:
         print("  -", f)

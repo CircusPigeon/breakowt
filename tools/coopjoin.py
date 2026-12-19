@@ -8,6 +8,7 @@ is the one everyone plays). Once the level is playing, each copy checks, on its 
 
 - the level that got built, the HUD title and the level-start title card name the host's level;
 - Esc can't open the menu while the level-start title is up;
+- the guest's objective list is the host's, every row whole;
 - the level's own music is playing (or the stealth tune, if Chuck has someone);
 - Chuck is drawn: the camera is put 4 m in front of him and the frame is compared with one with him hidden;
 - items work online: the guest picks up a thrown thing, throws it and knocks a bucket or can over; the host's
@@ -173,6 +174,21 @@ def player(role, lv, tmp, shots, size):
           f"{g.ui.day_text.text!r} / {g.ui.day_sub.text!r}")
     check("title card", c.last_card == want, repr(c.last_card))
     check("no menu over the title card", not menu_over_card)
+    # the objective list: the guest's is the host's, every row whole (long rows used to be cut at 80 characters)
+    if role == "host":
+        (tmp / f"ob_L{lv + 1}.json").write_text(json.dumps(gs_of(c).get("ob") or []))
+    elif wait_file(tmp / f"ob_L{lv + 1}.json", 30, app):
+        want_ob = json.loads((tmp / f"ob_L{lv + 1}.json").read_text())
+        for _ in range(90):
+            if gs_of(c).get("ob") == want_ob:
+                break
+            app.step()
+        mine = gs_of(c).get("ob")
+        check("the host's objective list, whole", bool(want_ob) and mine == want_ob,
+              f"host {want_ob} / guest {mine}" if mine != want_ob else f"{len(mine)} rows, longest "
+              f"{max(len(r[0]) for r in mine)} characters")
+    else:
+        check("the host's objective list, whole", False, "the host's list never came")
     mus = g.audio.music_name
     wanted = coop.LEVEL_MUSIC.get(L["key"], "music_pasture")
     have_file = any((ROOT / "assets").rglob(f"{wanted}.*")) if (ROOT / "assets").exists() else True

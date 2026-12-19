@@ -4,8 +4,8 @@ Separate from the story. Picked from the title screen (Co-op), or started with -
 --coop-join ADDRESS. Single-player never touches this file.
 
 The host runs the level, Chuck and the clock. Everyone (host included) sends their cow's position and
-a moo counter; the host sends back one small block with everything else (netproto.set_game), and every
-machine, the host too, draws the farm from that block. So what you see is always what the host decided.
+a moo counter; the host sends back one small block with everything else (netproto.set_game), the words
+(objectives, notes) in a packet of their own (set_text), and every machine, the host too, draws the farm from that block. So what you see is always what the host decided.
 
 Levels (each one a few stages long, each with its own two-cow trick and its own way out)
   1 Wire Cutters   Two latches open the pasture gate. The shed door springs shut unless a cow stands on the
@@ -180,7 +180,7 @@ L2_SLIDE = 1.4           # m/s a pushed bale slides
 BALE_HX, BALE_HZ = 0.6, 1.1
 # what a loft bale can't slide through: the stacked bales against the north wall and the two loose hay piles
 L2_LOFT_SOLID = [(10.9, 15.1, 11.7, 14.1), (23.4, 29.0, 11.7, 13.9), (15.3, 18.7, 9.0, 12.0), (17.6, 20.4, 11.4, 13.6)]
-BALE_REACH = 0.95        # how near a bale's side (not its middle: it's 2.2 m long) a cow has to be to pick it up
+BALE_REACH = 1.2        # how near a bale's side (not its middle: it's 2.2 m long) a cow has to be to pick it up
 
 
 def bale_dist(b, x, z):
@@ -197,10 +197,11 @@ L2_STAIR = (78.4, 6.0)
 L2_STEPS = [(78.0, 6.0, 0.0), (79.2, 6.0, 0.0), (79.2, 6.0, 0.9)]    # x, z, bottom of each bale, in the order laid
 L2_OUT_X = 80.6
 L2_LOOK = [(47.6, 8.0, 0.9), (46.4, 8.0, 1.8)]   # feed sacks against the silo's east side, two steps up
-# round the farmhouse, then down past the silo into the yard: a stop looking over at the barn doors, a swing past
-# the plant and back up past the silo (he used to just circle the house, out of sight the whole level)
-L2_ROUTE = [(38.0, 24.0), (72.0, 24.0), (72.0, 58.0), (38.0, 58.0), (38.0, 24.0), (48.0, 18.0), (48.0, -16.0),
-            (32.0, -19.0, 5.0, 0.0), (56.0, -22.0), (60.0, 14.0)]
+# round the farmhouse, then over to the barn's back wall, where he stops a while looking at it (listening for the
+# cows inside), and back (he used to just circle the house, out of sight the whole level). The barn's between him and
+# the yard there: the bales go out the front and along to the broken fence while he's at the back of the barn or
+# round the back of the house; he sees the fence from the house's front corner.
+L2_ROUTE = [(38.0, 24.0), (72.0, 24.0), (72.0, 58.0), (38.0, 58.0), (38.0, 24.0), (30.0, 19.0, 7.0, 200.0)]
 # level 3: the lookout stack, the gate lever, the plank's pile, the cattle grid, and Chuck's dark round
 L3_LOOK = [(-26.4, 80.0, 0.9), (-25.2, 80.0, 1.8)]                     # x, z, top of each step (west of the grid)
 L3_LEVER = (34.0, 76.0)
@@ -1189,6 +1190,9 @@ class SoloCore:
 
     def set_game(self, d):
         self.game = d
+
+    def set_text(self, d):
+        self.text = d
 
     def peers(self):
         return {self.other_pid: self.other} if self.other else {}
@@ -2321,7 +2325,7 @@ class Coop:
             elif sg == 1:
                 pk = gs.get("pk") or [L3_PLANK[0], L3_PLANK[1], 90.0, 0]
                 r = math.radians(pk[2])
-                for s in (-1, 1):
+                for s in ((-1, 1) if len(pk) < 4 or pk[3] == 0 else ()):     # (not once it's up and moving)
                     out.append((pk[0] + math.sin(r) * 1.9 * s, 0, pk[1] + math.cos(r) * 1.9 * s, 0.8, "Lift an end"))
                 out.append((L3_GRID[0], 0, L3_GRID[1], 1.5, "Lay it here"))
             elif sg == 2:
@@ -2882,7 +2886,9 @@ class Coop:
             r.update(dt, st, visible=not self.ending)
         if self.host:
             self._host_update(dt, peers)
-            core.set_game(self.gs)
+            # the words (objectives, notes) go in a packet of their own: too long for the game block
+            core.set_game({k: v for k, v in self.gs.items() if k not in netproto.TEXT_KEYS})
+            core.set_text({k: self.gs[k] for k in netproto.TEXT_KEYS if k in self.gs})
             gs = self.gs
         else:
             gs = core.game or {}
@@ -3316,7 +3322,7 @@ class Coop:
         notes = {}
         if pushing:
             notes[0] = ["It won't move for one cow: it takes both of you"]
-        if st["lost"]:
+        if st["lost"] and laid < L2_NEED:          # (once the steps are built, the warning is old news)
             notes[3] = [f"Chuck took {st['lost']} away: lose one more and it's back to the start"]
         stage = 3 if (about and laid < L2_NEED and st["lift"]) else None
         ob = self._objective("get over the broken bit of fence past the silo", steps, notes, stage=stage,
