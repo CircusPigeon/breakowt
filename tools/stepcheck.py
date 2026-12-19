@@ -266,7 +266,7 @@ def main():
     b = steps()
     ce = c.cutters_ent
     wx, wy, wz = coop.L1_CUTTERS_WALL
-    check(ce.enabled and abs(ce.x - wx) < 0.2 and abs(ce.z - wz) < 0.2 and 0.6 < ce.y < 1.2,
+    check(ce.enabled and abs(ce.x - wx) < 0.2 and abs(ce.z - wz) < 0.2 and abs(ce.y - wy) < 0.1,
           f"L1 the wire cutters hang on the shed's back wall ({ce.x:.2f}, {ce.y:.2f}, {ce.z:.2f})")
     place("me", coop.L1_SHED_PLATE[0] + 0.7, coop.L1_SHED_PLATE[1] + 0.5)
     run(1.0)
