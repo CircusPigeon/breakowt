@@ -125,6 +125,33 @@ def main():
     check(e1.isStashed(), "a disabled entity that got unstashed behind Ursina's back is stashed again")
     destroy(parent)
 
+    # ------------------------------------------------------------------ HUD text
+    from breakowt import ui as ui_mod
+    t = ui_mod.txt(g.ui.root, "Level 1 of 4  0:02", 0, 0)
+    nodes = list(t.text_nodes)
+    t.text = "Level 1 of 4  0:02"
+    check(t.text_nodes == nodes and len(nodes) > 0, "setting a HUD text to what it already says rebuilds nothing")
+    t.text = "Level 1 of 4  0:03"
+    check(t.text_nodes != nodes and t.text == "Level 1 of 4  0:03", "new words are drawn")
+    nodes = list(t.text_nodes)
+    t.origin = (0, 0)           # Ursina re-renders the text itself after a change like this one
+    check(t.text_nodes != nodes and t.text == "Level 1 of 4  0:03", "Ursina's own re-render after an origin change")
+    nodes = list(t.text_nodes)
+    t.text = "Level 1 of 4  0:03"
+    check(t.text_nodes == nodes, "and after that, the same words again are free again")
+    w = ui_mod.txt(g.ui.root, "", 0, 0, wrap=10)
+    w.text = "one two three four five six"
+    nodes = list(w.text_nodes)
+    w.text = "one two three four five six"
+    check(w.text_nodes == nodes and "\n" in w.text, "a wrapped text set to the same words: still wrapped, not rebuilt")
+    w._wrap_chars = 40
+    w.text = "one two three four five six"
+    check("\n" not in w.text, "a new wrap width re-wraps the same words")
+    t.text = ""
+    check(not t.text_nodes, "emptied")
+    destroy(t)
+    destroy(w)
+
     # ------------------------------------------------------------------ live shader inputs
     from panda3d.core import RenderState
     env = g.env

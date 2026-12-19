@@ -144,11 +144,21 @@ def wrap_str(s, width):
 
 
 class WText(Text):
-    """Text that re-wraps every time it is set (Ursina's wordwrap only applies once)."""
+    """Text that re-wraps every time it is set (Ursina's wordwrap only applies once).
+
+    Setting the same words again is free: the HUD sets its timer, prompt and labels every frame, nearly always to
+    what they already say, and Ursina rebuilds the whole text (new nodes, glyph geometry, alignment) on every set.
+    A set only counts as "the same" if the font, origin, line height and tags are too, so Ursina's own re-renders
+    after one of those changes (it sets the text to itself) still go through."""
     _wrap_chars = None
 
     def _set_wrapped(self, value):
+        sig = (value, self._wrap_chars, id(getattr(self, "_font", None)), tuple(getattr(self, "_origin", ()) or ()),
+               getattr(self, "_line_height", 1), self.use_tags)
+        if sig == getattr(self, "_wt_sig", None) and getattr(self, "raw_text", None) is getattr(self, "_wt_raw", 0):
+            return
         Text.text_setter(self, wrap_str(value, self._wrap_chars) if self._wrap_chars else value)
+        self._wt_sig, self._wt_raw = sig, self.raw_text
 
     text = property(Text.text_getter, _set_wrapped)
 
