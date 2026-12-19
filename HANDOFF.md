@@ -431,6 +431,19 @@ Graphics: Low / Medium (default) / High, plus the Comfort & reading controls des
   early depth rejection for everything using the shader, which costs a lot on tile-based mobile GPUs.
 - Herd cows beyond `herd_lod` metres switch to a merged one-piece copy of their model (1 draw call instead
   of 8). Ursina's per-frame mouse picking is skipped while the cursor is locked.
+- Performance pass (measure with `tools/perfcheck.py`, check pictures with `tools/perfshots.py`, behaviour with
+  `tools/perfunits.py`):
+  - `engine/fastloop.py`: Ursina's update task visits only entities that aren't `ignore` (it walked all ~2,700
+    every frame), and `entity.enabled = <what it already is>` no longer re-stashes the node.
+  - `engine/opaque.py`: Ursina gives every model TransparencyAttrib M_dual, which Panda draws in two passes. A
+    sweep switches world entities with nothing see-through (colour, vertex colours, texture alpha) to M_none;
+    a later see-through colour or new texture/model puts it back. Set a transparency yourself if you need one.
+  - `engine/shading.py` `LiveInputs`: the per-frame scene uniforms are PTAs written in place, so render's state
+    doesn't change every frame (that made Panda recompose every node's state: ~300 dead RenderStates a frame).
+  - `engine/postfx.py`: when the scene is drawn well below the window size, FXAA/grade/glow run once per scene
+    pixel and only a stretch-and-sharpen runs per window pixel.
+  - `ui.WText`: setting the same words again doesn't rebuild the text. `Physics.zones_named` indexes zones.
+  - Env switches for A/B runs: `BREAKOWT_FASTLOOP=0`, `BREAKOWT_OPAQUE=0`.
 - `engine/gpuprobe.py` checks once, in child processes, that shadows and the offscreen buffer render
   without crashing and without coming out black, and caches the answer in `gpu.json`
   (`Documents/My Games/BREAKOWT/gpu.json`; delete it to re-check). `BREAKOWT_SHADOWS=0/1` and
