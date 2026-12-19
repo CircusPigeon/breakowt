@@ -449,6 +449,7 @@ class Game(Entity):
         if self.state == "coop":
             if self.coop is not None:
                 self.coop.on_noise(pos, radius, source, item)
+            self.life.on_event("noise", pos=pos, radius=radius)     # a racket scatters the birds, as in the story
             return
         if self.farmer is not None:
             self.farmer.hear(pos, radius, source)
@@ -1259,6 +1260,12 @@ class Game(Entity):
         self.runner.update(dt)
         if self.coop is not None:
             self.coop.update(dt)
+        try:
+            # the farm's small life runs in co-op too: birds take off for any cow, fireflies come out at night
+            self.life.update(dt)
+        except Exception:
+            import traceback
+            traceback.print_exc()
         lis = camera.world_position
         self.audio.update(dt, (lis.x, lis.y, lis.z), p.yaw)
         if self.state == "coop":
