@@ -256,7 +256,9 @@ def setup(app, g, scene):
         g.story.new_game(1)
         set_rendering(app, False)
         for _ in range(30 * 120):
-            if g.controls_enabled() and not g.busy and not g.in_dialogue and not g.cutscene:
+            # free to walk about, and the day's card and the fade from black are gone (they cover the farm)
+            if g.controls_enabled() and not g.busy and not g.in_dialogue and not g.cutscene \
+                    and g.ui.card_alpha < 0.01 and g.ui.fade_alpha < 0.01:
                 break
             tick_story(app, g)
         set_rendering(app, True)
@@ -376,7 +378,7 @@ def measure(app, g, scene, quality, frames, warm, profile=False, gcw=None):
             return task.cont
         gct[0].setFunction(counted)
         restore.append((gct[0], gc_f))
-    wall, cpu, main, py, ig, churn_n = [], [], [], [], [], []
+    wall, cpu, main, py, ig, churn_n, dark = [], [], [], [], [], [], []
     sub = {}
     counts = []
     prof = None
@@ -407,6 +409,7 @@ def measure(app, g, scene, quality, frames, warm, profile=False, gcw=None):
             main.append((time.thread_time() - m0) * 1000)
             py.append(task_cpu.pop("update", 0.0) * 1000)
             churn_n.append(churn[-1] if churn else 0)
+            dark.append(1 if g.ui.fade_alpha > 0.5 or g.ui.card_alpha > 0.5 else 0)
             ig.append(task_cpu.pop("igLoop", 0.0) * 1000)
             fsub = {key: v * 1000 for key, v in timers.take().items()}
             for key, v in fsub.items():
@@ -438,6 +441,7 @@ def measure(app, g, scene, quality, frames, warm, profile=False, gcw=None):
         "py99": pct(py, 0.99) if py else 0.0, "pymax": max(py) if py else 0.0,
         "render": statistics.mean(ig) if ig else 0.0,
         "states": statistics.mean(churn_n) if churn_n else 0.0,
+        "covered": statistics.mean(dark) if dark else 0.0,      # share of frames under a fade or a title card
         "gc_ms": sum(pauses) / max(1, n), "gc_max": max(pauses) if pauses else 0.0, "gc_full": gen2,
         "entities": len(uscene.entities),
         "entities_live": sum(1 for e in uscene.entities if not e.ignore and e.enabled),
