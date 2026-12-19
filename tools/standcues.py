@@ -210,9 +210,9 @@ def main():
 
     # ---- level 3
     c = start(2)
-    t = stand(c, *coop.L3_KICK)
-    check("kick" in t.lower(), f"soft boards: {t!r}")
-    shot("cue_L3_kick")
+    t = stand(c, *coop.L3_BOOST)
+    check("bracing" in t.lower(), f"the leg-up spot by the water butt: {t!r}")
+    shot("cue_L3_boost")
     t = stand(c, *coop.L3_FUSE)
     check("fuse" in t.lower(), f"fuse box: {t!r}")
     shot("cue_L3_fuse")

@@ -215,6 +215,9 @@ def main():
         check(math.hypot(p.x - sx, p.z - sz) < 3.0, f"L{lv + 1} restart: you're back at the start")
         if lv == 1:
             check(all(b == -1 for b in st()["bales"]) and not st()["order"], "L2 restart: bales back in the loft")
+        if lv == 2:
+            check(not st()["bar"] and not g.world.doors["pasture_gate"].is_open,
+                  "L3 restart: the bar's back on the pasture gate and it's shut")
 
     def apart(lv, label):
         check(math.hypot(p.x - o()["x"], p.z - o()["z"]) > 1.5,
@@ -291,7 +294,7 @@ def main():
     catch(c.my_id(), lv, "the cow you're in caught once")
     catch(c.my_id(), lv, "the cow you're in caught twice")
     tab_keeps(lv, "after two catches")
-    rings(lv, "cut", ["Cut here", "Lean on the breaker"])
+    rings(lv, "cut", ["Cut here", "Stand on the breaker button"])
     b = steps()
     # the cow with the cutters is the one you're in now (you tabbed into her); the other leans on the breaker
     holder = st()["cut_by"]
@@ -421,21 +424,54 @@ def main():
     print("LEVEL 3", flush=True)
     apart(lv, "start")
     c.chuck.set_on(False)
-    rings(lv, "kick", ["Kick"])
+    sx, sz, _ = coop.LEVELS[2]["spawn"]
+    check(coop.PASTURE[0] < p.x < coop.PASTURE[1] and coop.PASTURE[2] < p.z < coop.PASTURE[3]
+          and coop.PASTURE[0] < o()["x"] < coop.PASTURE[1], f"L3 both cows start penned in the pasture ({p.x:.1f}, {p.z:.1f})")
+    rings(lv, "boost", ["Brace here", "Walk into her"])
     b = steps()
-    place("me", coop.L3_KICK[0] + 0.7, coop.L3_KICK[1] - 0.5)
-    for _ in range(60):
-        run(0.5)
-        if st()["board"]:
+    # a leg up: the cow you're in braces by the water butt; the other walks into her and goes over the fence
+    bx, bz = coop.L3_BOOST
+    place("me", bx, bz, yaw=90.0)
+    place("other", bx - 3.0, bz, yaw=90.0)
+    run(0.5)
+    check(not st()["boost"], "L3 nobody goes over without walking into the braced cow")
+    g.input("tab")                      # into the climber; the braced cow stays put
+    run(0.5)
+    climber = c.my_id()
+    walk_to(bx - 1.2, bz, 8)
+    for _ in range(30):
+        held_keys["w"] = 1
+        p.yaw = 90.0
+        run(0.1)
+        if st()["boost"]:
             break
-    step_done(b, "kick", lv, 1)
-    # the sent-back cow: the boards stay out; she walks out of the cowshed alone
-    place("me", -52.5, 8.0)
-    catch(1 - c.my_id(), lv, "other cow caught after the boards")
+    held_keys["w"] = 0
+    run(1.5)                            # the climb over, animated on her own copy
+    check(st()["boost"] == 1 and st().get("boost_last") == climber, "L3 walking into the braced cow: up on her back")
+    check(p.x > coop.PASTURE[1] and abs(p.y) < 0.3 and not g.player.frozen,
+          f"L3 ...and over the east fence, landed outside ({p.x:.1f}, {p.y:.1f}, {p.z:.1f})")
+    shot("L3_boost_over")
+    step_done(b, "boost", lv, 1)
+    rings(lv, "bar", ["E: lift the bar"])
+    b = steps()
+    check(not g.world.doors["pasture_gate"].is_open, "L3 the pasture gate's barred shut")
+    walk_to(coop.L3_BAR[0], coop.L3_BAR[1], 25)
+    run(0.3)
+    check(g.ui.prompt.text == "[E] Lift the bar off the gate", f"L3 at the gate, E lifts the bar ({g.ui.prompt.text!r})")
+    g.input("e")
+    run(1.5)
+    check(st()["bar"] == 1 and g.world.doors["pasture_gate"].is_open, "L3 the bar's off and the pasture gate swings open")
+    shot("L3_bar_lifted")
+    step_done(b, "bar", lv, 2)
+    # the braced cow walks out through the open gate (keys, not teleporting)
     g.input("tab")
-    run(1.0)
-    ok = walk_to(coop.L3_KICK[0], coop.L3_KICK[1] + 0.2, 15) and walk_to(-52.5, 7.0, 10)
-    check(ok, f"L3 sent-back cow walked out through the kicked-out boards alone ({p.x:.1f}, {p.z:.1f})")
+    run(0.5)
+    ok = walk_to(-22.0, -36.0, 25) and walk_to(-14.0, -35.0, 15)
+    check(ok and p.x > coop.PASTURE[1], f"L3 the cow still in walked out through the gate ({p.x:.1f}, {p.z:.1f})")
+    # the sent-back cow: the gate stays open; she walks out alone
+    catch(c.my_id(), lv, "caught after the gate opened")
+    ok = walk_to(-22.0, -36.0, 30) and walk_to(-14.0, -35.0, 15)
+    check(ok, f"L3 sent-back cow walked out through the open pasture gate alone ({p.x:.1f}, {p.z:.1f})")
     rings(lv, "plank", ["Lift an end", "Lift an end", "Lay it here"])
     b = steps()
     pk = st()["plank"]
@@ -534,8 +570,8 @@ def main():
             run(0.5)
             check(st()["bales"][0] == c.my_id(), "L2 (carrying a bale before the restart)")
         elif lv == 2:
-            place("me", coop.L3_KICK[0], coop.L3_KICK[1])
-            run(3.0)
+            st()["bar"] = 1                 # part way: the gate's open
+            run(1.0)
         else:
             place("me", coop.L4_PUSH[0], coop.L4_PUSH[1])
             place("other", 78.5, coop.PLANT_BACK)

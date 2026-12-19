@@ -626,28 +626,45 @@ class Bot:
         pk = lambda: gs().get("pk") or [coop.L3_PLANK[0], coop.L3_PLANK[1], 90, 0]
         lx, lz, ltop = coop.L3_LOOK[-1]
         ch = self.chuck
-        broken = lambda: bool((gs().get("kb") or [0, 0])[1])
-        if not broken():
-            # 0. out of the cowshed: the host kicks the soft boards through; Chuck hears it and comes over. Both
-            # wait inside (in the cowshed he pays a cow no mind) till he's been, had his look and gone again.
+        gate_open = lambda: bool(gs().get("br"))
+        if not gate_open():
+            # 0. out of the pen: the guest braces by the water butt, the host walks into her and climbs over the east
+            # fence; the host lifts the drop bar off the pasture gate; the guest walks out through it
+            bx, bz = coop.L3_BOOST
+            in_pen = lambda: coop.PASTURE[0] < p.x < coop.PASTURE[1] and coop.PASTURE[2] < p.z < coop.PASTURE[3]
             if host:
-                yield from self.walk(*coop.L3_KICK, tol=0.4)
-                self.say("kicking the boards")
-                yield from self.wait_until(broken, 20, "the boards")
-                if "l3_boards" not in self.taken:
-                    self.taken.add("l3_boards")
-                    self.shot("3_boards_out", face=(-52.5, 6.0))
-                yield from self.walk(-50.0 if host else -47.0, -6.0)
+                if in_pen():
+                    yield from self.walk(bx - 3.0, bz, tol=0.5, direct=True)
+                    yield from self.wait_until(lambda: any(math.hypot(r.x - bx, r.z - bz) < 1.0
+                                                           for r in self.g.coop.remotes.values()), 60, "the guest bracing")
+                    from ursina import held_keys
+                    held_keys["w"] = 1
+                    p.yaw = 90.0
+                    try:
+                        yield from self.wait_until(lambda: (gs().get("bo3") or [0])[0] >= 1, 20, "the leg up")
+                    finally:
+                        held_keys["w"] = 0
+                    yield from self.frames(40)
+                    self.say("over the pasture fence")
+                    if "l3_boost" not in self.taken:
+                        self.taken.add("l3_boost")
+                        self.shot("3_boost_over", face=(bx, bz))
+                yield from self.walk(*coop.L3_BAR, tol=0.6, direct=True)
+                self.g.input("e")
+                yield from self.wait_until(gate_open, 10, "the bar off the gate")
+                self.say("lifted the bar off the pasture gate")
+                if "l3_bar" not in self.taken:
+                    self.taken.add("l3_bar")
+                    self.shot("3_pen_gate_open", face=(-18.0, -35.0))
             else:
-                yield from self.walk(-47.0, -6.0)
-                yield from self.wait_until(broken, 40, "the boards")
-            ka = coop.L3_KICK_AT
-            came = lambda: ch() and math.hypot(ch()[0] - ka[0], ch()[1] - ka[1]) < 8.0
-            yield from self.wait_until(came, 70, "Chuck to come and look")
-            self.say("Chuck's at the boards; waiting in the cowshed")
-            yield from self.wait_until(lambda: ch() and math.hypot(ch()[0] - ka[0], ch()[1] - ka[1]) > 30.0, 90,
-                                       "Chuck to go back to his round")
-            self.say("he's gone back: out the back")
+                yield from self.walk(bx, bz, tol=0.35, direct=True)
+                p.yaw = 90.0
+                self.say("bracing by the water butt")
+                yield from self.wait_until(gate_open, 120, "the gate")
+        if not host and coop.PASTURE[0] < p.x < coop.PASTURE[1] and coop.PASTURE[2] < p.z < coop.PASTURE[3]:
+            yield from self.walk(-22.0, -36.0, tol=0.8, direct=True)
+            yield from self.walk(-14.0, -35.0, tol=0.8, direct=True)
+            self.say("out of the pen")
         if host and gs().get("fl", 0) and not gs().get("ld"):
             # 0. the yard light over the lever: the host pops the farmhouse fuse box, then gets away south of the house
             fx, fz = coop.L3_FUSE

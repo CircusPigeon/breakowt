@@ -59,9 +59,12 @@ is noise, level 4 is a door you can't hold open alone.
    one end and the bolt at the other, so one cow lifts the bar while the other slides the bolt. The
    pasture gate is barred at two posts far apart; each bar lifts while a cow leans her head on it, and both
    have to be up at the same moment. The bolt cutters are in the tool shed, whose door only stays open while
-   someone stands on the plate outside it, in sight of Chuck's round. The south fence (past the far end of the
+   someone stands on the plate outside it, in sight of Chuck's round. The cutters hang on a pegboard on the shed's
+   back wall, their outline painted round them; E takes them, and the cow carrying them sees them in her mouth.
+   Chuck's round takes him toward the pasture gate, where he stops and looks: if it's standing open he walks
+   over and shuts it, and cows coming out of it while he's there are in plain view. The south fence (past the far end of the
    dirt yard, where a red rag is tied to a post) is electric: it's only
-   off while one cow stands on the breaker, and it comes back on a second and a half after she steps off.
+   off while one cow stands on the breaker button in the middle of the dirt yard, and it comes back on a second and a half after she steps off.
    Cutting a live wire zaps you (lost progress, and Chuck hears it). So one cow holds the breaker and moos
    Chuck away when he heads for the cutter; the cutter snips only while the breaker is held. Out through the hole.
 2. **Hay Loft** (noon). You start in the pasture. Chuck padlocked the gate after level 1, but only shoved his
@@ -77,9 +80,11 @@ is noise, level 4 is a door you can't hold open alone.
    Three make steps; hop up them and over. Chuck's round takes him round the farmhouse and then over to the
    barn's back wall, where he stops a while; from the house's front corner he can see the broken fence. A cow up on the feed sacks by the silo makes Chuck's name tag show through the house
    and the barn (just the name, not him), for everyone.
-3. **Lights Out** (night). Shut in the cowshed, chained outside. The boards at the back of stall 5 are soft:
-   kick them through (four kicks), but every kick is a bang Chuck hears from anywhere on the quiet farm, so
-   scatter into the bushes before he gets there. Then two cows carry a plank together to bridge the cattle
+3. **Lights Out** (night). Penned in the pasture, the gate barred on the yard side where no cow inside can
+   reach. By the water butt on the east fence one cow braces and the other walks into her and climbs over on
+   her back (a leg up over the fence: no other level gets out of its pen this way). The cow outside goes round
+   to the pasture gate and lifts the drop bar out of its brackets (E); it drops in the grass and the gate swings
+   open for the other. Practising alone: brace with one cow, Tab, walk the other into her. Then two cows carry a plank together to bridge the cattle
    grid. One cow climbs the hay stack lookout by the grid, which shows Chuck to everyone, while the other
    sneaks round to the gate lever, under the yard light along the fence from the gate. The lever takes four seconds to clunk, and the gate
    springs shut 15 seconds later. The yard light over the lever is on, and Chuck sees anyone under it from

@@ -26,6 +26,7 @@ def main():
     os.environ["BREAKOWT_SAVE_DIR"] = tempfile.mkdtemp(prefix="solo_save_")
     import harness
     from breakowt import coop
+    from ursina import held_keys
     app, g = harness.boot(size=(960, 540), fps=30)
     g.story.start(0)
     harness.step(app, 20)
@@ -157,9 +158,28 @@ def main():
     check(until(lambda: c().gs.get("lv") == 2 and c().gs.get("ph") == "play", 300), "level 3 starts")
     chuck_off()
     steps(10)
-    # out of the cowshed: kick the soft boards at the back of stall 5 through
-    run(bot.walk(*coop.L3_KICK, tol=0.4))
-    check(until(lambda: (c().gs.get("kb") or [0, 0])[1], 600), "kicked the boards in stall 5 through")
+    # out of the pen: the cow you're in braces by the water butt, the other walks into her and climbs over the
+    # fence; then (as her) lift the bar off the pasture gate, and walk the braced cow out
+    bx, bz = coop.L3_BOOST
+    run(bot.walk(bx, bz, tol=0.4, direct=True))
+    g.input("tab")
+    steps(3)
+    run(bot.walk(bx - 1.3, bz, tol=0.4, direct=True))
+    held_keys["w"] = 1
+    g.player.yaw = 90.0
+    ok = until(lambda: (c().gs.get("bo3") or [0, -1])[0] >= 1, 120)
+    held_keys["w"] = 0
+    steps(40)
+    check(ok and g.player.x > coop.PASTURE[1], f"a leg up by the water butt: over the pasture fence ({g.player.x:.1f})")
+    run(bot.walk(*coop.L3_BAR, tol=0.6, direct=True))
+    g.input("e")
+    check(until(lambda: c().gs.get("br"), 60), "the cow outside lifted the bar off the pasture gate")
+    harness.shot(app, str(Path(shots) / "solo_4a_pen_gate_open"))
+    g.input("tab")
+    steps(3)
+    run(bot.walk(-22.0, -36.0, tol=0.8, direct=True))
+    run(bot.walk(-14.0, -35.0, tol=0.8, direct=True))
+    check(g.player.x > coop.PASTURE[1], "the braced cow walked out through the pasture gate")
     x0, z0 = coop.L3_PLANK[0], coop.L3_PLANK[1]
     run(bot.walk(x0 + 1.0, z0 + 1.0, tol=0.6))
     g.input("tab")

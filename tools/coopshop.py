@@ -63,7 +63,7 @@ def main():
     C = coop
     marks = [C.CS_BAR, C.CS_BOLT, *C.L1_LATCHES, C.L1_SHED_PLATE, C.L1_CUTTERS, C.L1_CUT, C.L1_BREAKER, C.L1_HENS,
              C.L2_BRACE, C.L2_STAIR, C.L2_PUSH, C.L2_TROUGH, C.L2_LOOK[0][:2], C.L3_LOOK[0][:2], C.L3_LEVER,
-             C.L3_PLANK, C.L3_GRID, C.L3_FUSE, C.L3_KICK, C.L4_PUSH, C.L4_WEDGE] + [xz for _, xz in C.COOP_ITEMS]
+             C.L3_PLANK, C.L3_GRID, C.L3_FUSE, C.L3_BOOST, C.L3_BAR, C.L4_PUSH, C.L4_WEDGE] + [xz for _, xz in C.COOP_ITEMS]
     routes = {"cutters": [C.L1_ROUTE_SHED, C.L1_ROUTE_SOUTH], "loft": [C.L2_ROUTE], "dark": [C.L3_ROUTE],
               "truck": [C.L4_ROUTE]}
     from breakowt.world import in_pond
@@ -206,6 +206,19 @@ def main():
         cb["close"]()
     steps(3)
     check(g.ui.modal is None, "co-op: Leave closes the shop")
+    # practising alone, bought things are cow 1's: cow 2 has none, and what she buys (or gets back) goes to cow 1
+    d0 = g.inv.to_dict()
+    c.input("tab")
+    steps(3)
+    check(c.active == 1 and not g.inv.bought, f"co-op practice: cow 2 carries no bought things ({g.inv.bought})")
+    mine = c._give_bought("rubber_chicken", 1)
+    check(not mine and not g.inv.bought, "co-op practice: a bought thing handed out while in cow 2 goes to cow 1")
+    c.input("tab")
+    steps(3)
+    check(c.active == 0 and g.inv.bought.get("rubber_chicken") == d0["bought"].get("rubber_chicken", 0) + 1,
+          "co-op practice: ... and cow 1 has it")
+    g.inv.from_dict(d0)
+    g.refresh_hotbar()
     # use it, restart: back
     g.player.teleport(-50.0, 0.0, -6.0, 0.0)
     steps(3)
