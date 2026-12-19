@@ -320,7 +320,7 @@ hand-holding, no sentimentality.
   `flags["clovers_spent"]`. (The player asked for no collectibles, so the 20 hidden clovers are gone.)
   Progress is a profile, `saves/moodals.json`, separate from the
   checkpoint save, so it carries across playthroughs and survives reloads. UI: banner on unlock
-  (`UI.moodal_banner`, queued), list screen `UI.open_moodals` from the pause menu and the title screen,
+  (`UI.moodal_banner`, queued), list screen `UI.open_moodals` from the title screen's Settings (not the pause menu),
   and a count in the journal.
 - `Game.event(name, **kw)` is the hook: the player (moo, hop, step), farmer (chuck_trip, dale), game
   (interact, knock, caught, noise) and story (day_start, herd_talk) call it; `Moodals.on_event` and

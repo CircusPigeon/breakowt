@@ -92,13 +92,13 @@ In the tractor: W/S throttle, A/D steer.
   he's asleep, only sneaking is quiet enough: walk past his bed and he'll get up.
 - **Every item does something.** Its description in the journal (Tab) says what. Keys work on
   their own; anything on the hotbar is used with Q or thrown with R.
-- **Moo-dals** are the game's achievements, for fooling around as much as for escaping. See them from the
-  pause menu or the title screen. They carry over between playthroughs, and each one pays out **Golden
+- **Moo-dals** are the game's achievements, for fooling around as much as for escaping. See them on the
+  title screen, under Settings. They carry over between playthroughs, and each one pays out **Golden
   Clovers**, the only currency Epicowrus (behind the hay bales in the pasture) accepts. A few clovers also
   grow somewhere on the farm, where nobody's looked. Anything you buy from him stays yours in later
   playthroughs (except the coffee and the shells, which get used up).
 - **Stuck?** Press H. Moocrates answers with a question first; press H again for a straighter answer.
-- **Settings** (on the title screen or pause menu): volumes, mouse sensitivity, invert Y, fullscreen, and
+- **Settings** (on the title screen or pause menu; the pause menu also lists the controls): volumes, mouse sensitivity, invert Y, fullscreen, and
   **Graphics** Low / Medium / High. On a slower laptop, pick Low. **Comfort & reading** lets you adjust
   the field of view, reduce or disable camera bob, roll and shake, turn off the wider view while sprinting,
   and enlarge reading text to 115% or 130%. Long dialogue and documents have pages; Space advances dialogue,
