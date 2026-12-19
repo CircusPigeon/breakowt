@@ -183,6 +183,23 @@ def check_signs(world, tris, owner, faults, warns, notes, rooms):
                      f"{both.min() * 100:.2f} cm, needs {lim * 100:.2f}")
 
 
+def check_pickup(g, faults, notes):
+    """5. Chuck's pickup is big enough for Chuck: its cab roof at least as high as he stands (he sits in it, hat on),
+    and as wide as two of him. It was built at real-truck size and came up to his chin."""
+    from ursina import scene
+    pk = g.world.pickup
+    lo, hi = pk.getTightBounds(scene)
+    flo, fhi = g.farmer.model.getTightBounds(scene)
+    chuck_h = fhi[1] - flo[1]
+    chuck_w = min(fhi[0] - flo[0], fhi[2] - flo[2])
+    cab_h = hi[1] - lo[1]
+    width = min(hi[0] - lo[0], hi[2] - lo[2])
+    notes.append(f"pickup: {cab_h:.2f} m tall, {width:.2f} m wide; Chuck {chuck_h:.2f} m tall, {chuck_w:.2f} m across")
+    if cab_h < chuck_h * 0.98 or width < 1.8 * chuck_w:
+        faults.append(f"Chuck's pickup is too small for him: {cab_h:.2f} m tall and {width:.2f} m wide, he's "
+                      f"{chuck_h:.2f} m tall and {chuck_w:.2f} m across")
+
+
 def main():
     app, g = harness.boot(size=(640, 360), fps=30)
     harness.step(app, 5)
@@ -207,6 +224,7 @@ def main():
             H = getattr(w, "house_wall_top", None) or 3.0 + getattr(W, "HOUSE_Y", 0.6)
         check_building(name, (x0, x1, z0, z1), H, tris, faults, notes, open_sides)
     check_signs(w, tris, owner, faults, warns, notes, [b[1] for b in B])
+    check_pickup(g, faults, notes)
     for n in notes:
         print("  ", n)
     for wv in warns:

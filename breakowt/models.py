@@ -833,12 +833,24 @@ def tractor_model(parent=None, **kw):
     return root
 
 
+# Chuck stands about 2.5 m in his hat. The pickup was built at real-truck size (cab roof under 2 m), so next to him
+# it looked like a toy he couldn't fold himself into. Built the same, then scaled up as a whole: cab roof 2.5 m,
+# 6 m long, 2.5 m wide.
+PICKUP_SCALE = 1.3
+
+
 def pickup_model(parent=None, color_=(0.7, 0.12, 0.1, 1), **kw):
+    kw.setdefault("scale", PICKUP_SCALE)
     root = Entity(parent=parent or scene, **kw)
     mb = MeshBuilder()
+    glass = (0.55, 0.75, 0.9, 1)
     mb.box((0, 0.9, 0.9), (1.9, 0.8, 1.8), color=color_, uv_rect=WHITE)
     mb.box((0, 1.6, 0.35), (1.8, 0.7, 1.3), color=color_, uv_rect=WHITE)
-    mb.box((0, 1.65, 1.0), (1.7, 0.5, 0.05), color=(0.55, 0.75, 0.9, 1), uv_rect=WHITE, rot=(-25, 0, 0))
+    mb.box((0, 1.65, 1.0), (1.7, 0.5, 0.05), color=glass, uv_rect=WHITE, rot=(-25, 0, 0))
+    # side windows and the back one (the cab was solid red all round)
+    for sx in (-1, 1):
+        mb.box((sx * 0.905, 1.68, 0.38), (0.02, 0.42, 0.95), color=glass, uv_rect=WHITE)
+    mb.box((0, 1.68, -0.305), (1.4, 0.4, 0.02), color=glass, uv_rect=WHITE)
     mb.box((0, 0.9, -1.3), (1.9, 0.7, 2.6), color=color_, uv_rect=WHITE)
     mb.box((0, 1.1, -1.3), (1.7, 0.4, 2.5), color=(0.25, 0.08, 0.06, 1), uv_rect=WHITE)
     mb.box((0, 0.8, 1.82), (1.8, 0.3, 0.1), color=METAL, uv_rect=WHITE)
