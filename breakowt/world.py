@@ -44,6 +44,7 @@ HOUSE_Y = 0.3
 KX = 57.6          # x of the wall between the living room and the kitchen
 PROC = (56, 76, -50, -32)
 PLANT_BACK = -35.9          # z of the middle of the plant's back door (east wall)
+EAST_BREAK = (3.6, 8.4)     # z span of the broken, sagging stretch of the east fence (co-op level 2 climbs it)
 DEER_STAND = (-66.0, 77.0)  # the far corner of the yard, by the main gate
 GATE_Z = 86
 FARM = (-80, 80, -78, 86)
@@ -503,12 +504,16 @@ class World:
                 mb.box((run, y, at), (size_run, size_y, depth), color=col)
             else:
                 mb.box((at, y, run), (depth, size_y, size_run), color=col)
-        box(mid, ys - fw / 2, w + 2 * fw, fw, d + 0.04)        # sill, sticking out a little further
-        box(mid, yt + fw / 2, w + 2 * fw, fw, d)               # head
-        box(a - fw / 2, (ys + yt) / 2, fw, hgt, d)              # jambs
-        box(b + fw / 2, (ys + yt) / 2, fw, hgt, d)
-        box(mid, (ys + yt) / 2, 0.05, hgt, 0.05)                # glazing bars
-        box(mid, (ys + yt) / 2, w, 0.05, 0.05)
+        # Each piece reaches 1.5 cm into the opening. Flush with it, the trim's inner faces sat exactly on the wall's
+        # cut ends (the red board ends at the sides, the wall above and below), two colours in one plane, and that
+        # flickers as you move: the barn's windows did.
+        e = 0.015
+        box(mid, ys - fw / 2 + e / 2, w + 2 * fw, fw + e, d + 0.04)     # sill, sticking out a little further
+        box(mid, yt + fw / 2 - e / 2, w + 2 * fw, fw + e, d)            # head
+        box(a - fw / 2 + e / 2, (ys + yt) / 2, fw + e, hgt, d)          # jambs
+        box(b + fw / 2 - e / 2, (ys + yt) / 2, fw + e, hgt, d)
+        box(mid, (ys + yt) / 2, 0.05, hgt, 0.05)                # glazing bars: the cross bar a hair thinner, so the
+        box(mid, (ys + yt) / 2, w, 0.05, 0.042)                 # two bars' faces don't fight where they cross
 
     def gable_roof(self, x0, x1, z0, z1, y, rise, texname="shingles", overhang=0.6, thick=0.2, along="x",
                    end_tex=None, color=C_WHITE, trim="wood_dark", trim_color=C_WHITE, cap=None, cap_color=None):
@@ -591,8 +596,11 @@ class World:
 
     def hay_bale(self, x, y, z, rot=0, size=(1.2, 0.9, 2.2), collide=True, sight=True):
         self.mb("hay").box((x, y + size[1] / 2, z), size, rot=(0, rot, 0), uv_density=0.8)
+        w, d = (size[0], size[2]) if abs(rot % 180) < 45 else (size[2], size[0])
+        if not hasattr(self, "bale_boxes"):
+            self.bale_boxes = []
+        self.bale_boxes.append((x - w / 2, x + w / 2, y, y + size[1], z - d / 2, z + d / 2))  # for tools/overlapcheck
         if collide:
-            w, d = (size[0], size[2]) if abs(rot % 180) < 45 else (size[2], size[0])
             return self.phys.add_box_c(x, z, w, d, y, y + size[1], sight=sight)
 
     def shrub(self, x, z, r=1.2, rng=None):
@@ -631,7 +639,7 @@ class World:
         spots = list(C.L1_LATCHES) + [C.L1_SHED_PLATE, C.L1_CUTTERS, C.L1_CUT, C.L1_BREAKER, C.L1_HENS, C.CS_BAR,
                                       C.CS_BOLT, C.L2_BRACE, C.L2_STAIR, C.L3_LEVER, C.L3_PLANK, C.L3_GRID,
                                       C.L3_FUSE, C.L3_FLOOD, C.L4_PUSH, C.L4_WEDGE] + \
-            [(b[0], b[1]) for b in C.L2_BALES + C.L2_DROPS] + [(c["x"], c["z"]) for cs in C.CAMS.values() for c in cs]
+            [(b[0], b[1]) for b in C.L2_BALES] + [(x, C.L2_LAND_Z) for x in C.L2_LANES] + [(c["x"], c["z"]) for cs in C.CAMS.values() for c in cs]
         spots += [(ia.pos[0], ia.pos[2]) for ia in self.ia.items.values()]
         spots += [(q[0], q[2]) for q in self.nav_points() if q[1] == 0]      # Chuck's and the cows' waypoints
 
@@ -1243,9 +1251,16 @@ class World:
             ang = math.degrees(math.atan2(yb - ya, zb - za))
             self.mb("shingles").box(((x0 + x1) / 2, (ya + yb) / 2 + 0.1, (za + zb) / 2), (x1 - x0 + 1.2, 0.2, L + 0.3),
                                     rot=(-ang, 0, 0), uv_density=0.4)
-        for xx in (x0, x1):
-            self.mb("barn_red").poly([(xx, H, z0), (xx, H, z1), (xx, H + 3.6, z1 - 3.4), (xx, H + 5.2, cz),
-                                      (xx, H + 3.6, z0 + 3.4)], uv_density=0.4)
+        # the gable ends: red boards outside; inside, the same shingles as the underside of the roof (it was red
+        # in there too, next to the tiled roof, which looked odd from the loft)
+        for xx, s in ((x0, 1), (x1, -1)):
+            def gable(x):
+                return [(x, H, z0), (x, H, z1), (x, H + 3.6, z1 - 3.4), (x, H + 5.2, cz), (x, H + 3.6, z0 + 3.4)]
+            out = gable(xx)
+            inn = gable(xx + s * 0.16)
+            self.mb("barn_red").poly(out if s > 0 else out[::-1], uv_density=0.4, double=False)
+            # (warmed a little: facing sideways it catches the sky's blue fill, and came out greyer than the roof)
+            self.mb("shingles").poly(inn[::-1] if s > 0 else inn, color=(1.0, 0.9, 0.58, 1), uv_density=0.4, double=False)
         self.mb("dirt").ground(x0 + 0.2, z0 + 0.2, x1 - 0.2, z1 - 0.2, y=0.03, uv_density=0.3)
         # hayloft floor
         self.mb("floorboards").box(((x0 + x1) / 2, LOFT_Y - 0.15, (4 + z1) / 2), (x1 - x0 - 0.3, 0.3, z1 - 4),
@@ -1291,9 +1306,10 @@ class World:
         for rzz in (6.0, 10.0):
             self.mb("wood_dark").box(((x0 + x1) / 2, 6.3, rzz), (x1 - x0, 0.25, 0.25))
         # loft hay
-        for (hx, hz, r, y) in [(12, 12.5, 90, LOFT_Y), (12, 12.5, 90, LOFT_Y + 0.9), (14.5, 13, 0, LOFT_Y),
-                               (26, 12.8, 0, LOFT_Y), (24, 12.8, 0, LOFT_Y), (25, 12.8, 0, LOFT_Y + 0.9),
-                               (28.4, 12.8, 0, LOFT_Y)]:
+        # (against the north wall, not into it: the wall's inside face is at z 13.85)
+        for (hx, hz, r, y) in [(12, 12.5, 90, LOFT_Y), (12, 12.5, 90, LOFT_Y + 0.9), (14.5, 12.65, 0, LOFT_Y),
+                               (26, 12.65, 0, LOFT_Y), (24, 12.65, 0, LOFT_Y), (25, 12.65, 0, LOFT_Y + 0.9),
+                               (28.4, 12.65, 0, LOFT_Y)]:
             self.hay_bale(hx, y, hz, r)
         # loose piles: domes resting on the loft floor (a whole sphere poked through the barn ceiling)
         self.mb("hay").sphere((17, LOFT_Y - 0.02, 10.5), 1.6, segs=12, rings=4, scale=(1.4, 0.7, 1.2), uv_density=0.8,
@@ -1541,20 +1557,22 @@ class World:
             # a white frame proud of the siding (a border and a cross bar: it used to be one solid plate, which
             # was fine for a painted-on window and covered up the real opening), glass just inside it, and
             # glass on the inside wall face
+            # (No two pieces share a face: the sides stop where the top and bottom start, and the cross bar's a
+            # little thinner than the upright where they cross. Overlapping same-depth pieces flickered.)
             fx, fz = wx + nx * 0.16, wz + nz * 0.16
-            for (a, b, w_, h_) in ((0, 0.6, 1.6, 0.1), (0, -0.6, 1.6, 0.1), (-0.75, 0, 0.1, 1.3), (0.75, 0, 0.1, 1.3),
-                                   (0, 0, 1.4, 0.05), (0, 0, 0.05, 1.1)):
+            for (a, b, w_, h_, d_) in ((0, 0.6, 1.6, 0.1, 0.06), (0, -0.6, 1.6, 0.1, 0.06), (-0.75, 0, 0.1, 1.1, 0.06),
+                                       (0.75, 0, 0.1, 1.1, 0.06), (0, 0, 1.4, 0.05, 0.05), (0, 0, 0.05, 1.1, 0.06)):
                 c = (fx + (a if nz else 0), y + 1.6 + b, fz + (0 if nz else a))
-                self.mb("white").box(c, (w_, h_, 0.06) if nz else (0.06, h_, w_), color=(0.95, 0.95, 0.95, 1))
+                self.mb("white").box(c, (w_, h_, d_) if nz else (d_, h_, w_), color=(0.95, 0.95, 0.95, 1))
             glass.quad((wx + nx * 0.195, y + 1.6, wz + nz * 0.195), (1.4, 1.1), rot=(0, ry, 0))
             glass.quad((wx - nx * 0.135, y + 1.6, wz - nz * 0.135), (1.4, 1.1), rot=(0, ry + 180, 0))
             # inside: trim round the opening, a sill, and a cross bar splitting the panes
             ix, iz = wx - nx * 0.14, wz - nz * 0.14
             trim = (0.96, 0.95, 0.92, 1)
-            for (a, b, w_, h_) in ((0, 0.6, 1.6, 0.08), (0, -0.6, 1.6, 0.08), (-0.76, 0, 0.08, 1.28),
-                                   (0.76, 0, 0.08, 1.28), (0, 0, 1.4, 0.04), (0, 0, 0.04, 1.1)):
+            for (a, b, w_, h_, d_) in ((0, 0.6, 1.6, 0.08, 0.03), (0, -0.6, 1.6, 0.08, 0.03), (-0.76, 0, 0.08, 1.12, 0.03),
+                                       (0.76, 0, 0.08, 1.12, 0.03), (0, 0, 1.4, 0.04, 0.024), (0, 0, 0.04, 1.1, 0.03)):
                 c = (ix + (a if nz else 0), y + 1.6 + b, iz + (0 if nz else a))
-                self.mb("white").box(c, (w_, h_, 0.03) if nz else (0.03, h_, w_), color=trim)
+                self.mb("white").box(c, (w_, h_, d_) if nz else (d_, h_, w_), color=trim)
             sx_, sz_ = wx - nx * 0.19, wz - nz * 0.19
             self.mb("white").box((sx_, y + 0.99, sz_), (1.7, 0.04, 0.14) if nz else (0.14, 0.04, 1.7), color=trim)
             col = curtain.get((wx, wz))
@@ -2338,11 +2356,37 @@ class World:
         self.ammo_tin = models.item_model("ammo_tin", parent=self.deer_stand, position=(-0.3, 3.62, -0.55))
         self.add_ia("ammo_tin", (x - 0.3, 3.62, z - 0.6), 0.35, "Ammo tin", reach=7.0)
 
+    def _broken_fence(self, x, z0, z1):
+        """The sagging stretch of the east fence (see build_gate_and_boundary)."""
+        mb = self.mb("fence_wood")
+        L = z1 - z0
+        zm = (z0 + z1) / 2
+        mb.box((x, 0.45, zm), (0.08, 0.16, L), uv_density=0.5)                         # bottom rail: still there
+        for s in (-1, 1):                                                               # middle rail: sags in the middle
+            ang = math.degrees(math.atan2(0.32, L / 2))
+            mb.box((x, 0.95 - 0.16, zm + s * L / 4), (0.08, 0.16, L / 2 + 0.05), rot=(s * ang, 0, 0), uv_density=0.5)
+        # top rail: snapped, one end of each half still nailed to its post, the broken ends hanging down
+        mb.box((x + 0.02, 1.3, z0 + 0.9), (0.08, 0.16, 1.9), rot=(-24, 0, 0), uv_density=0.5)
+        mb.box((x + 0.06, 0.72, z1 - 0.85), (0.08, 0.16, 1.9), rot=(52, 0, 0), uv_density=0.5)
+        # the post between them, leaning out of the farm
+        mb.box((x + 0.25, 0.75, zm + 0.3), (0.2, 1.5, 0.2), rot=(0, 0, -14), uv_density=1)
+        self.add_ia("east_break", (x, 0.9, zm), 1.2, "Broken fence", text_key=None).text = [
+            "This bit of fence has given up. The top rail's snapped and the rest sags. Still too high to hop, though."]
+
     def build_gate_and_boundary(self):
         fx0, fx1, fz0, fz1 = FARM
         self.wood_fence(fx0, fz0, fx1, fz0, h=1.8)
         self.wood_fence(fx0, fz0, fx0, fz1, h=1.8)
-        self.wood_fence(fx1, fz0, fx1, fz1, h=1.8)
+        # the east side, past the silo, has a stretch that's given way: the top rail's snapped and hangs down,
+        # the middle one sags, the post between leans out. It's still too high to hop, but it's the one low bit
+        # of the whole fence: with a few bales stacked against it a cow could climb over (co-op level 2)
+        bz0, bz1 = EAST_BREAK
+        self.wood_fence(fx1, fz0, fx1, bz0, h=1.8, collide=False)
+        self.wood_fence(fx1, bz1, fx1, fz1, h=1.8, collide=False)
+        self.phys.add_box(fx1 - 0.2, fx1 + 0.2, fz0, bz0, 0, 2.2, sight=False)
+        self.phys.add_box(fx1 - 0.2, fx1 + 0.2, bz1, fz1, 0, 2.2, sight=False)
+        self.colliders["east_break"] = self.phys.add_box(fx1 - 0.2, fx1 + 0.2, bz0, bz1, 0, 2.2, sight=False)
+        self._broken_fence(fx1, bz0, bz1)
         self.wood_fence(fx0, fz1, -4.5, fz1, h=1.8)
         self.wood_fence(4.5, fz1, fx1, fz1, h=1.8)
         # gate posts + arch sign

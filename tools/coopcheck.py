@@ -125,7 +125,7 @@ class Bot:
         p.crouch_toggle = False
         self.last_pos = (p.x, p.z)
         from breakowt import coop
-        if self.gs().get("lv") == 0 and self.gs().get("sg", 0) > 0 and not self.gs().get("gt") \
+        if self.gs().get("lv") == 0 and self.gs().get("g1") and not self.gs().get("gt") \
                 and (p.x < -18.3) != (x < -18.3) and not direct:
             # level 1, the pasture gate's shut (Chuck found it open) and this walk goes through it: lift it first
             lx, lz = coop.GATE_LIFT[0] if p.x < -18.3 else coop.GATE_LIFT[1]
@@ -404,7 +404,7 @@ class Bot:
 
     def _cutters_out(self):
         gs = self.gs()
-        return gs.get("cb", -1) >= 0 or (gs.get("ob") and len(gs["ob"]) > 1 and gs["ob"][1][1])
+        return gs.get("cb", -1) >= 0 or gs.get("cd") or gs.get("sg", 0) >= 3
 
     def _chuck_north(self):
         ch = self.chuck()
@@ -490,15 +490,21 @@ class Bot:
                         self.taken.add("l2_lift")
                         yield from self.frames(10)
                         self.shot("2_loft_up", face=(15.5, 9.0))
-                for i, (x, z) in enumerate(coop.L2_BALES[:coop.L2_NEED]):
-                    if bl()[i] == -1:
-                        dx, dz = coop.L2_DROPS[i]
-                        yield from self.wait_until(lambda: self.chuck() and self.chuck()[5] == "" and math.hypot(
-                            self.chuck()[0] - dx, self.chuck()[1] - dz) > 46.0, 120, "Chuck too far off to hear")
-                        yield from self.walk(x, z - 1.0 if z > 7 else z, tol=0.8, direct=True)
-                        yield from self.wait_until(lambda: bl()[i] != -1, 4, f"bale {i} to go over")
-                        self.say(f"shoved bale {i}")
-                # down the gap in the railing, over the tractor
+                # each row of bales: get behind it and walk it to the gap in the railing, where they tip off
+                for lane in coop.L2_LANES:
+                    row = lambda: [i for i, (x, z) in enumerate(coop.L2_BALES) if abs(x - lane) < 0.3 and bl()[i] == -1]
+                    if not row():
+                        continue
+                    yield from self.wait_until(lambda: self.chuck() and self.chuck()[5] == "" and math.hypot(
+                        self.chuck()[0] - lane, self.chuck()[1] - coop.L2_LAND_Z) > 46.0, 120, "Chuck too far off to hear")
+                    bp = gs().get("bp") or [[x, z] for x, z in coop.L2_BALES]
+                    back = max(bp[i][1] for i in row())
+                    yield from self.walk(lane - 1.6, back + coop.BALE_HZ + 0.9, tol=0.5, direct=True)
+                    yield from self.walk(lane, back + coop.BALE_HZ + 0.8, tol=0.3, direct=True)
+                    yield from self.walk(lane, coop.L2_EDGE + 0.6, tol=0.4, direct=True)
+                    yield from self.wait_until(lambda: not row(), 10, f"the row at x {lane} to go over")
+                    self.say(f"pushed the row at x {lane} off")
+                # down off the edge, beside the tractor
                 yield from self.walk(22.0, 5.0, direct=True)
                 yield from self.walk(22.0, -4.0, direct=True, tol=1.2)
             else:
@@ -517,10 +523,14 @@ class Bot:
                         continue
                     i = left[0]
                     yield from self.wait_until(self._chuck_north_of_barn, 150, "Chuck lured north of the barn")
-                    yield from self.walk(*coop.L2_DROPS[i], tol=0.7, route=[(22.0, -4.0)])
+                    b = (gs().get("bp") or [])[i]
+                    yield from self.walk(b[0] - 1.35, b[1], tol=0.4, route=[(22.0, -4.0)])
+                    self.g.input("e")
                     yield from self.wait_until(lambda: bl()[i] == 0, 3, "picking up the bale")
-                    yield from self.walk(coop.L2_STAIR[0] - 1.6, coop.L2_STAIR[1], tol=1.0,
+                    yield from self.walk(coop.L2_STAIR[0] - 1.8, coop.L2_STAIR[1], tol=0.8,
                                          route=[(22.0, -12.0), (36.0, -9.0), (66.0, 0.0)])
+                    self.g.input("e")
+                    yield from self.wait_until(lambda: bl()[i] == -3, 3, "laying the bale")
                     self.say("bale laid:", len(gs().get("bo") or []))
                     if "l2_carry" not in self.taken:
                         self.taken.add("l2_carry")

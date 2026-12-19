@@ -303,9 +303,11 @@ class UI:
             if i < len(lines) and y > -0.05:
                 text, done = lines[i]
                 indent = 0.035 if text.startswith(" ") else 0.0
-                body = wrap_to(("[x] " if done else "- ") + text.strip(), self.OBJ_W - indent, 0.95)
+                # done None: the goal (a header) or, indented, a note under a step; neither gets a tick box
+                mark = "" if done is None else ("[x] " if done else "- ")
+                body = wrap_to(mark + text.strip(), self.OBJ_W - indent, 0.95)
                 t.text = body
-                t.color = DIM if done else CREAM
+                t.color = (BRASS if not indent else DIM) if done is None else (DIM if done else CREAM)
                 t.x, t.y = self.L + 0.03 + indent, y
                 y -= 0.034 * (body.count("\n") + 1)
             else:

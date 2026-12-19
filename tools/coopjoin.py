@@ -219,6 +219,41 @@ def player(role, lv, tmp, shots, size):
                   "seen", c.kn_seen, "knocked", knocked, flush=True)
         k = next((k for k in g.knockables if k["key"] == info.get("knocked")), None)
         check("guest's knock-over shows on the host", k is not None and k["down"], str(info.get("knocked")))
+        # catches online: the guest caught (once, twice) goes back to the start on its own screen and the host's
+        # cow stays put; the host caught goes back and the guest stays put
+        gid = next(iter(c.core.peers()), None)
+
+        def guest_at():
+            st_ = c.core.peers().get(gid) or {}
+            return (st_.get("x", 0.0), st_.get("z", 0.0))
+
+        def steps(s):
+            t2 = time.monotonic()
+            while time.monotonic() - t2 < s:
+                app.step()
+        if gid is not None:
+            c.chuck.set_on(False)
+            for n in (1, 2):
+                c.g.player.teleport(c.g.player.x + 3.0, 0.0, c.g.player.z, 0.0)
+                steps(0.5)
+                hx, hz = c.g.player.x, c.g.player.z
+                c._catch(gid)
+                steps(2.5)
+                gx, gz = guest_at()
+                sx, _, sz, _ = c._spawn(lv, gid)
+                check(f"guest caught ({n}): back at the start on its screen", math.hypot(gx - sx, gz - sz) < 2.5,
+                      f"guest at ({gx:.1f}, {gz:.1f}), start ({sx:.1f}, {sz:.1f})")
+                check(f"guest caught ({n}): the host's cow stayed put",
+                      math.hypot(c.g.player.x - hx, c.g.player.z - hz) < 0.3)
+            for n in (1, 2):
+                before = guest_at()
+                c._catch(0)
+                steps(2.5)
+                sx, _, sz, _ = c._spawn(lv, 0)
+                check(f"host caught ({n}): back at the start", math.hypot(c.g.player.x - sx, c.g.player.z - sz) < 2.5)
+                after = guest_at()
+                check(f"host caught ({n}): the guest stayed put", math.hypot(after[0] - before[0], after[1] - before[1]) < 0.3)
+            check("catches counted for each cow", c.caught.get(gid, 0) == 2 and c.caught.get(0, 0) == 2, str(c.caught))
         (tmp / "host_res.json").write_text(json.dumps(res))
         (tmp / "host_done").write_text("1")
     else:

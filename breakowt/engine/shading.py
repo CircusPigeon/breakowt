@@ -626,6 +626,10 @@ class Environment:
             return
         self._shadow_n += 1
         redraw = self._shadow_n % self.shadow_every == 0 or self._shadow_n == 1
+        # switch the whole buffer off on the frames it isn't redrawn, not just its camera: an active buffer is
+        # still cleared every frame, so on those frames the map came out blank (no shadows anywhere) and every
+        # shadow on screen flickered on and off at half the frame rate. Medium (every other frame) showed it.
+        self.sun_buf.setActive(redraw)
         self.sun_dr.setActive(redraw)
         if not redraw:
             return

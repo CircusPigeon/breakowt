@@ -1,0 +1,475 @@
+"""stepcheck.py -- walk every co-op level step by step (practising alone: both cows), checking at each step that
+  * the objective list moves on: the step just done is ticked, the next one shows, the goal stays as the header;
+  * H's rings are exactly that step's (none for a step that's done or still to come);
+and on every level:
+  * a catch (once, then twice; the cow you're in and the other one) sends only the caught cow back, leaves the
+    other where she was, keeps what's been opened, and Tab after it keeps both where they are;
+  * the sent-back cow can still get out of the start: alone where one cow can, or with the outside cow's help
+    (level 4's wedge), walking with the keys, not teleporting;
+  * Restart level puts everything back: the step, the bales, the catches on it, the clock and both cows.
+Exit status 1 on any failure.   usage: stepcheck.py [OUT_DIR]   (screenshots of each step's H go in OUT_DIR)"""
+import math
+import os
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, ROOT)
+os.environ.setdefault("BREAKOWT_SAVE_DIR", tempfile.mkdtemp())
+import harness  # noqa: E402
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else None
+FAILS = []
+
+
+def check(ok, what):
+    print(("  ok   " if ok else "  FAIL ") + what, flush=True)
+    if not ok:
+        FAILS.append(what)
+    return ok
+
+
+def main():
+    app, g = harness.boot(size=(1280, 720), fps=30)
+    from breakowt import coop
+    from ursina import held_keys
+    g.story.start(0)
+    harness.step(app, 20)
+    coop.begin(g, "solo", level=0)
+
+    def run(s):
+        for _ in range(max(1, int(s * 30))):
+            app.step()
+
+    def wait_play():
+        for _ in range(4000):
+            app.step()
+            if g.coop is not None and g.coop.phase == "play" and g.ui.card_alpha < 0.01:
+                return True
+        return False
+
+    wait_play()
+    c = g.coop
+    p = g.player
+    st = lambda: c.st          # noqa: E731
+    o = lambda: c.core.other   # noqa: E731
+
+    def obj():
+        return [(t, d) for t, d in ((x["text"], x["done"]) for x in g.objectives)]
+
+    def steps():
+        return [(t, d) for t, d in obj() if d is not None]
+
+    def place(who, x, z, y=0.0, yaw=None):
+        if who == "me":
+            p.teleport(x, y, z, p.yaw if yaw is None else yaw)
+        else:
+            oo = o()
+            oo["x"], oo["z"], oo["y"] = x, z, y
+            if yaw is not None:
+                oo["yaw"] = yaw
+
+    def walk_to(x, z, secs=20.0, hop=False):
+        """The cow you're in walks there with W, turned toward it each frame."""
+        for k in range(int(secs * 30)):
+            dx, dz = x - p.x, z - p.z
+            if math.hypot(dx, dz) < 0.8:
+                held_keys["w"] = 0
+                return True
+            p.yaw = math.degrees(math.atan2(dx, dz))
+            held_keys["w"] = 1
+            if hop and k % 12 == 0:
+                c.input("space")
+            app.step()
+        held_keys["w"] = 0
+        return math.hypot(x - p.x, z - p.z) < 0.8
+
+    def shot(name):
+        if OUT:
+            os.makedirs(OUT, exist_ok=True)
+            from panda3d.core import Filename
+            from ursina import application
+            application.base.win.getScreenshot().write(Filename.fromOsSpecific(os.path.join(OUT, name + ".png")))
+
+    def step_done(before, label, lv, sg_want=None):
+        """After a step: the objectives moved on, the step just done is ticked, the goal's still the header."""
+        run(0.6)
+        after = steps()
+        hdr = obj()[0] if obj() else ("", None)
+        check(hdr[1] is None and hdr[0].startswith("Goal: "), f"L{lv + 1} {label}: goal header kept ({hdr[0][:50]})")
+        check(after != before, f"L{lv + 1} {label}: the objectives moved on")
+        ticked = [t for t, d in after if d]
+        newly = [t for t, d in before if not d and any(t2 == t or t2.split(' (')[0] == t.split(' (')[0] for t2 in ticked)]
+        check(bool(newly) or len(ticked) > len([1 for _, d in before if d]),
+              f"L{lv + 1} {label}: the step just done is ticked")
+        if sg_want is not None:
+            check(c.gs.get("sg") == sg_want, f"L{lv + 1} {label}: on step {sg_want} now (sg {c.gs.get('sg')})")
+
+    def rings(lv, label, want_labels):
+        """H shows just this step's rings."""
+        c.say_q = []
+        g.input("h")
+        run(0.5)
+        got = sorted(s[4] for s in c._spots(c.gs))
+        check(got == sorted(want_labels), f"L{lv + 1} {label}: H shows only {sorted(want_labels)} (got {got})")
+        line = getattr(g.ui, "popup", None)
+        check(line is not None and "Moocrates" in (line.text or ""), f"L{lv + 1} {label}: Moocrates' line shows")
+        shot(f"L{lv + 1}_{label}")
+        c.rings_t = 0.0
+
+    def catch(pid, lv, label):
+        n0 = c.caught.get(pid, 0)
+        keep = (p.x, p.z) if pid != c.my_id() else (o()["x"], o()["z"])
+        c._catch(pid)
+        run(1.0)
+        check(c.caught.get(pid, 0) == n0 + 1, f"L{lv + 1} {label}: catch counted")
+        now = (p.x, p.z) if pid != c.my_id() else (o()["x"], o()["z"])
+        check(math.hypot(now[0] - keep[0], now[1] - keep[1]) < 0.5, f"L{lv + 1} {label}: the other cow stayed put")
+        cur = (p.x, p.z) if pid == c.my_id() else (o()["x"], o()["z"])
+        near = min(math.hypot(cur[0] - s[0], cur[1] - s[2]) for s in (c._spawn(lv, k) for k in range(3)))
+        check(near < 0.5, f"L{lv + 1} {label}: caught cow back at the start")
+        check(math.hypot(p.x - o()["x"], p.z - o()["z"]) > 1.5, f"L{lv + 1} {label}: the two cows aren't on top of each other")
+
+    def tab_keeps(lv, label):
+        a, b = (p.x, p.z), (o()["x"], o()["z"])
+        g.input("tab")
+        run(1.5)
+        check(math.hypot(p.x - b[0], p.z - b[1]) < 0.6 and math.hypot(o()["x"] - a[0], o()["z"] - a[1]) < 0.6,
+              f"L{lv + 1} {label}: Tab swapped cows and both stayed where they were")
+
+    def restart(lv):
+        t0 = c.gs.get("tm", 0)
+        caught_before = dict(getattr(c, "caught_at_level", {}))
+        c._restart_level()
+        wait_play()
+        run(0.5)
+        check(c.gs.get("sg") == 0 and c.gs.get("lv") == lv, f"L{lv + 1} restart: back on step 0 of the same level")
+        check(c.caught == caught_before, f"L{lv + 1} restart: catches on this level undone")
+        check(c.gs.get("tm", 99) <= 3 or c.gs.get("tm", 0) < t0, f"L{lv + 1} restart: the clock started over")
+        sx, _, sz, _ = c._spawn(lv, c.my_id())
+        check(math.hypot(p.x - sx, p.z - sz) < 3.0, f"L{lv + 1} restart: you're back at the start")
+        if lv == 1:
+            check(all(b == -1 for b in st()["bales"]) and not st()["order"], "L2 restart: bales back in the loft")
+
+    def apart(lv, label):
+        check(math.hypot(p.x - o()["x"], p.z - o()["z"]) > 1.5,
+              f"L{lv + 1} {label}: the two cows start apart ({math.hypot(p.x - o()['x'], p.z - o()['z']):.1f} m)")
+
+    def level_clear(lv):
+        for _ in range(int(12 * 30)):
+            app.step()
+            if c.gs.get("lv") != lv or c.phase in ("clear", "end"):
+                return True
+        return False
+
+    c.chuck.set_on(False)
+    # ------------------------------------------------------------------ level 1
+    lv = 0
+    print("LEVEL 1", flush=True)
+    rings(lv, "cowshed", ["Lift the bar", "Slide the bolt"])
+    b = steps()
+    place("me", *coop.CS_BAR[:1], z=coop.CS_BAR[1] - 0.9)          # roughly there: the area's wider than the ring
+    place("other", coop.CS_BOLT[0] + 0.8, coop.CS_BOLT[1] - 0.6)
+    run(2.5)
+    step_done(b, "cowshed", lv, 1)
+    rings(lv, "gate", ["Gate hook", "Gate hook"])
+    b = steps()
+    (ax, az), (bx, bz) = coop.L1_LATCHES
+    place("me", ax + 0.9, az + 1.0)
+    place("other", bx - 1.0, bz + 0.8)
+    run(2.5)
+    step_done(b, "gate", lv, 2)
+    # the sent-back cow, behind the gate Chuck shut: one out, the other caught
+    place("me", -10.0, -35.0)
+    c.chuck.set_on(True)
+    st()["shutting"] = 1
+    c._chuck_arrives(("shut_gate", -16.0, -35.0))
+    c.chuck.set_on(False)
+    run(1.0)
+    check(bool(st()["shut"]), "L1 Chuck shut the pasture gate")
+    catch(1 - c.my_id(), lv, "other cow caught behind the shut gate")
+    check(c.gs.get("sg") == 1 and any("shut the pasture gate" in t for t, d in steps() if not d),
+          "L1 the shut gate shows as the step again")
+    rings(lv, "gate_again", ["Lean on the gate"])
+    g.input("tab")
+    run(1.0)
+    ok = walk_to(-20.6, -37.4, 15) and walk_to(-12.0, -37.0, 15)
+    check(ok and p.x > -16.5, f"L1 sent-back cow got out alone, leaning on the gate off its middle (x {p.x:.1f})")
+    g.input("tab")
+    run(1.0)
+    rings(lv, "shed", ["Hold the door", "Grab the cutters"])
+    b = steps()
+    place("me", coop.L1_SHED_PLATE[0] + 0.7, coop.L1_SHED_PLATE[1] + 0.5)
+    run(1.0)
+    place("other", coop.L1_CUTTERS[0] + 0.9, coop.L1_CUTTERS[1])
+    run(1.5)
+    step_done(b, "cutters", lv, 3)
+    catch(c.my_id(), lv, "the cow you're in caught once")
+    catch(c.my_id(), lv, "the cow you're in caught twice")
+    tab_keeps(lv, "after two catches")
+    rings(lv, "cut", ["Cut here", "Lean on the breaker"])
+    b = steps()
+    # the cow with the cutters is the one you're in now (you tabbed into her); the other leans on the breaker
+    holder = st()["cut_by"]
+    check(holder == c.my_id(), "L1 the cutters stayed with the cow that had them")
+    place("other", coop.L1_BREAKER[0] + 0.6, coop.L1_BREAKER[1] + 1.4 + 0.6)
+    place("me", coop.L1_CUT[0] + 0.8, coop.L1_CUT[1] + 0.5)
+    run(coop.L1_CUT_SECS + 2.0)
+    step_done(b, "cut", lv, 4)
+    rings(lv, "out", ["Out through the hole"])
+    restart_check_done = False
+    place("me", coop.L1_CUT[0], coop.L1_CUT[1] - 4.0)
+    place("other", coop.L1_CUT[0] + 1, coop.L1_CUT[1] - 4.0)
+    check(level_clear(lv), "L1 everyone out: level cleared")
+    wait_play()
+    # ------------------------------------------------------------------ level 2
+    lv = 1
+    print("LEVEL 2", flush=True)
+    apart(lv, "start")
+    c.chuck.set_on(False)
+    rings(lv, "trough", ["Shove", "Shove"])
+    b = steps()
+    px, pz = coop.L2_PUSH
+    place("me", px - 0.5, pz - 0.9)
+    place("other", px - 0.4, pz + 0.9)
+    for _ in range(40):
+        run(0.5)
+        if st()["tr"] >= coop.L2_TROUGH_OUT:
+            break
+    step_done(b, "trough", lv, 1)
+    # the sent-back cow: the gap stays open; she walks back out through it alone
+    place("me", -12.0, -66.1)
+    catch(1 - c.my_id(), lv, "other cow caught after the trough")
+    g.input("tab")
+    run(1.0)
+    ok = walk_to(-20.5, -66.1, 20) and walk_to(-12.5, -66.1, 15)
+    check(ok, f"L2 sent-back cow walked out through the trough's gap alone (at {p.x:.1f}, {p.z:.1f})")
+    g.input("tab")
+    run(1.0)
+    rings(lv, "brace", ["Brace", "Walk into her"])
+    b = steps()
+    place("other", coop.L2_BRACE[0] + 0.5, coop.L2_BRACE[1] + 0.4)
+    place("me", coop.L2_BRACE[0] + 1.6, coop.L2_BRACE[1])
+    run(2.0)
+    step_done(b, "leg up", lv, 2)
+    check(p.y > coop.LOFT_Y - 0.3, f"L2 the cow you're in went up into the loft (y {p.y:.1f})")
+    rings(lv, "loft", ["Push from here", "Push from here", "Catch it here", "Catch it here"])
+    b = steps()
+    # walk into the west row from behind, with the keys
+    place("me", 19.75, 10.6, coop.LOFT_Y, 180.0)
+    run(0.3)
+    held_keys["w"] = 1
+    for _ in range(9 * 30):
+        app.step()
+        if sum(1 for v in st()["bales"] if v in (-2, -5)) >= 2:
+            break
+    held_keys["w"] = 0
+    run(1.5)
+    check(sum(1 for v in st()["bales"] if v == -2) >= 2, f"L2 pushing slid the west row off the edge: {st()['bales']}")
+    for _ in range(5 * 30):                 # and the east row, as a pushing cow drives it
+        if st()["bales"][1] == -1:
+            c._slide_bales(3, 1, -coop.L2_SLIDE / 30)
+        app.step()
+    run(1.0)
+    step_done(b, "bales down", lv, 3)
+    # carry: E picks up, E puts down anywhere, E at the broken fence lays a step; a catch drops it where she was
+    place("me", 18.4, coop.L2_LAND_Z + 0.4, 0.0, 90.0)
+    run(0.6)
+    check(g.ui.prompt.text == "[E] Pick up the hay bale", f"L2 prompt by a bale: {g.ui.prompt.text!r}")
+    g.input("e")
+    run(0.5)
+    mine = [i for i, v in enumerate(st()["bales"]) if v == c.my_id()]
+    check(len(mine) == 1, "L2 E picked a bale up")
+    check(g.ui.prompt.text == "[E] Put the bale down", f"L2 prompt while carrying: {g.ui.prompt.text!r}")
+    place("me", 30.0, -14.0, 0.0, 90.0)
+    run(0.5)
+    g.input("e")
+    run(0.5)
+    i = mine[0]
+    check(st()["bales"][i] == -2 and math.hypot(st()["bp"][i][0] - p.x, st()["bp"][i][1] - p.z) < 2.0,
+          "L2 E put it down in front of her, out in the yard")
+    g.input("e")
+    run(0.5)
+    check(st()["bales"][i] == c.my_id(), "L2 and picked it up again")
+    catch(c.my_id(), lv, "caught while carrying")
+    check(st()["bales"][i] == -2, "L2 the bale dropped where she was caught")
+    catch(c.my_id(), lv, "caught twice")
+    tab_keeps(lv, "after the catches")
+    g.input("tab")
+    run(1.0)
+    laid_before = len(st()["order"])
+    for k in range(3):
+        lying = [j for j, v in enumerate(st()["bales"]) if v == -2]
+        if not lying:
+            break
+        j = lying[0]
+        place("me", st()["bp"][j][0] - 1.4, st()["bp"][j][1], 0.0, 90.0)
+        run(0.5)
+        g.input("e")
+        run(0.4)
+        place("me", coop.L2_STAIR[0] - 2.0, coop.L2_STAIR[1], 0.0, 90.0)
+        run(0.5)
+        if k == 0:
+            check(g.ui.prompt.text == "[E] Put the bale on the steps", f"L2 prompt at the broken fence: {g.ui.prompt.text!r}")
+            rings(lv, "carry", ["E: pick it up"] * len([v for v in st()["bales"] if v == -2]) + ["Put it on the steps"])
+        g.input("e")
+        run(0.6)
+        check(len(st()["order"]) == laid_before + k + 1, f"L2 bale {k + 1} laid as a step")
+    check(len(st()["order"]) >= coop.L2_NEED, "L2 three steps laid")
+    run(0.6)
+    check(any(d for t, d in steps() if t.startswith("Carry them")), "L2 the carry step is ticked")
+    check(any(t.startswith("Up the steps") for t, d in steps()), "L2 the climb step shows")
+    rings(lv, "steps", ["Up and over"])
+    # both cows climb over, with the keys
+    place("me", 75.0, coop.L2_STAIR[1] - 0.5, 0.0, 90.0)
+    ok = walk_to(84.0, coop.L2_STAIR[1] - 0.5, 12, hop=True)
+    check(p.x > coop.L2_OUT_X, f"L2 the cow you're in climbed over (x {p.x:.1f})")
+    run(0.5)
+    check(any("(1/2)" in t for t, d in steps()), "L2 one over: the climb step counts 1/2")
+    g.input("tab")
+    run(1.0)
+    place("me", 75.0, coop.L2_STAIR[1] + 0.5, 0.0, 90.0)
+    walk_to(84.0, coop.L2_STAIR[1] + 0.5, 12, hop=True)
+    check(level_clear(lv), "L2 both over: level cleared")
+    wait_play()
+    # ------------------------------------------------------------------ level 3
+    lv = 2
+    print("LEVEL 3", flush=True)
+    apart(lv, "start")
+    c.chuck.set_on(False)
+    rings(lv, "kick", ["Kick"])
+    b = steps()
+    place("me", coop.L3_KICK[0] + 0.7, coop.L3_KICK[1] - 0.5)
+    for _ in range(60):
+        run(0.5)
+        if st()["board"]:
+            break
+    step_done(b, "kick", lv, 1)
+    # the sent-back cow: the boards stay out; she walks out of the cowshed alone
+    place("me", -52.5, 8.0)
+    catch(1 - c.my_id(), lv, "other cow caught after the boards")
+    g.input("tab")
+    run(1.0)
+    ok = walk_to(coop.L3_KICK[0], coop.L3_KICK[1] + 0.2, 15) and walk_to(-52.5, 7.0, 10)
+    check(ok, f"L3 sent-back cow walked out through the kicked-out boards alone ({p.x:.1f}, {p.z:.1f})")
+    rings(lv, "plank", ["Lift an end", "Lift an end", "Lay it here"])
+    b = steps()
+    pk = st()["plank"]
+    place("me", pk[0] - 1.0, pk[1] + 0.5)
+    place("other", pk[0] + 1.0, pk[1] - 0.5)
+    for k in range(40):                      # both cows walk it over to the grid, a little at a time
+        tx, tz = coop.L3_GRID
+        for who in ("me", "other"):
+            x, z = (p.x, p.z) if who == "me" else (o()["x"], o()["z"])
+            d = math.hypot(tx - x, tz - z)
+            if d > 0.5:
+                place(who, x + (tx - x) / d * 0.9, z + (tz - z) / d * 0.9)
+        run(0.25)
+        if st()["laid"]:
+            break
+    step_done(b, "plank", lv, 2)
+    catch(c.my_id(), lv, "caught once")
+    catch(c.my_id(), lv, "caught twice")
+    check(bool(st()["laid"]), "L3 the plank stays on the grid after the catches")
+    rings(lv, "fuse", ["Hold the fuse box"])
+    b = steps()
+    place("me", coop.L3_FUSE[0] - 0.8, coop.L3_FUSE[1] + 0.6)
+    run(coop.L3_FUSE_SECS + 1.5)
+    step_done(b, "fuse", lv, 3)
+    rings(lv, "lever", ["Hold the lever", "Then through here"])
+    b = steps()
+    place("me", coop.L3_LEVER[0] - 1.6 + 0.9, coop.L3_LEVER[1] + 0.6)
+    run(coop.L3_LEVER_SECS + 1.0)
+    check(bool(st()["gate"]), "L3 holding the lever opened the gate")
+    run(0.5)
+    check(any(t.startswith("The main gate's open") and d for t, d in steps()), "L3 the lever step is ticked while it's open")
+    place("other", 0.0, coop.L3_OUT_Z + 2.0)
+    place("me", 0.5, coop.L3_OUT_Z + 2.0)
+    check(level_clear(lv), "L3 everyone out: level cleared")
+    wait_play()
+    # ------------------------------------------------------------------ level 4
+    lv = 3
+    print("LEVEL 4", flush=True)
+    apart(lv, "start")
+    c.chuck.set_on(False)
+    rings(lv, "door", ["Push bar", "Slip out"])
+    b = steps()
+    place("me", coop.L4_PUSH[0] - 0.5, coop.L4_PUSH[1] + 0.7)
+    run(0.6)
+    place("other", 78.5, coop.PLANT_BACK)
+    run(1.0)
+    step_done(b, "out the back", lv, 1)
+    # the sent-back cow (the one inside), before the door's wedged: she can't get out alone; the outside cow wedges it
+    place("me", 70.0, -40.0)
+    run(1.0)
+    check(not st()["back"], "L4 the back door shut when nobody leaned on it")
+    check(any("follow" in t for t, d in obj()), "L4 the note says the outside cow wedges it for the one inside")
+    rings(lv, "wedge", ["Wedge", "Push bar"])
+    catch(c.my_id(), lv, "the inside cow caught")
+    b = steps()
+    g.input("tab")
+    run(1.0)
+    place("me", coop.L4_WEDGE[0] + 0.6, coop.L4_WEDGE[1] - 0.5)
+    run(1.0)
+    check(not st()["wedged"], "L4 (the wedge only goes in while the door's open)")
+    g.input("tab")
+    run(1.0)
+    place("me", coop.L4_PUSH[0] - 0.3, coop.L4_PUSH[1])
+    g.input("tab")
+    run(0.5)
+    for _ in range(int((coop.L4_WEDGE_SECS + 2) * 2)):
+        run(0.5)
+        if st()["wedged"]:
+            break
+    step_done(b, "wedged", lv, 2)
+    g.input("tab")
+    run(1.0)
+    ok = walk_to(76.0, coop.PLANT_BACK, 15) and walk_to(80.0, coop.PLANT_BACK, 10)
+    check(ok, f"L4 the inside cow walked out through the wedged door ({p.x:.1f}, {p.z:.1f})")
+    rings(lv, "hole", ["Out through the hole"])
+    restart(lv)
+    # Restart level on every level, part way in, after a catch (and on level 2, carrying a bale)
+    print("RESTARTS", flush=True)
+    for lv in range(4):
+        c._host_level(lv, "intro")
+        wait_play()
+        c.chuck.set_on(False)
+        c.caught_at_level = dict(c.caught)
+        if lv == 0:
+            place("me", coop.CS_BAR[0], coop.CS_BAR[1])
+            place("other", coop.CS_BOLT[0], coop.CS_BOLT[1])
+            run(2.5)
+        elif lv == 1:
+            st()["tr"] = coop.L2_TROUGH_OUT
+            st()["lift"] = 1
+            st()["bales"][0] = -2
+            st()["bp"][0] = [19.75, coop.L2_LAND_Z, 0.0, 0.0]
+            place("me", 18.4, coop.L2_LAND_Z + 0.4, 0.0, 90.0)
+            run(0.5)
+            g.input("e")
+            run(0.5)
+            check(st()["bales"][0] == c.my_id(), "L2 (carrying a bale before the restart)")
+        elif lv == 2:
+            place("me", coop.L3_KICK[0], coop.L3_KICK[1])
+            run(3.0)
+        else:
+            place("me", coop.L4_PUSH[0], coop.L4_PUSH[1])
+            place("other", 78.5, coop.PLANT_BACK)
+            run(1.0)
+        check(c.gs.get("sg", 0) > 0 or lv in (1, 2), f"L{lv + 1} (part way in before the restart)")
+        catch(1 - c.my_id(), lv, "caught before the restart")
+        restart(lv)
+        if lv == 1:
+            check(not any(v >= 0 for v in st()["bales"]), "L2 restart: nobody's carrying a bale")
+            check(not c._bale_action(c.gs) or c._bale_action(c.gs)[0] != "down", "L2 restart: no put-down prompt left")
+        place("me", *c._spawn(lv, c.my_id())[0:1], z=c._spawn(lv, c.my_id())[2])
+        run(0.3)
+    print("FAILS:", len(FAILS), flush=True)
+    for f in FAILS:
+        print("  -", f)
+    os._exit(1 if FAILS else 0)
+
+
+if __name__ == "__main__":
+    main()
