@@ -429,8 +429,8 @@ class Game(Entity):
         if self.flags.get("_hiding"):
             return True
         grass = False
-        for zn in self.phys.zones:
-            if zn.name == "hide" and zn.contains(p.x, p.z, p.y):
+        for zn in self.phys.zones_named("hide"):
+            if zn.contains(p.x, p.z, p.y):
                 if zn.data.get("kind") in ("hay", "shrub"):
                     return True             # in the hay, or right inside a bush: hidden standing up
                 grass = True

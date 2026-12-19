@@ -259,8 +259,8 @@ def on_farm(x, z, m=0.6):
 def hidden_at(g, p):
     """Is a cow at p (dict: x, z, y, crouch) hidden? Inside a bush or the hay, always; in long grass, crouched."""
     grass = False
-    for zn in g.phys.zones:
-        if zn.name == "hide" and zn.contains(p["x"], p["z"], p.get("y", 0.0)):
+    for zn in g.phys.zones_named("hide"):
+        if zn.contains(p["x"], p["z"], p.get("y", 0.0)):
             if zn.data.get("kind") in ("hay", "shrub"):
                 return True
             grass = True

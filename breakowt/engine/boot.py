@@ -74,6 +74,11 @@ def create_app(windowed=False, offscreen=False, size=None, msaa=True):
     else:
         app = Ursina(title="BREAKOWT", borderless=True, fullscreen=True, development_mode=False,
                      editor_ui_enabled=False)
+    import os
+    if os.environ.get("BREAKOWT_FASTLOOP", "1") != "0":
+        from . import fastloop
+        fastloop.install(app)       # Ursina's update task without the walk over every static mesh
+        fastloop.install_enabled()  # and `enabled = <what it already is>` without re-stashing the node
     for name in ("entity_counter", "fps_counter", "collider_counter", "exit_button", "cog_button"):
         ov = getattr(window, name, None)
         if ov is not None:

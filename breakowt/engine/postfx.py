@@ -102,6 +102,31 @@ void main() {
 """
 
 
+# Drawn at the window's own resolution when the scene is drawn smaller (see PostFX.SPLIT_BELOW): FXAA, the grade
+# and the glow have already been done once per scene pixel, so per screen pixel all that's left is the stretch and
+# a light sharpen (5 taps instead of the ~21 of the full pass).
+UP_FRAG = """
+#version 140
+uniform sampler2D u_mid;
+uniform float u_sharpen;
+in vec2 texcoord;
+out vec4 frag;
+void main() {
+    vec3 m = texture(u_mid, texcoord).rgb;
+    if (u_sharpen <= 0.0) {
+        frag = vec4(m, 1.0);
+        return;
+    }
+    vec2 px = 1.0 / vec2(textureSize(u_mid, 0));
+    vec3 blur = (texture(u_mid, texcoord + vec2(-1.0, -1.0) * px).rgb +
+                 texture(u_mid, texcoord + vec2(1.0, -1.0) * px).rgb +
+                 texture(u_mid, texcoord + vec2(-1.0, 1.0) * px).rgb +
+                 texture(u_mid, texcoord + vec2(1.0, 1.0) * px).rgb) * 0.25;
+    frag = vec4(clamp(m + (m - blur) * u_sharpen, 0.0, 1.0), 1.0);
+}
+"""
+
+
 def grade_strength():
     """Colour grade + vignette strength. BREAKOWT_GRADE=0 turns it off (handy for before/after shots)."""
     import os
@@ -111,6 +136,15 @@ def grade_strength():
         return max(0.0, min(2.5, float(os.environ.get("BREAKOWT_GRADE", default))))
     except ValueError:
         return 1.0
+
+
+def _target(name):
+    tex = Texture(name)
+    tex.setWrapU(SamplerState.WM_clamp)
+    tex.setWrapV(SamplerState.WM_clamp)
+    tex.setMinfilter(SamplerState.FT_linear)
+    tex.setMagfilter(SamplerState.FT_linear)
+    return tex
 
 
 class _ScaledFilterManager(FilterManager):
@@ -123,22 +157,36 @@ class _ScaledFilterManager(FilterManager):
 
 class PostFX:
     """Scene render target + final pass. `ok` is False if the driver refused the buffer; the scene
-    then renders straight to the window as before."""
+    then renders straight to the window as before.
+
+    When the scene is drawn well below the window's size (Low and Medium on a high-DPI screen: Low draws 720 lines
+    on a 1920-line laptop panel), the heavy part of the pass (FXAA, grade, glow: ~21 texture reads a pixel) runs
+    once per *scene* pixel into a buffer of the scene's size, and only a cheap stretch-and-sharpen runs per window
+    pixel. Done per window pixel, as it was, that pass cost more than drawing the whole farm on Low."""
+
+    SPLIT_BELOW = 0.8       # scene/window scale under which the pass is split in two
 
     def __init__(self, base):
         self.base = base
         self.fm = None
-        self.quad = None
+        self.quad = None        # the quad drawn into the window
+        self.mid = None         # the scene-sized pass, when split
         self.tex = None
+        self.midtex = None
         self.ok = False
         self.scale = 1.0
         self.msaa = 0
         self.fxaa = True
 
+    @property
+    def split(self):
+        return self.mid is not None
+
     def apply(self, scale=1.0, msaa=0, fxaa=True):
         scale = max(0.4, min(1.0, float(scale)))
-        if self.fm is not None and msaa == self.msaa:
-            # same buffer format: just resize and retune the pass
+        split = scale < self.SPLIT_BELOW
+        if self.fm is not None and msaa == self.msaa and split == self.split:
+            # same buffers: just resize and retune the pass
             self.scale = self.fm.scale = scale
             self.fm.resizeBuffers()
             self._set_inputs(fxaa)
@@ -148,26 +196,39 @@ class PostFX:
         for samples in ((msaa, 0) if msaa else (0,)):
             fm = _ScaledFilterManager(self.base.win, self.base.cam)
             fm.scale = scale
-            tex = Texture("scene")
-            tex.setWrapU(SamplerState.WM_clamp)
-            tex.setWrapV(SamplerState.WM_clamp)
-            tex.setMinfilter(SamplerState.FT_linear)
-            tex.setMagfilter(SamplerState.FT_linear)
+            tex = _target("scene")
             fbp = FrameBufferProperties()
             fbp.setRgbColor(True)
             fbp.setRgbaBits(8, 8, 8, 8)
             fbp.setDepthBits(24)
             if samples:
                 fbp.setMultisamples(samples)
+            mid = midtex = None
             try:
                 quad = fm.renderSceneInto(colortex=tex, fbprops=fbp)
+                if quad is not None and split:
+                    midtex = _target("scene_graded")
+                    mfb = FrameBufferProperties()
+                    mfb.setRgbColor(True)
+                    mfb.setRgbaBits(8, 8, 8, 8)
+                    mid = fm.renderQuadInto("scene-graded", colortex=midtex, fbprops=mfb)
+                    if mid is None:
+                        raise RuntimeError("the driver refused the scene-sized pass")
             except Exception as e:      # noqa: BLE001 - any driver refusal means "no post pass"
                 print("[breakowt] scene buffer failed:", e, flush=True)
                 quad = None
             if quad is not None:
                 self.fm, self.quad, self.tex, self.msaa = fm, quad, tex, samples
-                quad.setShader(PShader.make(PShader.SL_GLSL, QUAD_VERT, QUAD_FRAG))
-                quad.setShaderInput("u_scene", tex)
+                full = PShader.make(PShader.SL_GLSL, QUAD_VERT, QUAD_FRAG)
+                if mid is not None:
+                    self.mid, self.midtex = mid, midtex
+                    mid.setShader(full)
+                    mid.setShaderInput("u_scene", tex)
+                    quad.setShader(PShader.make(PShader.SL_GLSL, QUAD_VERT, UP_FRAG))
+                    quad.setShaderInput("u_mid", midtex)
+                else:
+                    quad.setShader(full)
+                    quad.setShaderInput("u_scene", tex)
                 self._set_inputs(fxaa)
                 self.ok = True
                 return True
@@ -179,17 +240,21 @@ class PostFX:
         self.fxaa = fxaa
         if self.quad is None:
             return
-        self.quad.setShaderInput("u_fxaa", 1.0 if fxaa else 0.0)
-        self.quad.setShaderInput("u_grade", grade_strength())
         from .shading import makeover_on
-        self.quad.setShaderInput("u_bloom", 1.0 if makeover_on() and grade_strength() > 0 else 0.0)
+        full = self.mid if self.mid is not None else self.quad
+        full.setShaderInput("u_fxaa", 1.0 if fxaa else 0.0)
+        full.setShaderInput("u_grade", grade_strength())
+        full.setShaderInput("u_bloom", 1.0 if makeover_on() and grade_strength() > 0 else 0.0)
         # upscaled: sharpen a little, more the further below native the scene is drawn
-        self.quad.setShaderInput("u_sharpen", 0.0 if self.scale >= 0.99 else min(0.6, (1.0 - self.scale) * 1.2))
+        sharpen = 0.0 if self.scale >= 0.99 else min(0.6, (1.0 - self.scale) * 1.2)
+        if self.mid is not None:
+            self.mid.setShaderInput("u_sharpen", 0.0)      # the scene-sized pass doesn't stretch anything
+        self.quad.setShaderInput("u_sharpen", sharpen)
 
     def disable(self):
         if self.fm is not None:
             self.fm.cleanup()
-        self.fm = self.quad = self.tex = None
+        self.fm = self.quad = self.tex = self.mid = self.midtex = None
         self.ok = False
 
     def internal_size(self):

@@ -8,8 +8,9 @@ from __future__ import annotations
 import math
 
 from panda3d.core import (BitMask32, Camera, DepthWriteAttrib, FrameBufferProperties, LMatrix4f,
-                          OrthographicLens, PTA_LVecBase4f, RenderState, SamplerState, ShaderAttrib, Texture,
-                          TransparencyAttrib, Vec3 as PVec3, Vec4 as PVec4)
+                          OrthographicLens, PTA_float, PTA_LMatrix4f, PTA_LVecBase2f, PTA_LVecBase3f,
+                          PTA_LVecBase4f, RenderState, SamplerState, ShaderAttrib, Texture,
+                          TransparencyAttrib, Vec2 as PVec2, Vec3 as PVec3, Vec4 as PVec4)
 from panda3d.core import Shader as PShader
 from ursina import Entity, Shader, Vec3, application, camera, color
 
@@ -504,6 +505,34 @@ def no_shadow(np):
     np.hide(SHADOW_MASK)
 
 
+class LiveInputs:
+    """Scene-wide shader inputs that change every frame, set on a node once, as one-element arrays (PTAs) whose
+    contents are overwritten in place.
+
+    A set_shader_input() on render makes a new render state for the whole scene. Doing ~25 of them every frame
+    (sun, sky, fog, camera, time, lamps...) meant Panda composed every node's state afresh each frame, then threw
+    the ~300 old states away again (RenderState.garbageCollect alone was 1.5 ms a frame). Writing into an array the
+    state already points at changes what the shader reads, but not the state, so all of that is skipped."""
+
+    _KINDS = {"f": (PTA_float, float), "v2": (PTA_LVecBase2f, PVec2), "v3": (PTA_LVecBase3f, PVec3),
+              "v4": (PTA_LVecBase4f, PVec4), "m4": (PTA_LMatrix4f, LMatrix4f)}
+
+    def __init__(self, np):
+        self.np = np
+        self.arrays = {}
+
+    def add(self, name, kind, value, n=1):
+        pta_type, _ = self._KINDS[kind]
+        a = pta_type.emptyArray(n)
+        self.arrays[name] = a
+        self.set(name, value)
+        self.np.set_shader_input(name, a)
+        return a
+
+    def set(self, name, value, i=0):
+        self.arrays[name].setElement(i, value)
+
+
 class Environment:
     """Owns global lighting uniforms, the sky dome, the sun's shadow map and time-of-day blending."""
 
@@ -525,7 +554,21 @@ class Environment:
         self._blank.setup2dTexture(1, 1, Texture.T_unsigned_byte, Texture.F_rgba8)
         self._blank.setRamImage(b"\xff\xff\xff\xff")
         self.render.set_shader_input("u_shadow_map", self._blank)
-        self.render.set_shader_input("u_shadow_vp", LMatrix4f.identMat())
+        # the inputs that change every frame (see LiveInputs); the rest change only with a setting
+        live = self.live = LiveInputs(self.render)
+        live.add("u_shadow_vp", "m4", LMatrix4f.identMat())
+        for k in ("u_sun_dir", "u_sun_col", "u_amb_sky", "u_amb_ground", "u_fog_col", "u_cam", "u_sky_top",
+                  "u_sky_hor", "u_sky_ground", "u_sun_disc", "u_flash_pos", "u_flash_dir"):
+            live.add(k, "v3", PVec3(0, 0, 0))
+        live.add("u_fog", "v2", PVec2(60, 280))
+        for k in ("u_stars", "u_clouds", "u_moon", "u_time"):
+            live.add(k, "f", 0.0)
+        live.add("u_flash", "v4", PVec4(0.9, 0.95, 1.0, 0.0))
+        live.add("u_lamp_pos", "v4", PVec4(0, 0, 0, 0), n=6)
+        live.add("u_lamp_col", "v4", PVec4(0, 0, 0, 0), n=6)
+        for i in range(6):
+            live.set("u_lamp_pos", PVec4(0, 0, 0, 0), i)
+            live.set("u_lamp_col", PVec4(0, 0, 0, 0), i)
         self.state = dict(PRESETS["morning"])
         self.state["sun_vec"] = sun_vector(*self.state["sun"])
         self._from = None
@@ -658,7 +701,7 @@ class Environment:
         # world -> sun camera -> clip -> [0, 1] texture space
         m = self.render.getMat(self.sun_np) * proj
         m = m * LMatrix4f.scaleMat(0.5) * LMatrix4f.translateMat(0.5, 0.5, 0.5)
-        self.render.set_shader_input("u_shadow_vp", m)
+        self.live.set("u_shadow_vp", m)
 
     def set_preset(self, name, duration=0.0):
         target = dict(PRESETS[name])
@@ -704,36 +747,35 @@ class Environment:
         s = self.state
         r = self.render
         b = self.brightness
-        r.set_shader_input("u_sun_dir", _v(s["sun_vec"]))
-        r.set_shader_input("u_sun_col", _v([c * b for c in s["sun_col"]]))
-        r.set_shader_input("u_amb_sky", _v([c * b for c in s["amb_sky"]]))
-        r.set_shader_input("u_amb_ground", _v([c * b for c in s["amb_ground"]]))
-        r.set_shader_input("u_fog_col", _v(s["fog"]))
-        r.set_shader_input("u_fog", (float(s["fog_near"]), float(s["fog_far"])))
+        L = self.live
+        L.set("u_sun_dir", _v(s["sun_vec"]))
+        L.set("u_sun_col", _v([c * b for c in s["sun_col"]]))
+        L.set("u_amb_sky", _v([c * b for c in s["amb_sky"]]))
+        L.set("u_amb_ground", _v([c * b for c in s["amb_ground"]]))
+        L.set("u_fog_col", _v(s["fog"]))
+        L.set("u_fog", PVec2(float(s["fog_near"]), float(s["fog_far"])))
         cam = camera.world_position
-        r.set_shader_input("u_cam", PVec3(cam.x, cam.y, cam.z))
-        r.set_shader_input("u_sky_top", _v(s["sky_top"]))
-        r.set_shader_input("u_sky_hor", _v(s["sky_hor"]))
-        r.set_shader_input("u_sky_ground", _v(s["sky_ground"]))
-        r.set_shader_input("u_sun_disc", _v(s["sun_disc"]))
-        r.set_shader_input("u_stars", float(s["stars"]))
-        r.set_shader_input("u_clouds", float(s["clouds"]))
-        r.set_shader_input("u_moon", float(s["moon"]))
-        r.set_shader_input("u_time", float(self.time))
+        L.set("u_cam", PVec3(cam.x, cam.y, cam.z))
+        L.set("u_sky_top", _v(s["sky_top"]))
+        L.set("u_sky_hor", _v(s["sky_hor"]))
+        L.set("u_sky_ground", _v(s["sky_ground"]))
+        L.set("u_sun_disc", _v(s["sun_disc"]))
+        L.set("u_stars", float(s["stars"]))
+        L.set("u_clouds", float(s["clouds"]))
+        L.set("u_moon", float(s["moon"]))
+        L.set("u_time", float(self.time))
         if self.flash:
             pos, d, co, ci, rng, inten = self.flash
-            r.set_shader_input("u_flash_pos", PVec3(*pos))
-            r.set_shader_input("u_flash_dir", PVec3(*d))
-            r.set_shader_input("u_flash", PVec4(co, ci, rng, inten))
+            L.set("u_flash_pos", PVec3(*pos))
+            L.set("u_flash_dir", PVec3(*d))
+            L.set("u_flash", PVec4(co, ci, rng, inten))
         else:
-            r.set_shader_input("u_flash_pos", PVec3(0, -100, 0))
-            r.set_shader_input("u_flash_dir", PVec3(0, -1, 0))
-            r.set_shader_input("u_flash", PVec4(0.9, 0.95, 1.0, 0.0))
-        lp = PTA_LVecBase4f()
-        lc = PTA_LVecBase4f()
+            L.set("u_flash_pos", PVec3(0, -100, 0))
+            L.set("u_flash_dir", PVec3(0, -1, 0))
+            L.set("u_flash", PVec4(0.9, 0.95, 1.0, 0.0))
         # the 6 lamps whose light comes nearest the camera. A lamp about to give its place to the 7th fades out
         # first (over LAMP_FADE metres), so walking about never snaps a light off or on
-        ranked = sorted(((math.hypot(L[0][0] - cam.x, L[0][2] - cam.z) - L[1], L) for L in self.lamps.values()),
+        ranked = sorted(((math.hypot(L_[0][0] - cam.x, L_[0][2] - cam.z) - L_[1], L_) for L_ in self.lamps.values()),
                         key=lambda t: t[0])
         cut = ranked[6][0] if len(ranked) > 6 else None
         items = ranked[:6]
@@ -742,13 +784,11 @@ class Environment:
                 d, ((x, y, z), rad, c, inten) = items[i]
                 if cut is not None:
                     inten *= max(0.0, min(1.0, (cut - d) / LAMP_FADE))
-                lp.push_back(PVec4(x, y, z, rad))
-                lc.push_back(PVec4(c[0], c[1], c[2], inten))
+                L.set("u_lamp_pos", PVec4(x, y, z, rad), i)
+                L.set("u_lamp_col", PVec4(c[0], c[1], c[2], inten), i)
             else:
-                lp.push_back(PVec4(0, 0, 0, 0))
-                lc.push_back(PVec4(0, 0, 0, 0))
-        r.set_shader_input("u_lamp_pos", lp)
-        r.set_shader_input("u_lamp_col", lc)
+                L.set("u_lamp_pos", PVec4(0, 0, 0, 0), i)
+                L.set("u_lamp_col", PVec4(0, 0, 0, 0), i)
         self.sky.position = cam
         if self.motes is not None:
             self.motes.update(cam, camera.right, camera.up, s,

@@ -87,6 +87,8 @@ class Physics:
         self.dynamic: list[Circle] = []
         self.floors: list[Floor] = []
         self.zones: list[Zone] = []
+        self._zone_key = None       # (list, length) the name index below was built from
+        self._zone_idx: dict[str, list] = {}
 
     # ------------------------------------------------------------------
     def _cells(self, x0, x1, z0, z1):
@@ -162,17 +164,28 @@ class Physics:
     def zones_at(self, x, z, y=0.0):
         return [zn.name for zn in self.zones if zn.contains(x, z, y)]
 
+    def zones_named(self, name):
+        """The zones called `name`, in the order they were added. There are hundreds of zones (every shrub and
+        patch of long grass is a "hide" zone), and the interaction and hiding checks ask by name several times a
+        frame, so they're indexed by name; the index is rebuilt whenever the list grows or is replaced."""
+        zs = self.zones
+        key = (id(zs), len(zs))
+        if key != self._zone_key:
+            idx = {}
+            for zn in zs:
+                idx.setdefault(zn.name, []).append(zn)
+            self._zone_idx, self._zone_key = idx, key
+        return self._zone_idx.get(name, ())
+
     def in_zone(self, name, x, z, y=0.0):
-        for zn in self.zones:
-            if zn.name == name and zn.contains(x, z, y):
+        for zn in self.zones_named(name):
+            if zn.contains(x, z, y):
                 return True
         return False
 
     def zone(self, name):
-        for zn in self.zones:
-            if zn.name == name:
-                return zn
-        return None
+        zs = self.zones_named(name)
+        return zs[0] if zs else None
 
     # ------------------------------------------------------------------
     def resolve(self, x, z, r, y=0.0, h=1.6, ignore=None, iterations=3, include_dynamic=True, climb=0.0):
