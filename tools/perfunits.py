@@ -258,6 +258,36 @@ def main():
         agree.append(g.player_hidden() == plain_hidden())
     check(len(hides) > 10 and all(agree), f"the game's hiding check agrees with a scan ({len(hides)} hide zones)")
 
+    # ------------------------------------------------------------------ path finding: nearest nav node
+    import math as _m
+    import time as _t
+    w = g.world
+
+    def old_nearest(p, y_hint=None):        # the scan it replaced, kept here as the reference
+        best, bd = None, 1e9
+        for i, nd in enumerate(w.nav_nodes):
+            if y_hint is not None and abs(nd[1] - y_hint) > 1.5:
+                continue
+            d = _m.dist((p[0], p[2]), (nd[0], nd[2]))
+            if d < bd and (d < 3 or w._segment_clear((p[0], nd[1], p[2]), nd)):
+                best, bd = i, d
+        if best is None:
+            for i, nd in enumerate(w.nav_nodes):
+                d = _m.dist((p[0], p[2]), (nd[0], nd[2])) + abs(nd[1] - (y_hint or 0)) * 10
+                if d < bd:
+                    best, bd = i, d
+        return best
+    rnd = random.Random(11)
+    pts = [(rnd.uniform(-75, 80), rnd.choice((0.0, 0.0, 0.0, 3.2)), rnd.uniform(-75, 80)) for _ in range(150)]
+    t0 = _t.perf_counter()
+    want = [old_nearest(q, q[1]) for q in pts]
+    t1 = _t.perf_counter()
+    got = [w.nearest_node(q, q[1]) for q in pts]
+    t2 = _t.perf_counter()
+    check(got == want, f"nearest_node gives the same node as the old scan at {len(pts)} spots")
+    check((t2 - t1) < (t1 - t0) * 0.5,
+          f"and faster: {(t2 - t1) / len(pts) * 1000:.2f} ms a call, was {(t1 - t0) / len(pts) * 1000:.2f} ms")
+
     # ------------------------------------------------------------------ postfx split
     pf = g.postfx
     if pf is None:

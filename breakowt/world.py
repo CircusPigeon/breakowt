@@ -2736,18 +2736,27 @@ class World:
         return True
 
     def nearest_node(self, p, y_hint=None):
-        best, bd = None, 1e9
+        """The nearest nav node you can walk straight to (any within 3 m counts). Nodes are tried nearest first, so
+        the line-of-sight test (a few hundred collision probes for a long line) runs on a handful of them, not on
+        every node that happened to be nearer than the best so far in list order: that made one path search take
+        tens of milliseconds, a visible hitch whenever Chuck or a cow re-planned. Same answer as before: the
+        nearest node passing the test, the earlier one on a tie."""
+        px, pz = p[0], p[2]
+        cands = []
         for i, nd in enumerate(self.nav_nodes):
             if y_hint is not None and abs(nd[1] - y_hint) > 1.5:
                 continue
-            d = math.dist((p[0], p[2]), (nd[0], nd[2]))
-            if d < bd and (d < 3 or self._segment_clear((p[0], nd[1], p[2]), nd)):
+            cands.append((math.dist((px, pz), (nd[0], nd[2])), i))
+        cands.sort()
+        for d, i in cands:
+            nd = self.nav_nodes[i]
+            if d < 3 or self._segment_clear((px, nd[1], pz), nd):
+                return i
+        best, bd = None, 1e9
+        for i, nd in enumerate(self.nav_nodes):
+            d = math.dist((px, pz), (nd[0], nd[2])) + abs(nd[1] - (y_hint or 0)) * 10
+            if d < bd:
                 best, bd = i, d
-        if best is None:
-            for i, nd in enumerate(self.nav_nodes):
-                d = math.dist((p[0], p[2]), (nd[0], nd[2])) + abs(nd[1] - (y_hint or 0)) * 10
-                if d < bd:
-                    best, bd = i, d
         return best
 
     def find_path(self, start, goal, through=()):

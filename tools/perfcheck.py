@@ -338,6 +338,15 @@ def measure(app, g, scene, quality, frames, warm, profile=False, gcw=None):
         x, z = route[k % len(route)]
         g.player.teleport(x, 0.0, z, (k * 77.0) % 360)
 
+    if scene == "story":
+        # a catch or the day's fade from black covers the farm: wait it out (unrendered) before measuring
+        set_rendering(app, False)
+        for _ in range(30 * 60):
+            if g.ui.card_alpha < 0.01 and g.ui.fade_alpha < 0.01 and not g.cutscene and not g.in_dialogue:
+                break
+            tick_story(app, g)
+        set_rendering(app, True)
+        g.apply_quality(quality)
     put(0)
     for i in range(warm):
         walk_frame(g, i)
