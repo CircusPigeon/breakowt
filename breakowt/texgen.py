@@ -10,7 +10,7 @@ import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-TEX_VERSION = "18"
+TEX_VERSION = "19"
 _rng = np.random.default_rng(1987)
 
 FONT_DIRS = [r"C:\Windows\Fonts", "/usr/share/fonts/truetype/dejavu", "/Library/Fonts",
@@ -473,9 +473,11 @@ def tex_bark():
 # signs & props
 # --------------------------------------------------------------------------
 
-def centered(d, box, text, fnt, fill, spacing=4):
+def centered(d, box, text, fnt, fill, spacing=4, stroke=0):
+    """stroke: thicken the letters by this many pixels all round (in their own colour): thin strokes are the first
+    thing to blur away on a sign seen from across the farm."""
     x0, y0, x1, y1 = box
-    bb = d.multiline_textbbox((0, 0), text, font=fnt, spacing=spacing, align="center")
+    bb = d.multiline_textbbox((0, 0), text, font=fnt, spacing=spacing, align="center", stroke_width=stroke)
     w, h = bb[2] - bb[0], bb[3] - bb[1]
     # shrink to fit: the fallback fonts (e.g. DejaVu Sans Bold where there's no Impact) run wider, and a
     # sign that ran off both edges read "OWSHE"
@@ -484,65 +486,82 @@ def centered(d, box, text, fnt, fill, spacing=4):
     while size and (w > bw or h > bh) and size > 8 and hasattr(fnt, "font_variant"):
         size = max(8, int(size * min(bw / max(w, 1), bh / max(h, 1), 0.95)))
         fnt = fnt.font_variant(size=size)
-        bb = d.multiline_textbbox((0, 0), text, font=fnt, spacing=spacing, align="center")
+        bb = d.multiline_textbbox((0, 0), text, font=fnt, spacing=spacing, align="center", stroke_width=stroke)
         w, h = bb[2] - bb[0], bb[3] - bb[1]
     d.multiline_text(((x0 + x1 - w) / 2 - bb[0], (y0 + y1 - h) / 2 - bb[1]), text, font=fnt, fill=fill,
-                     spacing=spacing, align="center")
+                     spacing=spacing, align="center", stroke_width=stroke, stroke_fill=fill)
 
 
-def sign_board(w, h, bg, border, lines, fonts_sizes, colors, wood=True):
+def sign_board(w, h, bg, border, lines, fonts_sizes, colors, wood=True, weights=None, strokes=None):
+    """weights: each line's share of the height (equal by default); strokes: per-line letter thickening."""
     img = _boards(max(w, h), 3, bg, 0.05, vertical=False, knots=False).resize((w, h)) if wood else Image.new("RGB", (w, h), bg)
     d = ImageDraw.Draw(img)
-    d.rectangle([4, 4, w - 5, h - 5], outline=border, width=8)
-    total = len(lines)
+    k = h / 384                     # border and margins in proportion (they were sized for a 384-tall board)
+    bw = max(8, int(round(12 * k)))
+    d.rectangle([int(4 * k), int(4 * k), w - 1 - int(4 * k), h - 1 - int(4 * k)], outline=border, width=bw)
+    m = int(round(4 * k)) + bw + int(4 * k)
+    weights = weights or [1] * len(lines)
+    strokes = strokes or [0] * len(lines)
+    tot = float(sum(weights))
+    acc = 0.0
     for i, (txt, (fn, sz), col) in enumerate(zip(lines, fonts_sizes, colors)):
-        top = 10 + (h - 20) * i / total
-        bot = 10 + (h - 20) * (i + 1) / total
-        centered(d, (10, top, w - 10, bot), txt, font(fn, sz), col)
+        top = m + (h - 2 * m) * acc / tot
+        acc += weights[i]
+        bot = m + (h - 2 * m) * acc / tot
+        centered(d, (m, top, w - m, bot), txt, font(fn, sz), col, stroke=strokes[i])
     return img
 
 
 def tex_sign_farm():
-    return sign_board(1024, 384, (240, 230, 200), (140, 30, 25),
-                      ["HAPPY ACRES", "FAMILY FARM  ·  Est. 1987", "\u201cWhere Every Cow Is Family\u201d"],
-                      [(SERIF, 130), (BOLD, 54), (HAND, 50)],
-                      [(160, 35, 30), (60, 50, 40), (60, 50, 40)])
+    # twice the old size (it read soft up close), the name given half the board, and the two small lines heavier
+    # and darker: at 1024 x 384 with thin grey-brown type, everything under the name blurred away past 20 m
+    return sign_board(2048, 768, (240, 230, 200), (140, 30, 25),
+                      ["HAPPY ACRES", "FAMILY FARM  \u00b7  Est. 1987", "\u201cWhere Every Cow Is Family\u201d"],
+                      [(SERIF, 300), (BOLD, 120), (HANDB, 104)],
+                      [(165, 30, 25), (45, 35, 28), (55, 42, 32)], weights=[1.7, 1, 1], strokes=[2, 2, 1])
 
 
 def smiling_cow(d, cx, cy, s, wink=True):
-    d.ellipse([cx - s, cy - s * 0.85, cx + s, cy + s * 0.85], fill=(250, 250, 250), outline=(30, 30, 30), width=6)
+    lw = max(1.0, s / 130)  # line widths were set for s = 130 (bigger cows get thicker lines)
+    d.ellipse([cx - s, cy - s * 0.85, cx + s, cy + s * 0.85], fill=(250, 250, 250), outline=(30, 30, 30), width=max(1, int(6 * lw)))
     d.ellipse([cx - s * 0.7, cy - s * 0.8, cx - s * 0.1, cy - s * 0.2], fill=(30, 30, 30))
-    d.ellipse([cx - s * 0.55, cy + s * 0.15, cx + s * 0.55, cy + s * 0.75], fill=(245, 170, 175), outline=(30, 30, 30), width=5)
+    d.ellipse([cx - s * 0.55, cy + s * 0.15, cx + s * 0.55, cy + s * 0.75], fill=(245, 170, 175), outline=(30, 30, 30), width=max(1, int(5 * lw)))
     d.ellipse([cx - s * 0.3, cy + s * 0.35, cx - s * 0.15, cy + s * 0.5], fill=(30, 30, 30))
     d.ellipse([cx + s * 0.15, cy + s * 0.35, cx + s * 0.3, cy + s * 0.5], fill=(30, 30, 30))
     # eyes
-    d.ellipse([cx - s * 0.45, cy - s * 0.35, cx - s * 0.2, cy - s * 0.05], fill=(255, 255, 255), outline=(30, 30, 30), width=4)
+    d.ellipse([cx - s * 0.45, cy - s * 0.35, cx - s * 0.2, cy - s * 0.05], fill=(255, 255, 255), outline=(30, 30, 30), width=max(1, int(4 * lw)))
     d.ellipse([cx - s * 0.36, cy - s * 0.25, cx - s * 0.26, cy - s * 0.12], fill=(30, 30, 30))
     if wink:
-        d.arc([cx + s * 0.18, cy - s * 0.3, cx + s * 0.45, cy - s * 0.05], 200, 340, fill=(30, 30, 30), width=6)
+        d.arc([cx + s * 0.18, cy - s * 0.3, cx + s * 0.45, cy - s * 0.05], 200, 340, fill=(30, 30, 30), width=max(1, int(6 * lw)))
     else:
-        d.ellipse([cx + s * 0.2, cy - s * 0.35, cx + s * 0.45, cy - s * 0.05], fill=(255, 255, 255), outline=(30, 30, 30), width=4)
+        d.ellipse([cx + s * 0.2, cy - s * 0.35, cx + s * 0.45, cy - s * 0.05], fill=(255, 255, 255), outline=(30, 30, 30), width=max(1, int(4 * lw)))
     # horns & ears
     d.polygon([(cx - s * 0.6, cy - s * 0.75), (cx - s * 0.75, cy - s * 1.25), (cx - s * 0.4, cy - s * 0.8)], fill=(235, 220, 180), outline=(30, 30, 30))
     d.polygon([(cx + s * 0.6, cy - s * 0.75), (cx + s * 0.75, cy - s * 1.25), (cx + s * 0.4, cy - s * 0.8)], fill=(235, 220, 180), outline=(30, 30, 30))
     # grin
-    d.arc([cx - s * 0.35, cy + s * 0.45, cx + s * 0.35, cy + s * 0.85], 20, 160, fill=(30, 30, 30), width=5)
+    d.arc([cx - s * 0.35, cy + s * 0.45, cx + s * 0.35, cy + s * 0.85], 20, 160, fill=(30, 30, 30), width=max(1, int(5 * lw)))
 
 
 def tex_sign_processing():
-    w, h = 1024, 512
+    # twice the size (soft up close before); the slogan and the small print heavier and darker (the small print was mid-grey 26 px type: a smudge from the yard)
+    S = 2
+    w, h = 1024 * S, 512 * S
     img = Image.new("RGB", (w, h), (235, 235, 225))
     d = ImageDraw.Draw(img)
-    d.rectangle([6, 6, w - 7, h - 7], outline=(200, 40, 40), width=12)
-    smiling_cow(d, 190, 250, 130)
-    centered(d, (340, 40, w - 30, 200), "HAPPY ACRES\nPROCESSING", font(IMPACT, 92), (200, 40, 40), spacing=0)
-    centered(d, (340, 230, w - 30, 360), "\u201cHappy Cows Come\nFrom Happy Acres!\u201d", font(HANDB, 50), (40, 40, 40))
-    centered(d, (340, 380, w - 30, 470), "NO COWS BEYOND THIS POINT (except today)", font(BOLD, 26), (120, 120, 120))
+    d.rectangle([6 * S, 6 * S, w - 7 * S, h - 7 * S], outline=(200, 40, 40), width=14 * S)
+    smiling_cow(d, 190 * S, 250 * S, 130 * S)
+    centered(d, (340 * S, 36 * S, w - 30 * S, 205 * S), "HAPPY ACRES\nPROCESSING", font(IMPACT, 96 * S), (200, 35, 35),
+             spacing=0, stroke=1 * S)
+    centered(d, (340 * S, 222 * S, w - 30 * S, 362 * S), "\u201cHappy Cows Come\nFrom Happy Acres!\u201d",
+             font(HANDB, 54 * S), (30, 30, 30), stroke=1 * S)
+    centered(d, (340 * S, 378 * S, w - 30 * S, 474 * S), "NO COWS BEYOND THIS POINT\n(except today)", font(BOLD, 34 * S),
+             (80, 80, 80), spacing=2 * S, stroke=1)
     return img
 
 
 def tex_sign_cowshed():
-    return sign_board(512, 160, (230, 215, 170), (90, 60, 40), ["COWSHED"], [(IMPACT, 110)], [(90, 60, 40)])
+    return sign_board(1024, 320, (230, 215, 170), (90, 60, 40), ["COWSHED"], [(IMPACT, 220)], [(80, 50, 32)],
+                      strokes=[2])
 
 
 def tex_sign_47():
@@ -966,6 +985,31 @@ def tex_cookbook():
     return img
 
 
+def tex_window_bars():
+    """The barn windows' glass and glazing bars: a cross of white bars on faintly sky-tinted, nearly clear glass.
+    As a texture (not 5 cm boxes) the bars blend smoothly into the glass from far off instead of breaking up into
+    a crawl of white and red pixels when the 3D is drawn small (low graphics). Sized for a 1.6 x 1.0 m window: the
+    bars come out 5 cm wide. Where it's clear the colour is still the bar's white, so the mip levels don't darken
+    the bars' edges."""
+    w, h = 512, 320
+    bar = np.array([238, 235, 225], dtype=float)
+    glass = np.array([200, 222, 238], dtype=float)
+    yy, xx = np.mgrid[0:h, 0:w].astype(float)
+    half_v = 0.05 / 1.6 * w / 2
+    half_h = 0.05 / 1.0 * h / 2
+    # coverage of each bar with a one-pixel soft edge
+    cv = np.clip(half_v + 0.5 - np.abs(xx + 0.5 - w / 2), 0, 1)
+    ch = np.clip(half_h + 0.5 - np.abs(yy + 0.5 - h / 2), 0, 1)
+    cov = np.maximum(cv, ch)
+    # the glass: a soft diagonal sheen, barely there
+    sheen = 0.5 + 0.5 * np.sin((xx * 0.8 + yy) / (w + h) * math.pi * 2.0)
+    ga = 0.05 + 0.05 * sheen
+    rgb = glass[None, None, :] * (1 - cov[..., None]) + bar[None, None, :] * cov[..., None]
+    a = np.maximum(cov, ga)
+    img = np.concatenate([rgb, a[..., None] * 255], axis=2)
+    return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGBA")
+
+
 def tex_window():
     """Window glass: sky reflection, two highlight streaks and a white mullion cross."""
     w = h = 128
@@ -996,10 +1040,11 @@ def tex_welcome_mat():
 
 
 def tex_road_sign_steak():
-    img = Image.new("RGB", (512, 256), (30, 110, 60))
+    img = Image.new("RGB", (1024, 512), (30, 110, 60))
     d = ImageDraw.Draw(img)
-    d.rectangle([8, 8, 503, 247], outline=(255, 255, 255), width=6)
-    centered(d, (10, 10, 502, 246), "\u2191 FREEDOM  12\n\u2193 HAPPY ACRES  0", font(BOLD, 44), (255, 255, 255))
+    d.rectangle([16, 16, 1007, 495], outline=(255, 255, 255), width=12)
+    centered(d, (30, 30, 994, 482), "\u2191 FREEDOM  12\n\u2193 HAPPY ACRES  0", font(BOLD, 96), (255, 255, 255),
+             spacing=20, stroke=2)
     return img
 
 
@@ -1201,7 +1246,7 @@ def tex_sign_deerstand():
     d = ImageDraw.Draw(img)
     for y in range(0, 184, 46):
         d.line([(0, y), (256, y)], fill=(120, 90, 55), width=3)
-    centered(d, (8, 8, 248, 176), "DEER STAND\nDO NOT SHAKE\n-C", font(IMPACT, 40), (245, 240, 225), spacing=2)
+    centered(d, (8, 8, 248, 176), "DEER STAND\nDO NOT SHAKE\n-C", font(IMPACT, 40), (250, 246, 232), spacing=2, stroke=1)
     return img
 
 
@@ -1209,10 +1254,10 @@ def tex_plant_board():
     img = Image.new("RGB", (768, 320), (245, 245, 240))
     d = ImageDraw.Draw(img)
     d.rectangle([6, 6, 761, 313], outline=(30, 120, 60), width=10)
-    centered(d, (20, 20, 748, 110), "THIS PLANT HAS GONE", font(BOLD, 44), (40, 40, 40))
+    centered(d, (20, 20, 748, 110), "THIS PLANT HAS GONE", font(BOLD, 46), (30, 30, 30), stroke=1)
     d.rectangle([254, 118, 514, 214], fill=(25, 25, 25))
     centered(d, (254, 118, 514, 214), "4,212", font(IMPACT, 80), (240, 220, 60))
-    centered(d, (20, 222, 748, 300), "DAYS WITHOUT AN INCIDENT", font(BOLD, 44), (40, 40, 40))
+    centered(d, (20, 222, 748, 300), "DAYS WITHOUT AN INCIDENT", font(BOLD, 46), (30, 30, 30), stroke=1)
     return img
 
 
@@ -1397,7 +1442,7 @@ def all_textures():
         "tiles_bath": tex_tiles_bath, "wall_bath": tex_wall_bath, "carpet_house": tex_carpet_house, "quilt": tex_quilt,
         "upholstery": tex_upholstery, "books": tex_books, "keyboard": tex_keyboard,
         "painting_barn": tex_painting_barn,
-        "welcome_mat": tex_welcome_mat, "window": tex_window, "road_sign": tex_road_sign_steak, "atlas": tex_atlas,
+        "welcome_mat": tex_welcome_mat, "window": tex_window, "window_bars": tex_window_bars, "road_sign": tex_road_sign_steak, "atlas": tex_atlas,
     }
     for name, fn in ICONS.items():
         t["icon_" + name] = fn

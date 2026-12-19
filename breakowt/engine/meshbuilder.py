@@ -186,8 +186,15 @@ class MeshBuilder:
                 if uv_mode == "world" and abs(nrm[1]) > 0.5:
                     uu, vv = wv[:, 0], wv[:, 2]
                 elif uv_mode == "world":
+                    # the same world position gets the same u on every box facing the same way, so the boards of
+                    # wall pieces side by side (round a window, under a gable) line up. (The face's own mirroring
+                    # was applied to the box's local offset only, so faces looking +x or -z restarted the
+                    # pattern, mirrored, at every piece.)
                     base = np.array(pos, dtype=np.float64)
-                    uu = uu + (base[0] if abs(nrm[2]) > 0.5 else base[2])
+                    if abs(nrm[2]) > 0.5:
+                        uu = uu + base[0] * nrm[2]
+                    else:
+                        uu = uu + base[2] * (-nrm[0])
                     vv = vv + base[1]
                 uvf = np.stack([uu * uv_density, vv * uv_density], axis=1)
             verts.append(wv)

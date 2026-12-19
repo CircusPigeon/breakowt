@@ -90,6 +90,39 @@ uniform float u_shadow_texel;
 in vec4 shadow_coord;
 out vec4 frag;
 
+// Low graphics draws no shadow map, and without one the sun lit the inside of every building as if it had no roof:
+// half the barn's walls in full sun next to the other half in shade, the bathroom floor glaring white. The world
+// hands over each building's inside, up to the middle of its roof sheets (World.indoor_boxes); with no map, a point
+// in one gets no direct sun. r = x0, x1, z0, z1 of the inside. q = floor, eave height, roof rise, roof kind (0 flat
+// at the eave, 1 ridge along x, 2 ridge along z, 3 a lean-to rising toward x0). b = where a gambrel's slope breaks:
+// the fraction of the way from the ridge to the wall, and the height there (0, 0 for a plain slope).
+uniform vec4 u_rooms[8];
+uniform vec4 u_room_q[8];
+uniform vec4 u_room_b[8];
+float indoor_sun() {
+    for (int i = 0; i < 8; i++) {
+        vec4 r = u_rooms[i];
+        vec4 q = u_room_q[i];
+        if (wpos.x > r.x && wpos.x < r.y && wpos.z > r.z && wpos.z < r.w && wpos.y > q.x) {
+            float top = q.y;
+            if (q.w > 2.5) {
+                top += q.z * (r.y - wpos.x) / (r.y - r.x);
+            } else if (q.w > 0.5) {
+                // 0 at the ridge, 1 at the wall
+                float d = q.w < 1.5 ? abs(wpos.z - (r.z + r.w) * 0.5) / ((r.w - r.z) * 0.5)
+                                    : abs(wpos.x - (r.x + r.y) * 0.5) / ((r.y - r.x) * 0.5);
+                vec4 b = u_room_b[i];
+                if (b.x > 0.0)
+                    top += d > b.x ? b.y * (1.0 - d) / (1.0 - b.x) : b.y + (q.z - b.y) * (b.x - d) / b.x;
+                else
+                    top += q.z * (1.0 - d);
+            }
+            if (wpos.y < top) return 0.0;
+        }
+    }
+    return 1.0;
+}
+
 #ifdef SHADOWS
 // The sun's depth map is an ordinary RGBA8 texture with depth packed into three bytes, compared by
 // hand. (Panda's own shadow path hands the shader a sampler2DShadow inside the light struct, and
@@ -98,8 +131,9 @@ uniform sampler2D u_shadow_map;
 float occluder(vec2 p) {
     return dot(texture(u_shadow_map, p).rgb, vec3(1.0, 1.0 / 255.0, 1.0 / 65025.0));
 }
-float sun_visibility() {
-    if (u_shadows < 0.5 || shadow_coord.w <= 0.0) return 1.0;
+float sun_visibility(float out_sun) {
+    if (u_shadows < 0.5) return out_sun;
+    if (shadow_coord.w <= 0.0) return 1.0;
     vec3 sc = shadow_coord.xyz / shadow_coord.w;
     float edge = min(min(sc.x, 1.0 - sc.x), min(sc.y, 1.0 - sc.y));
     if (edge <= 0.0 || sc.z >= 1.0) return 1.0;
@@ -132,7 +166,7 @@ float sun_visibility() {
     return mix(1.0, s, smoothstep(0.0, 0.06, edge));
 }
 #else
-float sun_visibility() { return 1.0; }
+float sun_visibility(float out_sun) { return out_sun; }
 #endif
 
 // value-noise lattice hash in exact integer arithmetic (a permutation polynomial mod 289, every step exact in
@@ -190,16 +224,21 @@ void main() {
     float ndl = max(dot(n, u_sun_dir), 0.0);
 #endif
     float hemi = n.y * 0.5 + 0.5;
-    float vis = ndl > 0.0 ? sun_visibility() : 1.0;
+    float out_sun = indoor_sun();
+    float vis = ndl > 0.0 ? sun_visibility(out_sun) : 1.0;
+    // indoors the light from below comes off a floor, not a field: the ground ambient's brightness without its
+    // green, so ceilings and undersides inside aren't olive
+    float inside = 1.0 - out_sun;
+    vec3 amb_ground = mix(u_amb_ground, vec3(dot(u_amb_ground, vec3(0.3333))) * vec3(1.04, 1.0, 0.93), inside);
 #ifdef MAKEOVER
     // warm sun, cool shade: shadows pick up the sky's blue, lit faces a little extra warmth
     vec3 sunc = u_sun_col * vec3(1.05, 1.0, 0.93);
-    vec3 shade = mix(u_amb_ground * vec3(1.05, 1.0, 0.92), u_amb_sky * vec3(0.92, 1.0, 1.12), hemi);
+    vec3 shade = mix(amb_ground * vec3(1.05, 1.0, 0.92), u_amb_sky * vec3(0.92, 1.0, 1.12), hemi);
     vec3 light = shade + sunc * ndl * vis;
     // bounce light from the ground onto the undersides of things
-    light += u_amb_ground * vec3(0.35, 0.4, 0.2) * clamp(-n.y, 0.0, 1.0) * lit_k;
+    light += amb_ground * mix(vec3(0.35, 0.4, 0.2), vec3(0.32, 0.31, 0.28), inside) * clamp(-n.y, 0.0, 1.0) * lit_k;
 #else
-    vec3 light = mix(u_amb_ground, u_amb_sky, hemi) + u_sun_col * ndl * vis;
+    vec3 light = mix(amb_ground, u_amb_sky, hemi) + u_sun_col * ndl * vis;
 #endif
     // contact shadow where upright surfaces meet the ground
     float ao = mix(0.62, 1.0, smoothstep(0.0, 0.85, wpos.y));
@@ -251,7 +290,7 @@ void main() {
         vec3 sky = mix(u_sky_hor, u_sky_top, clamp(R.y * 1.6, 0.0, 1.0));
         col = mix(col, sky, 0.18 + 0.6 * fres);
         float spec = pow(max(dot(R, u_sun_dir), 0.0), 180.0);
-        col += u_sun_disc * spec * 2.2 * u_water * sun_visibility();
+        col += u_sun_disc * spec * 2.2 * u_water * sun_visibility(out_sun);
     }
     col = tonemap(col);
     float dist = length(wpos - u_cam);
@@ -569,6 +608,7 @@ class Environment:
         for i in range(6):
             live.set("u_lamp_pos", PVec4(0, 0, 0, 0), i)
             live.set("u_lamp_col", PVec4(0, 0, 0, 0), i)
+        self.set_indoor_boxes([])
         self.state = dict(PRESETS["morning"])
         self.state["sun_vec"] = sun_vector(*self.state["sun"])
         self._from = None
@@ -592,6 +632,21 @@ class Environment:
             no_shadow(self.motes.np)
         self.set_shadows(shadows)
         self._apply()
+
+    def set_indoor_boxes(self, rooms):
+        """Up to 8 building insides, each (x0, x1, z0, z1, floor, eave, rise, kind, break_d, break_h): the sun
+        doesn't reach them when there's no shadow map, and their light from below is a floor's, not a field's (see
+        indoor_sun in the fragment shader)."""
+        r, q, bk = PTA_LVecBase4f(), PTA_LVecBase4f(), PTA_LVecBase4f()
+        for i in range(8):
+            b = tuple(rooms[i]) if i < len(rooms) else (0,) * 10
+            b = b + (0,) * (10 - len(b))
+            r.push_back(PVec4(*b[:4]))
+            q.push_back(PVec4(*b[4:8]))
+            bk.push_back(PVec4(b[8], b[9], 0, 0))
+        self.render.set_shader_input("u_rooms", r)
+        self.render.set_shader_input("u_room_q", q)
+        self.render.set_shader_input("u_room_b", bk)
 
     def set_shadows(self, on, size=None, every=None):
         """Sun shadows on/off; size is the map's resolution, every how often (in frames) it's redrawn."""

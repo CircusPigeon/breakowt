@@ -160,11 +160,71 @@ DEFAULT_TEXT = {
 }
 
 
+_CRISP_DONE: set = set()
+
+
+def crisp_sign_texture(t, aniso=8, lod_bias=-0.35):
+    """Sampling for lettering: the texture's mipmap levels made here (each shrunk from the full image with a Lanczos
+    filter and given a light unsharp mask) instead of the driver's box-filtered ones, anisotropic filtering for signs
+    seen at an angle, and a small negative LOD bias so a level is picked a little later. With the driver's mips,
+    plain trilinear filtering and no anisotropy, sign text went to mush well before it was too small to read."""
+    if t is None:
+        return t
+    pt = t._texture
+    if pt.getName() in _CRISP_DONE:
+        return t
+    _CRISP_DONE.add(pt.getName())
+    try:
+        import io
+        from PIL import Image, ImageFilter
+        from panda3d.core import LoaderOptions, PNMImage, SamplerState, StringStream
+        path = getattr(t, "path", None)
+        if path is None:
+            return t
+        src = Image.open(path)
+        src = src.convert("RGBA" if pt.getNumComponents() == 4 else "RGB")
+        w, h = src.size
+        if (pt.getXSize(), pt.getYSize()) != (w, h):
+            return t                        # resized on load (power-of-two rules): leave it to the driver
+        def pnm_of(im):
+            buf = io.BytesIO()
+            im.save(buf, "PNG")
+            pnm = PNMImage()
+            pnm.read(StringStream(buf.getvalue()), "level.png")
+            return pnm
+        # level 0 again from the file (Panda may already have let go of the RAM copy after uploading it), then the
+        # rest; kept in RAM so they survive the texture being re-uploaded (a new window, a resize)
+        pt.load(pnm_of(src), 0, 0, LoaderOptions())
+        pt.setKeepRamImage(True)
+        n, lw, lh = 0, w, h
+        while True:
+            n += 1
+            lw, lh = max(1, lw // 2), max(1, lh // 2)
+            im = src.resize((lw, lh), Image.LANCZOS)
+            if min(lw, lh) >= 8:
+                im = im.filter(ImageFilter.UnsharpMask(radius=0.8, percent=45, threshold=0))
+            pt.load(pnm_of(im), 0, n, LoaderOptions())
+            if lw == 1 and lh == 1:
+                break
+        sm = SamplerState(pt.getDefaultSampler())
+        sm.setMinfilter(SamplerState.FT_linear_mipmap_linear)
+        sm.setMagfilter(SamplerState.FT_linear)
+        sm.setAnisotropicDegree(aniso)
+        sm.setLodBias(lod_bias)
+        pt.setDefaultSampler(sm)
+    except Exception as e:  # noqa: BLE001 - purely visual: keep the plain texture
+        print("[breakowt] sign mipmaps skipped:", e, flush=True)
+    return t
+
+
 class Door:
     """A hinged door/gate with a collider that follows its open state."""
 
     def __init__(self, world, key, hinge, length, along="x", sign=1, height=2.2, thick=0.12, y0=0.0,
-                 texture="wood", color=C_WHITE, open_angle=100, locked=False, model_fn=None):
+                 texture="wood", color=C_WHITE, open_angle=100, locked=False, model_fn=None, tex_in=None, in_dir=1):
+        """tex_in: a door painted on the outside only (the barn's): its inner half, on the in_dir side (+1/-1 along
+        the axis the door faces), is a separate slab in that texture, like the walls round it. model_fn then draws
+        only the outer half."""
         self.world = world
         self.key = key
         self.hinge = hinge
@@ -187,6 +247,19 @@ class Door:
             else:
                 mb.box((0, height / 2, sign * length / 2), (thick, height, length), color=color, uv_density=0.6)
         self.ent = Entity(parent=self.pivot, model=mb.build(), texture=tex(texture), shader=FARM_SHADER)
+        if tex_in:
+            # the inside: plain boards (the same brown as the barn's inner walls) with two ledger battens across
+            im = MeshBuilder()
+            h = thick / 2
+            for y_, hh, d, col in ((height / 2, height, h, color), (height * 0.22, 0.18, h + 0.05, (0.8, 0.74, 0.68, 1)),
+                                   (height * 0.78, 0.18, h + 0.05, (0.8, 0.74, 0.68, 1))):
+                run = length if hh == height else length - 0.16
+                c = in_dir * d / 2
+                if along == "x":
+                    im.box((sign * length / 2, y_, c), (run, hh, d), color=col, uv_density=0.6)
+                else:
+                    im.box((c, y_, sign * length / 2), (d, hh, run), color=col, uv_density=0.6)
+            self.ent_in = Entity(parent=self.pivot, model=im.build(), texture=tex(tex_in), shader=FARM_SHADER)
         x, z = hinge
         if along == "x":
             x0, x1 = sorted((x, x + sign * length))
@@ -273,7 +346,9 @@ class Pushable:
             mb.box((0, sy, 0), (w + 0.02, 0.1, d + 0.02), color=dark, uv_density=0.8)
         for sx in (-1, 1):
             for sz in (-1, 1):
-                mb.box((sx * (w / 2 - 0.04), h / 2, sz * (d / 2 - 0.04)), (0.1, h, 0.1), color=dark, uv_density=0.8)
+                # a hair taller than the crate: flush, their tops flickered against its lid
+                mb.box((sx * (w / 2 - 0.04), (h + 0.012) / 2, sz * (d / 2 - 0.04)), (0.1, h + 0.012, 0.1), color=dark,
+                       uv_density=0.8)
         self.ent = Entity(model=mb.build(), texture=tex(texture), shader=FARM_SHADER)
         self.col = None
         self.floor = world.phys.add_floor(0, 0, 0, 0, 0.0, surface="wood")
@@ -396,6 +471,8 @@ class World:
         self.batches: dict[str, MeshBuilder] = defaultdict(MeshBuilder)
         self.entities: list[Entity] = []
         self.sign_list: list = []
+        # every window opening (wall_gaps with a sill), for tools/windowcheck.py
+        self.window_list: list = []
         self.doors: dict[str, Door] = {}
         self.items: dict[str, WorldItem] = {}
         self.pushables: dict[str, Pushable] = {}
@@ -483,6 +560,8 @@ class World:
                 else:
                     self.wall(x0, ga, x0, gb, sill, t, texname, y0, tex_in, inside, color, uv)
                     self.phys.add_box(x0 - t / 2, x0 + t / 2, ga, gb, y0 + sill, y0 + top, sight=False)
+                self.window_list.append(dict(along_x=along_x, at=z0 if along_x else x0, a=ga, b=gb, ys=y0 + sill,
+                                             yt=y0 + top, t=t, inside=inside, framed=frame))
                 if frame:
                     self._window_frame(along_x, z0 if along_x else x0, ga, gb, y0 + sill, y0 + top, t)
             cur = gb
@@ -512,13 +591,21 @@ class World:
         box(mid, yt + fw / 2 - e / 2, w + 2 * fw, fw + e, d)            # head
         box(a - fw / 2 + e / 2, (ys + yt) / 2, fw + e, hgt, d)          # jambs
         box(b + fw / 2 - e / 2, (ys + yt) / 2, fw + e, hgt, d)
-        box(mid, (ys + yt) / 2, 0.05, hgt, 0.05)                # glazing bars: the cross bar a hair thinner, so the
-        box(mid, (ys + yt) / 2, w, 0.05, 0.042)                 # two bars' faces don't fight where they cross
+        # the glass and its cross of glazing bars: one see-through, mipmapped quad in the middle of the wall. The bars
+        # were 5 cm boxes, thinner than a pixel from across the yard when the 3D is drawn small (low graphics, or
+        # auto resolution stepping down), and they broke up into a crawl of white and red as you moved
+        rot = (0, 0, 0) if along_x else (0, 90, 0)
+        pos = (mid, (ys + yt) / 2, at) if along_x else (at, (ys + yt) / 2, mid)
+        self.mb("window_bars").quad(pos, (w, hgt), rot=rot, double=True)
 
     def gable_roof(self, x0, x1, z0, z1, y, rise, texname="shingles", overhang=0.6, thick=0.2, along="x",
-                   end_tex=None, color=C_WHITE, trim="wood_dark", trim_color=C_WHITE, cap=None, cap_color=None):
+                   end_tex=None, color=C_WHITE, trim="wood_dark", trim_color=C_WHITE, cap=None, cap_color=None,
+                   end_in=None, inner=None):
         """trim: boards along the sloped ends and the eaves that cover the sheets' raw edges; cap: a strip
-        over the ridge where the two sheets meet (both left off with None)."""
+        over the ridge where the two sheets meet (both left off with None).
+        The gable ends face outward only. end_in: what they look like from inside, as a second gable on the inner
+        faces of the end walls; inner = (x0, x1, z0, z1) of those inner faces. (The ends used to be one two-sided
+        triangle in end_tex, so the cowshed was barn red up under its roof inside, against brown walls.)"""
         if along == "x":
             half = (z1 - z0) / 2
             cz = (z0 + z1) / 2
@@ -548,8 +635,17 @@ class World:
                     self.mb(cap).box(tuple(p), (w + 0.02, 0.05, 0.42), color=cap_color or C_WHITE,
                                      rot=(s * ang, 0, 0), uv_density=0.4)
             et = end_tex or "wood"
-            for xx in (x0, x1):
-                self.mb(et).poly([(xx, y, z0), (xx, y, z1), (xx, y + rise, cz)], uv_density=0.5)
+            for xx, out in ((x0, -1), (x1, 1)):
+                self.wall_poly(et, [(xx, y, z0), (xx, y, z1), (xx, y + rise, cz)], (out, 0))
+            if end_in and inner is not None:
+                ix0, ix1, iz0, iz1 = inner
+
+                def under(zz):          # the roof's underside over the inner face at zz, a little into the sheet
+                    e = z0 if zz < cz else z1
+                    return y + rise * (1 - abs(zz - cz) / abs(cz - e)) + 0.08
+                for xx, nrm in ((ix0, 1), (ix1, -1)):
+                    self.wall_poly(end_in, [(xx, y, iz0), (xx, y, iz1), (xx, under(iz1), iz1), (xx, y + rise + 0.08, cz),
+                                            (xx, under(iz0), iz0)], (nrm, 0))
         else:
             half = (x1 - x0) / 2
             cx = (x0 + x1) / 2
@@ -562,18 +658,34 @@ class World:
                 self.mb(texname).box((mid_x, mid_y + thick / 2, (z0 + z1) / 2), (L, thick, w), color=color,
                                      rot=(0, 0, -s * ang), uv_density=0.4)
             et = end_tex or "wood"
-            for zz in (z0, z1):
-                self.mb(et).poly([(x0, y, zz), (x1, y, zz), (cx, y + rise, zz)], uv_density=0.5)
+            for zz, out in ((z0, -1), (z1, 1)):
+                self.wall_poly(et, [(x0, y, zz), (x1, y, zz), (cx, y + rise, zz)], (0, out))
 
     def sign(self, texname, pos, size, rot_y=0.0, double=False, emissive=0.0):
         mb = MeshBuilder().quad(pos, size, rot=(0, rot_y, 0), double=double)
-        e = Entity(model=mb.build(), texture=tex(texname), shader=FARM_SHADER)
+        e = Entity(model=mb.build(), texture=crisp_sign_texture(tex(texname)), shader=FARM_SHADER)
         if emissive:
             e.set_shader_input("u_emissive", emissive)
         self.entities.append(e)
         # kept for tools/buildcheck.py, which looks for a surface flush with each sign (it flickers)
         self.sign_list.append((texname, e))
         return e
+
+    def wall_poly(self, texname, pts, normal, uv=0.5, color=C_WHITE):
+        """A flat, one-sided polygon on an axis-aligned wall facing `normal` ((+-1, 0) or (0, +-1) in x, z), with the
+        same world-space board mapping as wall() boxes facing that way, so it carries on their boards seamlessly
+        (a gable end above a wall)."""
+        p = np.asarray(pts, dtype=np.float64)
+        nx, nz = normal
+        if abs(nx) > 0.5:
+            uvs = np.stack([p[:, 2] * (-nx), p[:, 1]], 1) * uv
+        else:
+            uvs = np.stack([p[:, 0] * nz, p[:, 1]], 1) * uv
+        tris = [(0, i + 1, i + 2) for i in range(len(p) - 2)]
+        n3 = np.array((nx, 0.0, nz))
+        if np.cross(p[1] - p[0], p[2] - p[0]) @ n3 < 0:
+            tris = [(a, c, b) for a, b, c in tris]
+        self.mb(texname)._push(p, np.tile(n3, (len(p), 1)), uvs, color, tris, mapped=False)
 
     def add_ia(self, key, pos, radius=0.7, name="", text_key=None, prompt="Examine", reach=2.6, **kw):
         text = DEFAULT_TEXT.get(text_key or key)
@@ -902,6 +1014,8 @@ class World:
 
     # batches that share a texture but need their own draw settings
     BATCH_TEX = {"blades": "white"}
+    # see-through batches: blended, not written to the depth buffer, kept out of the sun's shadow map
+    BATCH_ALPHA = {"window_bars"}
     BATCH_SWAY = {"blades": 0.07, "leaves": 0.012}
 
     # A batch with more than TILE_SPLIT triangles is cut into TILE m squares of the farm, one mesh each. One mesh
@@ -920,6 +1034,11 @@ class World:
                 e = Entity(model=m, texture=tex(self.BATCH_TEX.get(texname, texname)), shader=FARM_SHADER)
                 if texname in self.BATCH_SWAY:
                     e.set_shader_input("u_sway", self.BATCH_SWAY[texname])
+                if texname in self.BATCH_ALPHA:
+                    e.setTransparency(TransparencyAttrib.M_alpha)
+                    e.setDepthWrite(False)
+                    e.setTwoSided(True)
+                    no_shadow(e)
                 self.entities.append(e)
         self.batches.clear()
 
@@ -944,6 +1063,30 @@ class World:
         self.finalize()
         self.build_dynamic()
         self.build_nav()
+        self.set_indoor_boxes()
+
+    def indoor_boxes(self):
+        """Each building's inside, just in from the walls' inner faces (their outer faces stay out) and up to the
+        middle of the roof sheets (their undersides in, their tops out): (x0, x1, z0, z1, floor, eave, rise, kind,
+        break_d, break_h). See Environment.set_indoor_boxes."""
+        out = []
+        # kind: 0 flat, 1 ridge along x, 3 lean-to rising to the west; the barn's gambrel breaks 3.4 m in from the
+        # walls (of 12 to the ridge), 3.6 m up
+        for (x0, x1, z0, z1), t, y0, eave, rise, kind, brk in (
+                (BARN, 0.3, 0.0, 7.1, 5.2, 1, ((12 - 3.4) / 12, 3.6)),
+                (COWSHED, 0.25, 0.0, 4.2 + 0.2, 2.5, 1, (0, 0)),
+                (SHED, 0.2, 0.0, 3.0 + 0.07, (SHED[1] - SHED[0]) * math.tan(math.radians(3.0)), 3, (0, 0)),
+                (COOP_HUT, 0.15, 0.0, 2.2 + 0.15, 1.1, 1, (0, 0)),
+                (HOUSE, 0.25, HOUSE_Y, HOUSE_Y + 3.07, 0.0, 0, (0, 0)),     # up to just into the ceiling
+                (PROC, 0.4, 0.0, 6.0 + 0.05, 0.0, 0, (0, 0))):                # the flat slab's underside is at 5.95
+            k = t / 2 - 0.02
+            out.append((x0 + k, x1 - k, z0 + k, z1 - k, y0 - 0.5, eave, rise, kind) + tuple(brk))
+        return out
+
+    def set_indoor_boxes(self):
+        env = getattr(self.g, "env", None)
+        if env is not None and hasattr(env, "set_indoor_boxes"):
+            env.set_indoor_boxes(self.indoor_boxes())
 
     def build_ground(self):
         def col(x, y, z):
@@ -1098,7 +1241,8 @@ class World:
         # corrugated tin, white trim on the ends and eaves, a ridge cap: the old roof was two bare sheets with
         # their raw edges showing and loud orange rust blotches all over
         self.gable_roof(x0 - 0.2, x1 + 0.2, z0 - 0.2, z1 + 0.2, H, 2.6, "metal_rust", along="x", end_tex="barn_red",
-                        trim="white", trim_color=(0.9, 0.88, 0.82, 1), cap="metal", cap_color=(0.8, 0.8, 0.82, 1))
+                        trim="white", trim_color=(0.9, 0.88, 0.82, 1), cap="metal", cap_color=(0.8, 0.8, 0.82, 1),
+                        end_in="wood_dark", inner=(x0 + 0.125, x1 - 0.125, z0 + 0.125, z1 - 0.125))
         self.mb("hay").ground(x0 + 0.1, z0 + 0.1, x1 - 0.1, z1 - 0.1, y=0.025, uv_density=0.35)
         # between the door's top (3.4) and the eave (4.2), and in front of the doors' faces: it used to hang down
         # over the top of the doors and up into the eave, where the new trim cut its letters off
@@ -1149,7 +1293,10 @@ class World:
                 zf = zz + face * 0.1
                 self.mb(tx).poly([(x1 + 0.1, H, zf), (x0 - 0.1, H, zf), (x0 - 0.1, H + rise + 0.1 * tn, zf)],
                                  uv_density=0.5)
-        self.mb("wood").box((x0, H + rise / 2, (z0 + z1) / 2), (0.2, rise, z1 - z0 + 0.2), uv_density=0.5)
+        # the raised strip of back wall under the high side: boards outside, the inside's dark boards in (it was
+        # light boards right through, a pale band along the top of the dark back wall inside)
+        self.mb("wood").box((x0 - 0.05, H + rise / 2, (z0 + z1) / 2), (0.1, rise, z1 - z0 + 0.2), uv_density=0.5)
+        self.mb("wood_dark").box((x0 + 0.05, H + rise / 2, (z0 + z1) / 2), (0.1, rise, z1 - z0 - 0.2), uv_density=0.5)
         self.mb("floorboards").ground(x0 + 0.1, z0 + 0.1, x1 - 0.1, z1 - 0.1, y=0.03, uv_density=0.5)
         # generator
         gx, gz = -10.4, -24.6
@@ -1166,7 +1313,8 @@ class World:
         for i, (fx_, label) in enumerate([(-9.15, "label_fence"), (-8.7, "label_house"), (-8.25, "label_shed")]):
             self.mb("white").box((fx_, 1.33, fz + 0.06), (0.2, 0.3, 0.05), color=(0.15, 0.15, 0.16, 1))
             fm = MeshBuilder()
-            fm.cylinder((0, -0.11, 0), 0.05, 0.22, color=(0.92, 0.9, 0.84, 1), segs=10)
+            # the body between the brass caps (the caps start where the body does, so their end discs were flush)
+            fm.cylinder((0, -0.105, 0), 0.05, 0.21, color=(0.92, 0.9, 0.84, 1), segs=10)
             for cy in (-0.11, 0.09):
                 fm.cylinder((0, cy, 0), 0.055, 0.025, color=(0.72, 0.6, 0.35, 1), segs=10)
             self.fuses.append(Entity(model=fm.build(), texture=tex("white"), shader=FARM_SHADER,
@@ -1182,7 +1330,8 @@ class World:
         # to the wires (fence line x = -18, wires at 0.45 / 0.8 / 1.15)
         cable = (0.1, 0.1, 0.1, 1)
         cz = gz - 0.2
-        self.mb("white").box(((x0 + gx - 0.7) / 2, 0.9, cz), (gx - 0.7 - x0 + 0.2, 0.05, 0.05), color=cable)
+        # through the wall and out to the drop outside (its cut end sat flush with the wall's outer face)
+        self.mb("white").box(((x0 - 0.15 + gx - 0.7) / 2, 0.9, cz), (gx - 0.7 - x0 + 0.15, 0.05, 0.05), color=cable)
         self.mb("white").box((x0 - 0.13, 0.49, cz), (0.05, 0.86, 0.05), color=cable)
         fx = -17.905                    # east face of a fence post
         self.mb("white").box(((x0 - 0.13 + fx) / 2, 0.05, cz), ((x0 - 0.13) - fx + 0.05, 0.05, 0.05), color=cable)
@@ -1253,23 +1402,27 @@ class World:
             ang = math.degrees(math.atan2(yb - ya, zb - za))
             self.mb("shingles").box(((x0 + x1) / 2, (ya + yb) / 2 + 0.1, (za + zb) / 2), (x1 - x0 + 1.2, 0.2, L + 0.3),
                                     rot=(-ang, 0, 0), uv_density=0.4)
-        # the gable ends: red boards outside; inside, the same shingles as the underside of the roof (it was red
-        # in there too, next to the tiled roof, which looked odd from the loft)
+        # the gable ends: red boards outside; inside, the walls' own brown boards carried on up to the roof (the
+        # same world-space mapping, so the boards run on from the wall below without a seam). They were red inside
+        # once, then shingled, which read as a roof standing on end.
         for xx, s in ((x0, 1), (x1, -1)):
             def gable(x):
                 return [(x, H, z0), (x, H, z1), (x, H + 3.6, z1 - 3.4), (x, H + 5.2, cz), (x, H + 3.6, z0 + 3.4)]
-            out = gable(xx)
-            inn = gable(xx + s * 0.16)
-            self.mb("barn_red").poly(out if s > 0 else out[::-1], uv_density=0.4, double=False)
-            # (warmed a little: facing sideways it catches the sky's blue fill, and came out greyer than the roof)
-            self.mb("shingles").poly(inn[::-1] if s > 0 else inn, color=(1.0, 0.9, 0.58, 1), uv_density=0.4, double=False)
+            self.wall_poly("barn_red", gable(xx), (-s, 0), uv=0.5)
+            # on the wall's inner face (it's 0.3 thick), with its top edge tucked into the roof's underside
+            inn = gable(xx + s * 0.15)
+            inn = [(p[0], p[1] + (0.1 if p[1] > H else 0.0), p[2]) for p in inn]
+            self.wall_poly("wood_dark", inn, (s, 0), uv=0.5)
         self.mb("dirt").ground(x0 + 0.2, z0 + 0.2, x1 - 0.2, z1 - 0.2, y=0.03, uv_density=0.3)
         # hayloft floor
         self.mb("floorboards").box(((x0 + x1) / 2, LOFT_Y - 0.15, (4 + z1) / 2), (x1 - x0 - 0.3, 0.3, z1 - 4),
                                    uv_density=0.5)
         self.phys.add_floor(x0, x1, 4, z1, LOFT_Y, surface="hay")
         for px in (16, 18.6, 25.4, 28):
-            self.box("wood_dark", (px, LOFT_Y / 2, 4.1), (0.3, LOFT_Y, 0.3), collide=True)
+            # up to the loft floor's underside: they used to run up through it, their dark tops flush with the
+            # boards (two textures in one plane, flickering), half of each square showing on the loft floor
+            self.box("wood_dark", (px, (LOFT_Y - 0.3) / 2, 4.1), (0.3, LOFT_Y - 0.3, 0.3))
+            self.phys.add_box_c(px, 4.1, 0.3, 0.3, 0, LOFT_Y)
         # railing along the loft edge (gap at the ramp top). The stretch over the tractor (x 19-25) is
         # Chuck's repair job, held with baling twine: headbutt it and it gives (see DayScripts._loft_rail)
         for ra, rb in ((x0, 19.0), (25.0, 29.3)):
@@ -1279,7 +1432,8 @@ class World:
             self.box("wood", (px, LOFT_Y + 0.45, 4.1), (0.08, 0.9, 0.08))
         rm = MeshBuilder()
         rm.box((0, 0.9, 0), (6.0, 0.1, 0.1), color=(0.85, 0.78, 0.66, 1), rot=(0, 0, 1.5))
-        rm.box((0, 0.5, 0), (6.0, 0.08, 0.08), color=(0.8, 0.72, 0.6, 1), rot=(0, 0, -1))
+        # (a little deeper than the posts it's nailed across: at the same 8 cm their faces were flush and flickered)
+        rm.box((0, 0.5, 0), (6.0, 0.08, 0.095), color=(0.8, 0.72, 0.6, 1), rot=(0, 0, -1))
         for k, px in enumerate((-2.2, -0.8, 0.6, 2.0)):
             rm.box((px, 0.45, 0), (0.08, 0.9, 0.08), color=(0.85, 0.78, 0.66, 1), rot=(0, 0, (-4, 3, -2, 5)[k]))
         for px in (-1.5, 1.3):
@@ -1344,7 +1498,8 @@ class World:
         self.wall(x0, z1, x1, z1, H, 0.15, "wood", inside=inside)
         self.wall(x1, z0, x1, z1, H, 0.15, "wood", inside=inside)
         self.wall_gaps(x0, z0, x0, z1, H, [(-30.2 + COOP_DZ, -28.8 + COOP_DZ, 1.0)], 0.15, "wood", inside=inside)
-        self.gable_roof(x0 - 0.2, x1 + 0.2, z0 - 0.2, z1 + 0.2, H, 1.2, "shingles", along="x", end_tex="wood")
+        self.gable_roof(x0 - 0.2, x1 + 0.2, z0 - 0.2, z1 + 0.2, H, 1.2, "shingles", along="x", end_tex="wood",
+                        end_in="wood", inner=(x0 + 0.075, x1 - 0.075, z0 + 0.075, z1 - 0.075))
         self.mb("wood").box((x0 - 0.9, 0.25, -29.5 + COOP_DZ), (1.8, 0.08, 1.2), rot=(0, 0, 15))
         # run fence (wood posts + translucent chicken wire)
         rx0, rx1, rz0, rz1 = COOP_RUN
@@ -1425,7 +1580,8 @@ class World:
             # a few folds catch the light
             for k in (-1, 1):
                 fx, fz = (px + k * 0.1, pz - nz * 0.03) if along_x else (px - nx * 0.03, pz + k * 0.1)
-                fsz = (0.05, 1.85, 0.04) if along_x else (0.04, 1.85, 0.05)
+                # 2 cm short of the panel at each end (the same height, their tops and bottoms were flush)
+                fsz = (0.05, 1.81, 0.04) if along_x else (0.04, 1.81, 0.05)
                 self.mb("white").box((fx, y + 1.4, fz), fsz, color=tuple(c * 0.85 for c in col[:3]) + (1,))
 
     def _baseboard(self, a0, a1, at, along, gaps=(), y=0.0, col=(0.38, 0.26, 0.17, 1)):
@@ -1599,7 +1755,9 @@ class World:
         self.entities.append(self.house_glass)
         # porch
         px0, px1, pz0, pz1 = 50, 62, 26, 30
-        self.mb("floorboards").box(((px0 + px1) / 2, y / 2, (pz0 + pz1) / 2), (px1 - px0, y, pz1 - pz0), uv_density=0.5)
+        # the deck stops at the foundation's edge (it ran 15 cm over it, the two tops flush: boards and stone flickering)
+        dz1 = pz1 - 0.15
+        self.mb("floorboards").box(((px0 + px1) / 2, y / 2, (pz0 + dz1) / 2), (px1 - px0, y, dz1 - pz0), uv_density=0.5)
         self.phys.add_floor(px0, px1, pz0, pz1, y, surface="wood")
         for ppx in (50.2, 61.8):
             self.box("white", (ppx, y + 1.195, 26.2), (0.18, 2.39, 0.18), color=(0.95, 0.95, 0.92, 1), collide=True)
@@ -1807,7 +1965,8 @@ class World:
         # tiled splashback, broken by the window over the sink
         for za, zb in ((30.2, 34.1), (35.9, 37.95)):
             self.mb("tiles_bath").box((67.855, y + 1.2, (za + zb) / 2), (0.02, 0.55, zb - za), uv_density=1.2)
-        self.mb("tiles_bath").box((67.855, y + 1.0, 35.0), (0.02, 0.15, 1.8), uv_density=1.2)
+        # under the window: from the worktop up to the window's sill trim (it ran up behind the trim, flush with it)
+        self.mb("tiles_bath").box((67.855, y + 0.945, 35.0), (0.02, 0.03, 1.8), uv_density=1.2)
         # sink + faucet
         self.mb("white").box((67.15, y + 0.935, 34.9), (0.62, 0.02, 0.8), color=(0.72, 0.74, 0.76, 1))
         self.mb("white").box((67.15, y + 0.94, 34.9), (0.5, 0.02, 0.66), color=(0.32, 0.34, 0.36, 1))
@@ -1826,7 +1985,8 @@ class World:
         # the stove: white enamel, four burners, knobs on the back panel, an oven door with a window
         stz = 32.6
         self.mb("white").box((67.2, y + 0.46, stz), (1.3, 0.92, 1.28), color=(0.94, 0.93, 0.9, 1))
-        self.mb("white").box((67.2, y + 0.93, stz), (1.26, 0.03, 1.24), color=(0.12, 0.12, 0.13, 1))
+        # (stops at the backguard: it ran through it, their back faces flush)
+        self.mb("white").box((67.17, y + 0.93, stz), (1.2, 0.03, 1.24), color=(0.12, 0.12, 0.13, 1))
         for dx in (-0.25, 0.25):
             for dz in (-0.3, 0.3):
                 self.mb("white").cylinder((67.1 + dx, y + 0.945, stz + dz), 0.14, 0.015, color=(0.25, 0.25, 0.27, 1),
@@ -2340,7 +2500,8 @@ class World:
         mb.box((0, 3.48, 0), (1.8, 0.1, 1.8), color=(0.5, 0.4, 0.27, 1))
         # rails and camouflage panels on three sides; the south side, toward the yard, is open
         for (px, pz, lx, lz) in [(0, 0.86, 1.7, 0.05), (-0.86, 0, 0.05, 1.7), (0.86, 0, 0.05, 1.7)]:
-            mb.box((px, 4.0, pz), (lx, 0.07, lz), color=wd)
+            # the rail a little thicker than the panel under it (as thick, their faces were flush where they meet)
+            mb.box((px, 4.0, pz), (max(lx, 0.07), 0.07, max(lz, 0.07)), color=wd)
             mb.box((px, 3.75, pz), (lx, 0.45, lz), color=(0.33, 0.4, 0.22, 1))
         mb.box((0, 5.25, 0), (2.0, 0.08, 2.0), color=(0.3, 0.36, 0.2, 1))
         # a ladder up the east side
@@ -2398,7 +2559,9 @@ class World:
         self.sign("sign_farm", (0, 5.0, GATE_Z - 0.25), (6.5, 2.4), rot_y=0)
         self.sign("sign_farm", (0, 5.0, GATE_Z + 0.25), (6.5, 2.4), rot_y=180)
         # cattle grid
-        self.mb("white").box((0, -0.05, 82.5), (8.6, 0.1, 4.0), color=(0.08, 0.08, 0.08, 1))
+        # the pit under the bars: its top 1.5 cm above the ground (flush with it, under the gate sign, the grass and
+        # the black flickered through each other)
+        self.mb("white").box((0, -0.035, 82.5), (8.6, 0.1, 4.0), color=(0.08, 0.08, 0.08, 1))
         for k in range(14):
             self.mb("metal").box((-4.2 + k * 0.645, 0.04, 82.5), (0.12, 0.08, 4.0))
         self.colliders["cattle_grid"] = self.phys.add_box(-4.3, 4.3, 80.6, 84.4, 0, 1.6, sight=False, tag="grid")
@@ -2461,7 +2624,9 @@ class World:
             self.add_ia(f"gnome_{i}", (gx, 0.7, gz), 0.5, "Garden gnome", text_key=None)
         # pickup truck parked by the house
         self.pickup = models.pickup_model(position=(74, 0, 36), rotation_y=180)
-        self.colliders["pickup"] = self.phys.add_box_c(74, 36.2, 2.1, 5.0, 0, 2.0)
+        # (the model is PICKUP_SCALE times its drawn size: 2.5 m wide, 6 m long, 2.6 m tall)
+        S = models.PICKUP_SCALE
+        self.colliders["pickup"] = self.phys.add_box_c(74, 36 + 0.36 * S, 2.0 * S, 4.75 * S, 0, 2.0 * S)
         self.add_ia("pickup", (74, 1.2, 36), 1.8, "Pickup truck", reach=3.0)
         # power poles along the driveway
         for pz in (40, 60, 80):
@@ -2586,17 +2751,21 @@ class World:
         bx0 = BARN[0]
 
         def slab(mb, length, height):
-            mb.box((length / 2, height / 2, 0), (length, height, 0.12), color=(1, 1, 1, 1), uv_density=0.4)
+            # the outer (red) half; Door adds the brown inner half (they were red right through, and from inside the
+            # barn that red showed through the windows)
+            mb.box((length / 2, height / 2, -0.03), (length, height, 0.06), color=(1, 1, 1, 1), uv_density=0.4)
             mb.box((length / 2, height / 2, -0.08), (length * 1.1, 0.2, 0.04), color=(0.95, 0.95, 0.92, 1), rot=(0, 0, 52))
             mb.box((length / 2, height / 2, -0.08), (length * 1.1, 0.2, 0.04), color=(0.95, 0.95, 0.92, 1), rot=(0, 0, -52))
         self.doors["barn_left"] = Door(self, "barn_left", (18, BARN[2]), 4.0, along="x", sign=1, height=5.0,
-                                       texture="barn_red", open_angle=105, model_fn=slab)
+                                       texture="barn_red", open_angle=105, model_fn=slab, tex_in="wood_dark")
         self.doors["barn_right"] = Door(self, "barn_right", (26, BARN[2]), 4.0, along="x", sign=-1, height=5.0,
                                         texture="barn_red", open_angle=-105,
-                                        model_fn=_slab_neg)
+                                        model_fn=_slab_neg, tex_in="wood_dark")
         self.add_ia("barn_door", (22, 1.6, BARN[2] - 0.3), 1.6, "Barn doors")
+        def side_slab(mb, length, height):       # outer half, outside is -x
+            mb.box((-0.03, height / 2, length / 2), (0.06, height, length), color=(1, 1, 1, 1), uv_density=0.6)
         self.doors["barn_side"] = Door(self, "barn_side", (bx0, -0.4), 2.2, along="z", sign=1, height=2.4,
-                                       texture="barn_red", open_angle=-100)
+                                       texture="barn_red", open_angle=-100, model_fn=side_slab, tex_in="wood_dark")
         self.add_ia("barn_side", (bx0 - 0.2, 1.2, 0.7), 0.7, "Side door", text_key=None).text = [
             "The barn's side door. It's unlatched. Chuck's security is, as usual, vibes-based."]
         # house doors
@@ -2839,6 +3008,6 @@ def _seg_hits_box(a, b, box, r=0.0):
 
 
 def _slab_neg(mb, length, height):
-    mb.box((-length / 2, height / 2, 0), (length, height, 0.12), color=(1, 1, 1, 1), uv_density=0.4)
+    mb.box((-length / 2, height / 2, -0.03), (length, height, 0.06), color=(1, 1, 1, 1), uv_density=0.4)
     mb.box((-length / 2, height / 2, -0.08), (length * 1.1, 0.2, 0.04), color=(0.95, 0.95, 0.92, 1), rot=(0, 0, 52))
     mb.box((-length / 2, height / 2, -0.08), (length * 1.1, 0.2, 0.04), color=(0.95, 0.95, 0.92, 1), rot=(0, 0, -52))
