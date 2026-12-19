@@ -38,7 +38,24 @@ rounds below, newest first). This file tracks what the game is now.
 - [x] Ending + epilogue cards (the player asked for no credits roll)
 - [x] Automated walkthrough test: every day passes (`tools/walkthrough.py`)
 
-### After the ChatGPT rounds (latest, `main`)
+### Final round: UI consistency (helper-ui)
+- **Headings** (HUD level/day name, title cards, menu and screen titles, the goal line, the title's subtitle) use
+  `ui.HEAD` / `ui.HEAD_SUB` with a drop shadow (`ui.HText`, `txt(..., heading=True)`): a second copy of the text
+  just behind it. Panda's own TextNode shadow drew over the glyphs in the UI's depth setup. The player didn't like
+  the brass-yellow headings; brass stays on frames, highlights and values.
+- **Top-right stack** (`UI._tr_layout`): the co-op compass (`set_compass`, `set_compass_heading`, letters placed
+  by bearing minus camera heading; +z is north), then the counter line (`set_counter`, the old `clover_text`,
+  reusable: in co-op it's co-op's to set, `set_hotbar` leaves it alone), then toasts (`toast_top`).
+- **Key hints** bottom left in both modes (`set_keys_hint`; `game.KEYS_HINT`, `coop.COOP_HINT` / `SOLO_HINT`).
+  **Controls** under both pause menus from one list per mode (`game.CONTROLS`, `coop.COOP_CONTROLS` /
+  `SOLO_CONTROLS`, each row with the raw keys the handler takes) via `UI.open_menu(..., controls=...)`.
+  No Quit game and no Moo-dals on the pause menus; Moo-dals is a button in the title screen's Settings.
+- **Co-op level intro** is single player's black card (`Coop._intro_card`: fade to black, card, fade in), and the
+  host's intro phase lasts `INTRO_SECS` to match; "Level cleared!" dims the farm (`CLEARED_DIM`).
+- The journal's counts line is top right; its paging keys show only with more than one page.
+- Checks: `tools/uicheck.py [W H]` (run at 1280 720 and 960 540); screenshots: `tools/uitour.py OUT [W H]`.
+
+### After the ChatGPT rounds (`main`)
 - **Quitting** goes through `app._leave`: stop all audio, then `os._exit`. A player reported music still playing
   after quitting. It didn't reproduce here (every route exits in about 0.6 s), but during that teardown nothing
   stopped the sound, so a stall on another machine would keep it playing.

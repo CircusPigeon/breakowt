@@ -622,7 +622,9 @@ class UI:
                 lx = min(0.0, (self.R - 0.02 - lab_w / 2) - x) / k
                 txt(e, label, lx, 0.058, 0.85, CREAM, origin=(0, 0))
             self.hot_slots.append(e)
-        self.set_counter(f"Golden Clovers: {clovers}" if clovers else "")
+        if self.g.state != "coop":
+            # single player's Golden Clovers; in co-op the counter line is co-op's own to set (set_counter)
+            self.set_counter(f"Golden Clovers: {clovers}" if clovers else "")
 
     def flash(self, col, dur=0.3):
         self.flash_q.color = C(col[0], col[1], col[2], 0.45)
@@ -1532,6 +1534,11 @@ class UI:
     # ------------------------------------------------------------------
     def update(self, dt):
         self._update_banner(dt)
+        # the counter line can be switched on or off directly (clover_text.enabled): keep the toasts under it
+        sig = (self.compass_on, self.counter_shown())
+        if sig != getattr(self, "_tr_sig", None):
+            self._tr_sig = sig
+            self._tr_layout()
         # dialogue typewriter
         if self.dlg.enabled and self.dlg_shown < len(self.dlg_full):
             before = int(self.dlg_shown)

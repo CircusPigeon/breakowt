@@ -31,11 +31,13 @@ os.environ.setdefault("BREAKOWT_SAVE_DIR", tempfile.mkdtemp(prefix="uicheck_"))
 import harness  # noqa: E402
 
 FAILS = []
+QUIET = [False]         # the layout check's own self-test: its (expected) failures aren't printed
 GLOBAL_KEYS = {"escape", "f3", "f11", "f12"}     # work everywhere; Esc is the menu, F11 is on the title screen
 
 
 def check(ok, what):
-    print(("  ok   " if ok else "  FAIL ") + what, flush=True)
+    if not QUIET[0]:
+        print(("  ok   " if ok else "  FAIL ") + what, flush=True)
     if not ok:
         FAILS.append(what)
     return ok
@@ -162,7 +164,9 @@ def main():
     ui_txt(probe, "Off the edge", window.aspect_ratio / 2 - 0.02, 0.2, 1.0)
     steps(1)
     before = len(FAILS)
+    QUIET[0] = True
     layout_check("(self-test: these two must be caught)", [probe])
+    QUIET[0] = False
     caught = len(FAILS) - before
     del FAILS[before:]
     check(caught == 2, f"the layout check catches overlapping and off-screen text ({caught} of 2)")
