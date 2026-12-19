@@ -482,6 +482,10 @@ def child(args):
     import harness
     app, g = harness.boot(size=window_size(), fps=30)
     setup(app, g, args.child)
+    if args.child == "story":
+        # one lap of the route first, not counted: the day's first minutes (a catch on the way round, its fade)
+        # otherwise land in whichever preset is measured first
+        measure(app, g, "story", args.quality.split(",")[0], len(ROUTES["story"]) * 30, 10)
     gcw = GcWatch()
     results = []
     for q in args.quality.split(","):
