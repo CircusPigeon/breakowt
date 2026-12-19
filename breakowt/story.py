@@ -18,6 +18,7 @@ from .farmer import HEARING, OWN_DOORS, SIGHT_DAY
 from .game import aim_camera
 from .interact import Handler, Interactable
 from .items import ITEMS
+from .stock import STOCK_ITEMS
 from .npc import FRIENDS, HERD_NAMES
 from .ui import C, CREAM, BRASS, DIM, PANEL, PANEL_LIGHT, gradient_quad, makeover_ui, txt
 from . import models
@@ -48,8 +49,22 @@ SHOP = [
     ("tincan", "Mysterious Tin Can", 5, "No refunds."),
     ("shells", "Two Shotgun Shells", 6, "For a gun you don't have yet. Epicowrus doesn't ask what for."),
 ]
-# bought again each time (the rest are yours for good, and come with you into the next playthrough)
-CONSUMABLE = ("coffee", "shells")
+# drunk on the spot, bought again each time. The Rock Pouch is yours for good; the rest (stock.STOCK_ITEMS) go into
+# the stock you share with co-op, and stay there, playthrough after playthrough, until you use them up.
+CONSUMABLE = ("coffee",)
+
+
+def shop_entries(shop, stock, owned):
+    """Epicowrus' shelf for ui.open_shop: (icon key, label, price, description, sold out). Things that go into the
+    shared stock say how many you already have (single player and co-op both sell from here)."""
+    out = []
+    for key, label, price, desc in shop:
+        n = stock.get(key, 0)
+        if n and key in STOCK_ITEMS:
+            label = f"{label}  (you have {n})"
+        out.append((key if key != "rock_pouch" else "rock", label, price, desc, owned(key)))
+    return out
+
 
 # the herd's chatter, Monday to Wednesday: it's all weather
 HERD_LINES = [
@@ -209,6 +224,7 @@ class Story(DayScripts):
         g.stats = {}
         g.inv.items = {}
         g.inv.order = []
+        g.inv.bought = {}
         g.inv.sel = 0
         g.player.has_bell = True
         g.player.set_disguise(False)
@@ -216,6 +232,7 @@ class Story(DayScripts):
         self.talk_i = {}
 
     def new_game(self, day=1):
+        self.g.moodals.refund_attempt()     # whatever a run that never reached its next checkpoint used comes back
         self.reset_run()
         self.canon_before(day)
         self.apply_owned(day)
@@ -226,13 +243,16 @@ class Story(DayScripts):
         already has them)."""
         g = self.g
         for k in g.moodals.owned():
-            if k in CONSUMABLE or self.flags.get(f"shop_{k}"):
+            if k in CONSUMABLE or k in STOCK_ITEMS or self.flags.get(f"shop_{k}"):
                 continue
             self.setf(f"shop_{k}")
             if k == "rock_pouch":
                 self.setf("rock_pouch")
             elif k in ITEMS:
                 g.inv.add(k, silent=True)
+        # bought things: what you carry of them is what's in the stock you share with co-op (found shells stay)
+        g.inv.sync_bought(g.moodals.stock(), STOCK_ITEMS)
+        g.refresh_hotbar()
         for perk in g.moodals.perks():
             if self.flags.get(f"perk_{perk}"):
                 continue
@@ -289,6 +309,8 @@ class Story(DayScripts):
         g.runner.start(go(), name="title_out")
 
     def load_from_save(self, d):
+        # back to the checkpoint (Restart checkpoint, Continue): bought things used since it come back
+        self.g.moodals.refund_attempt()
         self.reset_run()
         self.g.apply_save(d)
         self.apply_owned(int(d.get("day", 1)))
@@ -819,6 +841,10 @@ class Story(DayScripts):
         g.flags.pop("_hiding", None)
         self.hide_overlay()
         g.player.frozen = False
+        if g.player.disguised and g.inv.has("moustache"):
+            # caught in it: that's what the moustache was for, and Chuck keeps it (a bought thing, used up)
+            g.inv.remove("moustache")
+            g.ui.toast("Chuck peeled the moustache off you and kept it.", "moustache")
         g.player.set_disguise(False)
         fn = self._hook("after_caught")
         if fn and fn():
@@ -1067,15 +1093,12 @@ class Story(DayScripts):
         def owned(k):
             if k == "coffee":
                 return bool(self.flags.get("coffee"))
-            if k in CONSUMABLE:
-                return False
+            if k in CONSUMABLE or k in STOCK_ITEMS:
+                return False        # stock items: buy as many as you like, each one's used up when it's used
             return k in g.moodals.owned() or self.done(f"shop_{k}")
 
         def entries():
-            out = []
-            for key, label, price, desc in SHOP:
-                out.append((key if key != "rock_pouch" else "rock", label, price, desc, owned(key)))
-            return out
+            return shop_entries(SHOP, g.moodals.stock(), owned)
 
         def buy(key):
             k = "rock_pouch" if key == "rock" else key
@@ -1086,21 +1109,26 @@ class Story(DayScripts):
                 g.audio.play("blip_lo", vol=0.5)
                 g.ui.toast("Not enough Golden Clovers. Earn Moo-dals.")
                 return
-            transaction = g.moodals.spend(price, k, keep=k not in CONSUMABLE,
-                                         run_id=self.flags["_run_id"], day=g.day)
-            if not transaction:
-                return
-            if k not in CONSUMABLE:
-                self.setf(f"shop_{k}")
+            if k in STOCK_ITEMS:
+                # into the stock you share with co-op, and into your mouth
+                n = g.moodals.buy_item(price, k)
+                if not n:
+                    return
+                g.inv.add(k, n, bought=True)
+            else:
+                transaction = g.moodals.spend(price, k, keep=k not in CONSUMABLE,
+                                             run_id=self.flags["_run_id"], day=g.day)
+                if not transaction:
+                    return
+                if k not in CONSUMABLE:
+                    self.setf(f"shop_{k}")
+                if k == "rock_pouch":
+                    self.setf("rock_pouch")
+                    g.ui.toast("Rock Pouch: carry up to 6 rocks", "rock")
+                else:
+                    self.apply_purchases(silent=False)
             g.stats["bought"] = g.stats.get("bought", 0) + 1
             g.audio.play("clover", vol=0.6)
-            if k == "rock_pouch":
-                self.setf("rock_pouch")
-                g.ui.toast("Rock Pouch: carry up to 6 rocks", "rock")
-            elif k in CONSUMABLE:
-                self.apply_purchases(silent=False)
-            else:
-                g.inv.add(k)
             g.refresh_hotbar()
             reopen()
 

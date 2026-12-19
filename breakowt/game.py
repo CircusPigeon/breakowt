@@ -374,7 +374,9 @@ class Game(Entity):
         """Recover temporary world items when a checkpoint rebuilds the day."""
         inventory = self.inv.to_dict()
         recover = {key for key in REUSABLE if f"dropped_{key}" in self.world.items}
-        recover.update(p.kind for p in self.player.projectiles if p.alive and p.kind in REUSABLE)
+        # (a bought one in the air is already used up: it won't land as a thing to pick up again)
+        recover.update(p.kind for p in self.player.projectiles if p.alive and p.kind in REUSABLE
+                       and not getattr(p, "bought", False))
         if self.story.radio_on:
             recover.add("radio")
         for key in sorted(recover):
@@ -392,10 +394,19 @@ class Game(Entity):
              "max_day": max(self.day, prev.get("max_day", 1))}
         try:
             write_json(SAVE_DIR / "save.json", d)
-            return True
         except OSError as error:
             self.save_failed("progress", error)
             return False
+        # past a checkpoint: bought things used since the last one stay used (restarting gives back only what's
+        # been used since this one)
+        self.moodals.commit_attempt()
+        return True
+
+    def on_bought_used(self, key, n):
+        """Inventory.remove used up n bought ones of key: they leave the profile's shared stock."""
+        moodals = getattr(self, "moodals", None)
+        if moodals is not None:
+            moodals.use_bought(key, n)
 
     def load_save(self):
         return read_json(SAVE_DIR / "save.json")
@@ -1383,8 +1394,8 @@ class Game(Entity):
         if self.story.use_item(sel):
             return
         if sel in THROWABLE:
-            if p.throw(sel):
-                self.inv.remove(sel)
+            if p.throw(sel) and self.inv.remove(sel):
+                p.projectiles[-1].bought = True     # a bought one is used up: it lands, but not to be picked up
             return
         self.examine(ITEMS[sel][1])
 

@@ -3991,7 +3991,12 @@ class DayScripts:
                 allies.update(cluck_t=14.0, loin_t=24.0)
                 have = g.inv.count("shells")
                 if have < start_shells:
-                    g.inv.add("shells", start_shells - have, silent=True)
+                    # bought shells fired in this fight go back in the stock as well as in your mouth
+                    back = g.moodals.unuse_bought("shells", start_shells - have)
+                    if back:
+                        g.inv.add("shells", back, silent=True, bought=True)
+                    if start_shells - have - back > 0:
+                        g.inv.add("shells", start_shells - have - back, silent=True)
                 f.teleport((1.5, 0, 66), 180)
                 f.pose = "idle"
                 p.teleport(0, 0, 76, 180)
