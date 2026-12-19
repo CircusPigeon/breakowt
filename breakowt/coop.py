@@ -2606,7 +2606,6 @@ class Coop:
         shelf = [(k, lab, price, COOP_SHOP_DESC.get(k, desc)) for k, lab, price, desc in SHOP if k in COOP_SHOP]
         g.audio.play(f"moo_{c.voice}_medium_{random.randrange(2)}", vol=0.7, pos=(c.x, 1.5, c.z), rng=40,
                      group="voice")
-        c.bubble(random.choice(["Psst. Golden Clovers only.", "No refunds.", "Two cows, one wallet each."]), life=2.5)
 
         def buy(key):
             k = "rock_pouch" if key == "rock" else key
