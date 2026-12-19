@@ -184,3 +184,8 @@ only send their cow's position and how many times they've mooed.
   catches and the guest's checklist.
 - `tools/solocheck.py`: the solo test mode (swap, follow, the leg up, the plank):
   `xvfb-run -a python tools/solocheck.py SHOT_DIR`.
+- `tools/uicheck.py [W H]`: the HUD, menus and title cards in both modes: the compass (co-op only, turning with
+  the camera), the top-right counter and toasts under it, key hints and controls lists against the input
+  handlers (each listed key pressed), no Quit game / Moo-dals on the pause menus, the black level card, and no
+  text off screen or overlapping. Run at 1280 720 and 960 540. `tools/uitour.py OUT [W H]` takes screenshots of
+  every screen for looking over by eye.
