@@ -22,7 +22,8 @@ through view. For every preset it reports:
     py      CPU ms per frame in the game's Python update (Ursina's update task), split by subsystem below.
     render  CPU ms per frame in Panda's render task on the main thread (cull + draw submission).
     draws   draw calls per frame: geoms the camera's view takes in, plus the UI's and the shadow pass's
-            (counted ourselves by testing every geom's bounds against the view, the way Panda's cull does).
+            (counted ourselves by testing every geom's bounds against the view, the way Panda's cull does; a
+            geom with TransparencyAttrib M_dual, Ursina's default, counts twice: Panda draws it in two passes).
     tris    triangles in view (thousands), nodes = scene graph nodes Panda walks each frame.
     states  render states Panda throws away per frame (state churn: each was made, and composed, for nothing).
 
@@ -68,6 +69,7 @@ class SceneCounter:
         self.app = app
         self.main_mask = BitMask32.bit(0)
         self._tris = {}
+        self.dual_passes = True
 
     def _tri_count(self, geom):
         k = id(geom)
@@ -91,10 +93,16 @@ class SceneCounter:
         frustum.xform(cam_np.getMat(root))           # the view, in root's frame
         draws = tris = nodes = 0
         # a node's bounds are in its parent's frame (they include its own transform), so carry the parent's
-        stack = [(root, root.getParent().getMat(root) if not root.getParent().isEmpty() else None)]
+        # (and the transparency mode they inherit: Panda draws an M_dual geom twice, an opaque and a blended pass)
+        from panda3d.core import TransparencyAttrib
+        dual = TransparencyAttrib.M_dual
+        stack = [(root, root.getParent().getMat(root) if not root.getParent().isEmpty() else None, 0)]
         while stack:
-            np, pmat = stack.pop()
+            np, pmat, tmode = stack.pop()
             node = np.node()
+            ta = node.getState().getAttrib(TransparencyAttrib)
+            if ta is not None:
+                tmode = ta.getMode()
             nodes += 1
             if node.isOverallHidden() or not ((node.getDrawControlMask() & ~node.getDrawShowMask()) & mask).isZero():
                 continue
@@ -110,12 +118,14 @@ class SceneCounter:
             if isinstance(node, GeomNode):
                 for i in range(node.getNumGeoms()):
                     g = node.getGeom(i)
-                    draws += 1
-                    tris += self._tri_count(g)
+                    ga = node.getGeomState(i).getAttrib(TransparencyAttrib)
+                    passes = 2 if (ga.getMode() if ga is not None else tmode) == dual and self.dual_passes else 1
+                    draws += passes
+                    tris += self._tri_count(g) * passes
             if node.getNumChildren():
                 mat = np.getMat(root)
                 for i in range(node.getNumChildren()):
-                    stack.append((np.getChild(i), mat))
+                    stack.append((np.getChild(i), mat, tmode))
         return draws, tris, nodes
 
     def count(self, game):
@@ -131,7 +141,9 @@ class SceneCounter:
         sd = st = 0
         if env.shadows and env.sun_np is not None:
             from breakowt.engine.shading import SHADOW_MASK
+            self.dual_passes = False        # the sun camera's state turns transparency off: one pass each
             sd, st, _ = self._walk(app.render, env.sun_np, env.sun_lens, SHADOW_MASK)
+            self.dual_passes = True
             sd /= max(1, env.shadow_every)          # redrawn every Nth frame
             st /= max(1, env.shadow_every)
         post = 1 if game.postfx is not None else 0

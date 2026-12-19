@@ -79,6 +79,9 @@ def create_app(windowed=False, offscreen=False, size=None, msaa=True):
         from . import fastloop
         fastloop.install(app)       # Ursina's update task without the walk over every static mesh
         fastloop.install_enabled()  # and `enabled = <what it already is>` without re-stashing the node
+    if os.environ.get("BREAKOWT_OPAQUE", "1") != "0":
+        from . import opaque
+        opaque.install(app)         # opaque things drawn once, not in Ursina's two transparency passes
     for name in ("entity_counter", "fps_counter", "collider_counter", "exit_button", "cog_button"):
         ov = getattr(window, name, None)
         if ov is not None:

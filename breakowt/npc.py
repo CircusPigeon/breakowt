@@ -295,7 +295,7 @@ def _merged_copy(model):
     flattenStrong() can't do the merging: each Ursina entity carries its own ShaderAttrib, so Panda won't merge
     the parts even though they share shader and texture."""
     import os
-    from panda3d.core import GeomNode, ShaderAttrib
+    from panda3d.core import GeomNode, ShaderAttrib, TransparencyAttrib
     from ursina import destroy
     was = os.environ.get("BREAKOWT_LOWPOLY")
     os.environ["BREAKOWT_LOWPOLY"] = "1"
@@ -333,6 +333,9 @@ def _merged_copy(model):
                 if inp.getName():
                     far.setShaderInput(inp)
     destroy(plain)
+    from .engine import opaque
+    if far.getTransparency() == TransparencyAttrib.M_dual and opaque.nodepath_opaque(far):
+        far.setTransparency(TransparencyAttrib.M_none)   # the copied state's M_dual drew it twice (engine/opaque.py)
     far.flattenStrong()     # now that it's one node with one state: pool the vertices, one Geom
     return far
 

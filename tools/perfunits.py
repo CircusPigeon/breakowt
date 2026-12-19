@@ -125,6 +125,52 @@ def main():
     check(e1.isStashed(), "a disabled entity that got unstashed behind Ursina's back is stashed again")
     destroy(parent)
 
+    # ------------------------------------------------------------------ opaque things drawn once
+    from panda3d.core import TransparencyAttrib
+    from breakowt.engine import opaque
+    from ursina import camera, color as ucolor
+    M_DUAL, M_NONE = TransparencyAttrib.M_dual, TransparencyAttrib.M_none
+    world = [e for e in scene.entities if e.getTop() == app.render and getattr(e, "_model", None) is not None
+             and not e._model.isEmpty()]
+    n_opq = sum(1 for e in world if e._model.getTransparency() == M_NONE)
+    check(n_opq > 300, f"the farm's opaque meshes are drawn in one pass: {n_opq} of {len(world)} world models")
+    glassy = [e for e in world if getattr(e, "_color", None) is not None and e._color[3] < 1.0]
+    check(glassy and all(e._model.getTransparency() != M_NONE for e in glassy),
+          f"everything with a see-through colour keeps its blending ({len(glassy)})")
+
+    def tex(alpha):
+        from PIL import Image as PImage
+        from ursina import Texture as UTexture
+        return UTexture(PImage.new("RGBA", (4, 4), (128, 150, 180, int(round(alpha * 255)))))
+    solid = Entity(model="cube", texture=tex(1.0))
+    cutout = Entity(model="cube", texture=tex(0.5))
+    faded = Entity(model="cube", color=ucolor.rgba(1, 1, 1, 0.5))
+    chosen = Entity(model="cube")
+    chosen.setTransparency(TransparencyAttrib.M_alpha)
+    hud = Entity(parent=camera.ui, model="quad")
+    harness.step(app, 3)
+    check(solid._model.getTransparency() == M_NONE, "a new opaque entity goes to one pass")
+    check(cutout._model.getTransparency() == M_DUAL, "a texture with see-through texels keeps M_dual")
+    check(faded._model.getTransparency() == M_DUAL, "a see-through colour keeps M_dual")
+    check(chosen._model.getTransparency() == M_DUAL, "an entity the game set a transparency on is left alone")
+    check(hud._model.getTransparency() == M_DUAL, "the UI is left alone")
+    solid.color = ucolor.rgba(1, 1, 1, 0.4)
+    check(solid._model.getTransparency() == M_DUAL, "given a see-through colour later: back to M_dual (it fades)")
+    solid2 = Entity(model="cube")
+    harness.step(app, 2)
+    solid2.texture = tex(0.5)
+    check(solid2._model.getTransparency() == M_DUAL, "given a new texture later: back to M_dual")
+    for e in (solid, cutout, faded, chosen, hud, solid2):
+        destroy(e)
+    fars = [h.far_np for h in g.herd if getattr(h, "far_np", None) is not None]
+    for h in g.herd[:3]:
+        if getattr(h, "far_np", None) is None:
+            from breakowt.npc import _merged_copy
+            h.far_np = _merged_copy(h.model)
+            h.far_np.hide()
+            fars.append(h.far_np)
+    check(fars and all(f.getTransparency() == M_NONE for f in fars), "far-off herd cows: one pass too")
+
     # ------------------------------------------------------------------ HUD text
     from breakowt import ui as ui_mod
     t = ui_mod.txt(g.ui.root, "Level 1 of 4  0:02", 0, 0)
