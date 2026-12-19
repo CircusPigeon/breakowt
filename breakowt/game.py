@@ -71,6 +71,23 @@ QUALITY = {
 }
 QUALITY_NAMES = {"low": "Low", "medium": "Medium", "high": "High"}
 
+# Single player's controls, as the pause menu lists them: (key as shown, what it does, the keys Game.input takes for
+# it; None for held keys and the mouse, which the player reads every frame). tools/uicheck.py presses each one and
+# checks it does something, and that every key Game.input handles is on this list. README's table says the same.
+CONTROLS = [
+    ("WASD", "walk", None), ("Mouse", "look", None), ("Shift", "gallop", None), ("C", "crouch", ("c",)),
+    ("Space", "hop", ("space",)), ("E", "use / talk", ("e",)), ("Left click", "headbutt", ("left mouse down",)),
+    ("Right click", "back-kick", ("right mouse down",)), ("Q", "use what's in your mouth", ("q",)),
+    ("R", "throw", ("r",)), ("M", "moo", ("m",)), ("1-0 / wheel", "pick an item", ("1", "scroll down")),
+    ("Tab", "journal & map", ("tab", "j")), ("H", "hint", ("h",)),
+]
+KEYS_HINT = "[Tab] journal & map    [H] hint"       # the standing reminder, bottom left
+
+
+def control_rows(rows):
+    """(key, what it does) pairs for UI.controls_panel."""
+    return [(k, a) for k, a, _ in rows]
+
 
 def aim_camera(look):
     """Point the (scene-parented) camera at `look`, level, no roll. Ursina's look_at turns the shortest way
@@ -1486,14 +1503,14 @@ class Game(Entity):
         self.state = "paused"
         application.paused = False
         self.audio.music_duck = 0.4
+        # no Quit game here (quitting is the title screen's), and no Moo-dals (they're in the title's Settings);
+        # the controls sit under the menu, as in co-op's
         self.ui.open_menu("PAUSED", [
             ("Resume", self.close_pause),
             ("Settings", lambda: self.ui.open_settings(self._back_to_pause)),
-            ("Moo-dals", lambda: self.ui.open_moodals(self, self._back_to_pause)),
             ("Restart checkpoint", self._restart_checkpoint),
             ("Quit to title", self._quit_to_title),
-            ("Quit game", self._quit_game),
-        ], subtitle=f"{self.day_title}  ·  {self.day_sub}", name="pause")
+        ], subtitle=f"{self.day_title}  ·  {self.day_sub}", name="pause", controls=control_rows(CONTROLS))
 
     def _back_to_pause(self):
         self.ui.close_modal()

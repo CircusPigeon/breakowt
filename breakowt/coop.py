@@ -27,7 +27,7 @@ import random
 import socket
 import traceback
 
-from ursina import Entity, Text, color, destroy, scene
+from ursina import Entity, Text, camera, color, destroy, scene
 
 from . import models, netproto
 from .interact import Interactable
@@ -58,7 +58,7 @@ LEVELS = [
          sky="morning", spawn=(-52.0, -5.0, 180.0),
          friend=(-41.0, -7.0, 240.0),
          line=["The bar's on the inside. Lift it and slide the bolt at the same time.",
-               "Chuck's wire cutters are in the little tool shed by the yard. The back fence is weak where the red "
+               "Chuck's wire cutters are in the little tool shed by the yard. The south fence is weak where the red "
                "ribbon is, past the far end of the dirt yard, and it's live."],
          hints=[["The bar's at one end of the doors and the bolt's at the other.", "One of you on each, at the same time."],
                 ["The big wooden gate out of the pasture has a hook at each post.", "Lean on both at once, one cow at each."],
@@ -101,10 +101,10 @@ LEVEL4 = dict(
     sky="night", spawn=(64.0, -41.0, 90.0),
     friend=(70.0, -46.5, 20.0),
     line=["The truck comes for us at dawn. The back door opens while someone leans on its push bar.",
-          "Chuck has his torch tonight. Your hole in the back fence is still there, but there are cameras out back."],
+          "Chuck has his torch tonight. Your hole in the south fence is still there, but there are cameras out back."],
     hints=[["The back door opens while a cow leans on the push bar.", "One holds it, the other slips out."],
            ["Outside by the door there's a wedge on a lever.", "Hold it till it clunks and the door stays open. Chuck will hear it."],
-           ["The hole's in the back fence by the red ribbon, past the end of the dirt yard. His torch sees far ahead, "
+           ["The hole's in the south fence by the red ribbon, past the end of the dirt yard. His torch sees far ahead, "
             "hardly at all to the sides.", "The cameras can't see through the plant. Moo at one from just out of reach "
             "and it turns to you."]])
 if os.environ.get("BREAKOWT_COOP_L4", "1") == "1":      # BREAKOWT_COOP_L4=0 plays the first three only
@@ -1230,7 +1230,7 @@ BOLT_DRAWN = -1.0
 
 
 def make_ribbon_post(x, z, col=(0.9, 0.2, 0.15, 1)):
-    """A post with a long red rag tied near the top: marks the weak bit of the back fence. It used to be a
+    """A post with a long red rag tied near the top: marks the weak bit of the south fence. It used to be a
     1.2 m stick with a scrap of ribbon you couldn't pick out from across the yard."""
     mb = MeshBuilder()
     mb.box((0, 1.1, 0), (0.12, 2.2, 0.12), color=WOODC, uv_rect=models.WHITE)
@@ -1275,11 +1275,27 @@ class SoloCore:
         pass
 
 
-# the controls: shown in the Esc menu, not on the HUD
-COOP_KEYS = ("WASD move    Mouse look    Shift gallop    C crouch    Space hop\n"
-             "M moo    E pick up / put down / talk    H hint    Esc menu (restart level)")
-SOLO_KEYS = "Tab swap cows    F other cow follows / stays    G other cow moos"
+# the controls, as the Esc menu lists them on the same panel as single player's pause menu: (key as shown, what it
+# does, the keys Coop.input takes for it; None for held keys and the mouse). tools/uicheck.py presses each one and
+# checks it does something, and that every key Coop.input handles is listed.
+COOP_CONTROLS = [
+    ("WASD", "walk", None), ("Mouse", "look", None), ("Shift", "gallop", None), ("C", "crouch", ("c",)),
+    ("Space", "hop", ("space",)), ("E", "pick up / put down / talk", ("e",)), ("Q", "throw", ("q", "r")),
+    ("M", "moo", ("m",)), ("1-0 / wheel", "pick an item", ("1", "scroll down")), ("H", "hint", ("h",)),
+    ("Enter", "skip Moocrates' line", ("enter", "left mouse down")),
+]
+SOLO_CONTROLS = [("Tab", "swap cows", ("tab",)), ("F", "other cow follows / stays", ("f",)),
+                 ("G", "other cow moos", ("g",))]
+# the standing reminder in the bottom-left corner, where single player has "[Tab] journal & map    [H] hint"
+COOP_HINT = "[H] hint    [M] moo    [Esc] menu"
+SOLO_HINT = "[Tab] swap cows    [H] hint    [M] moo    [Esc] menu"
 FOLLOW_GAP = 2.2            # how far behind you the other cow walks, along the way you went
+# a level's title card, as single player's day card: fade to black, the title on black, fade back in
+CARD_FADE_OUT = 0.35
+CARD_SECS = 3.2
+CARD_FADE_IN = 0.8
+INTRO_SECS = CARD_FADE_OUT + CARD_SECS + CARD_FADE_IN
+CLEARED_DIM = 0.55          # how dark the farm goes behind "Level cleared!"
 
 
 class Coop:
@@ -1421,7 +1437,8 @@ class Coop:
         g.ui.show_hud(True)
         g.ui.set_health(0, 0, False)
         g.ui.clover_text.enabled = True       # your Golden Clovers, where single player shows them: co-op earns and spends them too
-        g.ui.keys_hint.enabled = False       # the controls are in the Esc menu
+        g.ui.set_keys_hint(SOLO_HINT if self.solo else COOP_HINT)
+        g.ui.set_compass(True)              # co-op talks about the south fence: a compass, top right
         g.ambience("day")
         g.audio.music_play("music_title", 0.5, fade=2.0)
         if self.host:
@@ -1469,8 +1486,13 @@ class Coop:
         g.ui.set_center_text("")
         g.ui.set_suspicion(0.0, "")
         g.ui.set_prompt(None)
-        g.ui.keys_hint.enabled = True
+        from .game import KEYS_HINT
+        g.ui.set_keys_hint(KEYS_HINT)
+        g.ui.set_compass(False)
         g.ui.toast_root.enabled = True
+        g.runner.stop("coop_card")
+        g.runner.stop("coop_cleared")
+        g.ui.title_card("", "", 0)
         if self.inv_saved is not None:
             g.inv.from_dict(self.inv_saved)
             g.refresh_hotbar()
@@ -2761,34 +2783,24 @@ class Coop:
 
     # ---------------------------------------------------------------- the Esc menu
     def open_menu(self):
-        """Like single player's pause menu, with the controls under it. Online the game carries on underneath
-        (the others are still playing); practising alone, it waits for you."""
-        from ursina import Text
+        """Single player's pause menu, co-op's way: the same layout and the same controls panel under it (with
+        co-op's keys). Online the game carries on underneath (the others are still playing); practising alone, it
+        waits for you. No Quit game (that's the title screen's) and no Moo-dals (the title's Settings)."""
+        from .game import control_rows
         g = self.g
         ui = g.ui
         L = LEVELS[self.level] if 0 <= self.level < len(LEVELS) else None
         sub = f"Level {self.level + 1}: {L['name']}" if L else "Co-op"
         if not self.solo:
             sub += "  ·  the game keeps going"
-        opts = [("Resume", self.close_menu)]
+        opts = [("Resume", self.close_menu),
+                ("Settings", lambda: ui.open_settings(self._back_to_menu))]
         if self.host and 0 <= self.level < len(LEVELS) and not self.ending:
             opts.append(("Restart level", self._confirm_restart))      # the host restarts it for everyone
-        opts += [("Settings", lambda: ui.open_settings(self._back_to_menu)),
-                 ("Leave co-op", self.leave),
-                 ("Quit game", g._quit_game)]
-        ui.open_menu("MENU", opts, subtitle=sub, name="menu")
+        opts.append(("Leave co-op", self.leave))
+        rows = control_rows(COOP_CONTROLS + (SOLO_CONTROLS if self.solo else []))
+        ui.open_menu("PAUSED" if self.solo else "MENU", opts, subtitle=sub, name="menu", controls=rows)
         ui._modal_state["back_cb"] = self.close_menu
-        # the controls, on a panel of their own under the menu
-        from ursina import Quad
-        h = 0.2 + 4 * 0.07
-        lines = ["CONTROLS"] + COOP_KEYS.split("\n") + ([SOLO_KEYS] if self.solo else [])
-        ph = 0.05 + 0.04 * len(lines)
-        top = -h / 2 - 0.02
-        Entity(parent=ui.modal_root, model=Quad(radius=0.02, aspect=0.9 / ph), scale=(0.9, ph), color=color.rgba(0.08, 0.07, 0.06, 0.97),
-               position=(0, top - ph / 2, 0.05))
-        for i, ln in enumerate(lines):
-            Text(ln, parent=ui.modal_root, position=(0, top - 0.035 - i * 0.04, -0.03), origin=(0, 0),
-                 scale=1.0 if i else 0.9, color=color.rgba(0.98, 0.78, 0.25, 1) if i == 0 else color.rgba(0.95, 0.92, 0.85, 1))
 
     def _confirm_restart(self):
         g = self.g
@@ -3540,7 +3552,7 @@ class Coop:
         steps = [("Out of the cowshed: one cow lifts the bar, the other slides the bolt, together", bool(st["cs"])),
                  ("Out of the pasture: one cow at each hook post of the big wooden gate, together", bool(st["gate"])),
                  ("Get Chuck's wire cutters off the back wall of the little tool shed: one cow holds its door", bool(got)),
-                 (f"Cut the back fence by the red ribbon, past the far end of the dirt yard "
+                 (f"Cut the south fence by the red ribbon, past the far end of the dirt yard "
                   f"({int(st['cut'])}/{int(L1_CUT_SECS)} s)", bool(st["cut_done"])),
                  (f"Everyone out through the hole ({out}/{n})", False)]
         notes, stage = {}, None
@@ -3553,7 +3565,7 @@ class Coop:
             steps.insert(2, ("Chuck shut the pasture gate: lean on it, anywhere along it, and one cow lifts it", False))
             notes = {k + 1 if k >= 2 else k: v for k, v in notes.items()}
             stage = 1
-        ob = self._objective("get off the farm through the back fence", steps, notes, stage=stage)
+        ob = self._objective("get off the farm through the south fence", steps, notes, stage=stage)
         return ob, bool(st["cut_done"]) and out == n
 
     def _level2(self, dt, players, n, need):
@@ -3830,10 +3842,10 @@ class Coop:
         steps = [("Out the plant's back door: one cow leans on the push bar inside, the other slips out", bool(outside)),
                  (f"Wedge the back door open from outside: hold the wedge lever by the door "
                   f"({min(int(st['wedge_t']), int(L4_WEDGE_SECS))}/{int(L4_WEDGE_SECS)} s)", bool(st["wedged"])),
-                 (f"Out through the hole in the back fence by the red ribbon, past the end of the yard ({outn}/{n})",
+                 (f"Out through the hole in the south fence by the red ribbon, past the end of the yard ({outn}/{n})",
                   False)]
         notes = {1: ["The cow outside wedges it so the one inside can follow"]} if (outside and inside and not st["wedged"]) else {}
-        ob = self._objective("out through the hole in the back fence before the truck comes", steps, notes,
+        ob = self._objective("out through the hole in the south fence before the truck comes", steps, notes,
                              info=[f"The truck comes at dawn: {tr // 60}:{tr % 60:02d}"])
         return ob, bool(st["wedged"]) and outn == n
 
@@ -4034,7 +4046,7 @@ class Coop:
             if n >= 2 and self.phase_t > 1.0:
                 self._host_level(self.start_lv)
         elif self.phase == "intro":
-            if self.phase_t > 3.0:
+            if self.phase_t > INTRO_SECS:      # the black title card and its fade back in (_intro_card)
                 self._set_phase("play")
         elif self.phase == "clear":
             if self.phase_t > 5.0:
@@ -4153,10 +4165,11 @@ class Coop:
             L = LEVELS[lv]
             if ph in ("intro", "clear", "end"):
                 g.runner.stop("coop_card")
+                g.runner.stop("coop_cleared")
                 g.ui.title_card("", "", 0)
             if ph == "intro":
                 self.last_card = f"Level {lv + 1}: {L['name']}"
-                g.runner.start(g.card(self.last_card, L["sub"], 3.0), name="coop_card")
+                g.runner.start(self._intro_card(self.last_card, L["sub"]), name="coop_card")
             elif ph == "play":
                 self.line_at = self.t + 0.7     # Moocrates speaks once the title's gone, not over it
                 if getattr(self, "join_note", None):
@@ -4166,8 +4179,7 @@ class Coop:
                 g.audio.play("fanfare", vol=0.7)
                 g.audio.play(f"moo_herd_{random.randrange(10)}", vol=0.8)
                 g.player.hop()
-                g.runner.start(g.card("Level cleared!", f"in {_clock(gs.get('tm', 0))}",
-                                      4.5, sting=False), name="coop_card")
+                g.runner.start(self._cleared_card(f"in {_clock(gs.get('tm', 0))}"), name="coop_card")
             elif ph == "end":
                 g.runner.start(self._ending(gs.get("tt", 0), sum(gs.get("cg", {}).values())), name="coop_card")
         f = self.friend
@@ -4354,7 +4366,7 @@ class Coop:
                         self.cutters_ent.rotation = (90, 30, 0)
                 if cb != self.cutters_had:
                     if cb == me:
-                        g.ui.toast("You've got Chuck's wire cutters. Now the back fence by the red ribbon.")
+                        g.ui.toast("You've got Chuck's wire cutters. Now the south fence by the red ribbon.")
                         g.audio.play("ding", vol=0.6)
                     elif cb is not None and cb >= 0:
                         g.ui.toast("The other cow's got the wire cutters.")
@@ -4476,7 +4488,7 @@ class Coop:
                 self.last_wd = wd
                 if wd:
                     g.audio.play("metal_clang", vol=0.9, pos=(78.5, 1.0, -40.5), rng=40)
-                    g.ui.toast("Wedged! The back door's staying open. Now the hole in the back fence.")
+                    g.ui.toast("Wedged! The back door's staying open. Now the hole in the south fence.")
             if self.lever is not None:
                 pl = gs.get("pl") or []
                 want = 35.0 if wd else (0.0 if len(pl) > 1 and pl[1] else -35.0)
@@ -4484,6 +4496,7 @@ class Coop:
         self.carry_mul = 0.6 if carrying_me else 1.0
         self._show_cams(dt, gs.get("cm", []))
         # HUD
+        g.ui.set_compass_heading(camera.world_rotation_y)       # the dial turns with the camera
         L = LEVELS[lv]
         tm = gs.get("tm", 0)
         # (the title font has no middle dot on some systems: it drew as a box between "Co-op" and the name)
@@ -4504,6 +4517,31 @@ class Coop:
                                  0.9)
         else:
             g.ui.set_center_text("")
+
+    def _intro_card(self, big, small):
+        """A level's title, the way single player opens a day (Story._run_day): the screen goes black, the title
+        sits on the black, then the farm fades in. The host's intro phase lasts as long (INTRO_SECS), so the level
+        starts for everyone as the picture comes back; every copy runs this from the same phase change."""
+        g = self.g
+        g.runner.stop("coop_fade")              # the fade-in from the title screen: this card takes over from it
+        if g.ui.fade_alpha < 0.99:
+            yield from g.fade_out(CARD_FADE_OUT)
+        yield from g.card(big, small, CARD_SECS)
+        yield from g.fade_in(CARD_FADE_IN)
+
+    def _cleared_card(self, small):
+        """"Level cleared!" over the farm, dimmed so the words read over a bright sky or a white cow; the next
+        level's intro takes the dim on to black."""
+        g = self.g
+        a0, t = g.ui.fade_alpha, 0.0
+        g.runner.start(g.card("Level cleared!", small, 4.5, sting=False), name="coop_cleared")
+        from ursina import time
+        while t < 0.4:
+            t += time.dt
+            g.ui.set_fade(a0 + (CLEARED_DIM - a0) * min(1.0, t / 0.4))
+            yield None
+        while g.runner.running("coop_cleared"):
+            yield None
 
     def _ending(self, total, caught):
         """Dawn after the last level: the truck rolls in for an empty farm, Chuck finds out, and the cows are

@@ -14,7 +14,9 @@ Title screen → Co-op → **New game** (level 1) or **Level select** (any level
 - Or from a terminal: `python main.py --coop-host` and `python main.py --coop-join 192.168.1.20`
   (`--port 47474` and `--name Bessie` are optional).
 
-The game starts once a second cow has joined. Esc opens the menu (the controls, Settings, Leave co-op).
+The game starts once a second cow has joined. Each level opens on a black title card, as single player's days do.
+The bottom-left corner reminds you of the main keys; Esc opens the menu (Settings, Restart level for the host,
+Leave co-op) with the full controls under it, laid out as in single player's pause menu.
 
 ## Playing from different places
 
@@ -57,7 +59,7 @@ is noise, level 4 is a door you can't hold open alone.
    one end and the bolt at the other, so one cow lifts the bar while the other slides the bolt. The
    pasture gate is barred at two posts far apart; each bar lifts while a cow leans her head on it, and both
    have to be up at the same moment. The bolt cutters are in the tool shed, whose door only stays open while
-   someone stands on the plate outside it, in sight of Chuck's round. The back fence (past the far end of the
+   someone stands on the plate outside it, in sight of Chuck's round. The south fence (past the far end of the
    dirt yard, where a red rag is tied to a post) is electric: it's only
    off while one cow stands on the breaker, and it comes back on a second and a half after she steps off.
    Cutting a live wire zaps you (lost progress, and Chuck hears it). So one cow holds the breaker and moos
@@ -87,7 +89,7 @@ is noise, level 4 is a door you can't hold open alone.
    back door only opens while a cow leans on its push bar inside, so one holds it and the other slips out
    and holds the wedge lever beside the door for three seconds, which props it open for good (Chuck hears
    that). Chuck has his torch tonight: he sees a long way straight ahead and little to the sides. Wait
-   behind the plant till it's pointed away, then everyone out through the hole cut in the back fence on
+   behind the plant till it's pointed away, then everyone out through the hole cut in the south fence on
    level 1. If the truck comes first, you're back in the plant.
 
 After level 4 there's an ending: dawn, the truck rolls in through the main gate for an empty farm, Chuck
@@ -118,7 +120,9 @@ itself, and it rests for ten seconds after.
 - The checklist (top left) shows the level's goal as a header, then its steps in order: each step shows once
   you're on it, is ticked off (shortened to its name) once done, and stays. A step you're back on (the pasture
   gate Chuck shut behind you) shows again. Places are named by what you can see (the little tool shed, the
-  broken bit of fence past the silo), never by compass points. A small gold diamond floats over where the
+  broken bit of fence past the silo, the red ribbon on the south fence). The one compass word, south, matches the
+  small compass in the top-right corner (co-op only), whose letters turn with the camera; the notch on top is the
+  way you're facing. A small gold diamond floats over where the
   current step happens once you're more than 8 m from it, and an arrow at the edge of the screen points to it
   while it's out of view.
 - The spots to stand on are trampled patches; what they work moves when someone's there (a gate bar lifts,
@@ -180,3 +184,8 @@ only send their cow's position and how many times they've mooed.
   catches and the guest's checklist.
 - `tools/solocheck.py`: the solo test mode (swap, follow, the leg up, the plank):
   `xvfb-run -a python tools/solocheck.py SHOT_DIR`.
+- `tools/uicheck.py [W H]`: the HUD, menus and title cards in both modes: the compass (co-op only, turning with
+  the camera), the top-right counter and toasts under it, key hints and controls lists against the input
+  handlers (each listed key pressed), no Quit game / Moo-dals on the pause menus, the black level card, and no
+  text off screen or overlapping. Run at 1280 720 and 960 540. `tools/uitour.py OUT [W H]` takes screenshots of
+  every screen for looking over by eye.

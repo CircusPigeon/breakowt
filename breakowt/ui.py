@@ -18,6 +18,13 @@ BRASS = C(0.98, 0.78, 0.25, 1)
 DIM = C(0.75, 0.72, 0.65, 1)
 RED = C(0.95, 0.3, 0.25, 1)
 GREEN = C(0.5, 0.9, 0.45, 1)
+# Headings and titles (the HUD's level/day name, title cards, menu and screen titles, the goal line): warm white with
+# a soft dark drop shadow, and a pale stone for the line under a title. They used to be brass yellow (BRASS), which
+# the player didn't like; brass stays only on frames, highlights and values (a selected button, a Moo-dal's reward).
+HEAD = C(0.99, 0.96, 0.9, 1)
+HEAD_SUB = C(0.87, 0.82, 0.74, 1)
+HEAD_SHADOW = (0.04, 0.025, 0.015, 0.8)
+HEAD_SHADOW_OFF = 0.075     # a fraction of a line of the text, so the shadow scales with it
 
 SPEAKER_COLORS = {
     "Moocrates": C(0.98, 0.7, 0.45, 1),
@@ -163,8 +170,60 @@ class WText(Text):
     text = property(Text.text_getter, _set_wrapped)
 
 
-def txt(parent, s, x, y, scale=1.0, col=CREAM, origin=(-0.5, 0.5), wrap=None, font=None, z=-0.01, tags=False):
-    t = WText("", parent=parent, position=(x, y, z), scale=scale, color=col, origin=origin, use_tags=tags)
+class HText(WText):
+    """A heading: WText with a soft drop shadow, a second copy of the text just behind it and down-right. (Panda3D's
+    own TextNode shadow drew over the glyphs in the UI's depth setup and made them look hollow.) The copy follows
+    the text, colour (its alpha), font and origin whenever they're set."""
+    _shadow = None
+
+    def _shade(self):
+        sh = self._shadow
+        if sh is None:
+            if not hasattr(self, "text_nodes"):
+                return              # still in Text.__init__
+            sh = self._shadow = WText("", parent=self, use_tags=False, add_to_scene_entities=False)
+            sh.position = (HEAD_SHADOW_OFF * Text.size, -HEAD_SHADOW_OFF * Text.size, 0.002)
+        if getattr(self, "_font", None) is not None and sh.font != self.font:
+            sh.font = self.font
+        if sh.origin != self.origin:
+            sh.origin = self.origin
+        a = self.color[3] if self.color is not None else 1.0
+        r, g, b, sa = HEAD_SHADOW
+        sh.color = C(r, g, b, sa * a)
+        if sh.text != self.text:
+            Text.text_setter(sh, self.text)
+
+    def _set_wrapped(self, value):
+        WText._set_wrapped(self, value)
+        self._shade()
+
+    text = property(Text.text_getter, _set_wrapped)
+
+    def _set_color(self, value):
+        Text.color_setter(self, value)
+        self._shade()
+
+    color = property(lambda self: getattr(self, "_color", None), _set_color)
+
+    def _set_origin(self, value):
+        Text.origin_setter(self, value)
+        if self._shadow is not None:
+            self._shadow.origin = value
+
+    origin = property(Text.origin_getter, _set_origin)
+
+    def _set_font(self, value):
+        Text.font_setter(self, value)
+        if self._shadow is not None:
+            self._shadow.font = value
+
+    font = property(Text.font_getter, _set_font)
+
+
+def txt(parent, s, x, y, scale=1.0, col=CREAM, origin=(-0.5, 0.5), wrap=None, font=None, z=-0.01, tags=False,
+        heading=False):
+    t = (HText if heading else WText)("", parent=parent, position=(x, y, z), scale=scale, color=col, origin=origin,
+                                      use_tags=tags)
     if font:
         t.font = font
     t._wrap_chars = wrap
@@ -196,16 +255,17 @@ class UI:
         self.title_t = 0.0
 
         # --- day header + objectives (top-left)
-        self.day_text = txt(self.hud, "", self.L + 0.03, 0.47, 1.35, BRASS, font=fonts.get("title"))
-        self.day_sub = txt(self.hud, "", self.L + 0.03, 0.425, 0.85, DIM)
-        self.obj_texts = [txt(self.hud, "", self.L + 0.03, 0.38 - i * 0.034, 0.95, CREAM) for i in range(9)]
+        self.day_text = txt(self.hud, "", self.L + 0.03, 0.47, 1.35, HEAD, font=fonts.get("title"), heading=True)
+        self.day_sub = txt(self.hud, "", self.L + 0.03, 0.425, 0.85, HEAD_SUB, heading=True)
+        self.obj_texts = [txt(self.hud, "", self.L + 0.03, 0.38 - i * 0.034, 0.95, CREAM, heading=True)
+                          for i in range(9)]
         self.mk = makeover_ui()
         if self.mk:
             # a soft shade behind the header so it reads over a bright sky, and a brass rule under it
             # it grows with the objectives list (see set_objectives) and fades out at the bottom as well as the
             # right, so no line of text ever sits across its edge
             self.hud_shade = shade_box(self.hud, 0.42, x=self.L, y=0.5, z=0.02, scale=(0.7, 0.2))
-            self.header_rule = Entity(parent=self.hud, model="quad", color=C(0.98, 0.78, 0.25, 0.75),
+            self.header_rule = Entity(parent=self.hud, model="quad", color=C(0.99, 0.96, 0.9, 0.45),
                                       scale=(0.24, 0.0025), x=self.L + 0.15, y=0.402)
 
         # --- crosshair + prompt
@@ -247,10 +307,32 @@ class UI:
         # --- hotbar (bottom-right)
         self.hot_root = Entity(parent=self.hud)
         self.hot_slots = []
-        self.clover_text = txt(self.hud, "", self.R - 0.03, 0.47, 1.0, BRASS, origin=(0.5, 0.5))
+        # the counter line (top right): single player's Golden Clovers; anything else that needs a running count
+        # (set_counter) uses the same element, so it sits under the co-op compass instead of on top of it
+        self.clover_text = txt(self.hud, "", self.R - 0.03, 0.47, 0.95, HEAD_SUB, origin=(0.5, 0.5), heading=True)
 
-        # --- toasts (top-right)
+        # --- compass (top-right, co-op only): N E S W round a little dial, turning with the camera, so "the
+        # south fence" means something; the notch at the top is the way you're looking
+        self.compass_on = False
+        self.compass_heading = None
+        self.compass = Entity(parent=self.hud, enabled=False)
+        d = self.COMPASS_D
+        Entity(parent=self.compass, model=Quad(radius=0.5), color=C(0.99, 0.96, 0.9, 0.35), scale=d + 0.006, z=0.01)
+        Entity(parent=self.compass, model=Quad(radius=0.5), color=C(0.07, 0.06, 0.05, 0.72), scale=d, z=0.005)
+        from ursina import Mesh
+        # the notch: a small cream triangle on the rim, pointing down at the letter for the way you're facing
+        Entity(parent=self.compass, model=Mesh(vertices=[(-0.5, 0.5, 0), (0.5, 0.5, 0), (0, -0.5, 0)],
+                                               triangles=[(0, 2, 1)], static=True),
+               color=C(0.99, 0.96, 0.9, 0.95), scale=(0.014, 0.01), y=d / 2 + 0.002, z=-0.004, double_sided=True)
+        self.compass_letters = {}
+        for b, letter in ((0, "N"), (90, "E"), (180, "S"), (270, "W")):
+            self.compass_letters[b] = txt(self.compass, letter, 0, 0, 0.72, C(1.0, 0.45, 0.35, 1) if b == 0 else CREAM,
+                                          origin=(0, 0), font=fonts.get("ui"), z=-0.003, heading=True)
+        self.set_compass_heading(0.0)
+
+        # --- toasts (top-right, under the compass and the counter: see _tr_layout)
         self.toast_root = Entity(parent=self.hud)
+        self.toast_top = 0.425
 
         # --- dialogue box (grows upward with the number of lines; see dlg_show)
         self.dlg = Entity(parent=self.root, enabled=False)
@@ -290,8 +372,9 @@ class UI:
         self.fader = Entity(parent=self.root, model="quad", color=C(0, 0, 0, 0), scale=(A + 0.2, 1.2), z=-0.8)
         self.fade_alpha = 0.0
         self.fade_col = (0, 0, 0)
-        self.card_big = txt(self.root, "", 0, 0.04, 4.0, CREAM, origin=(0, 0), font=fonts.get("title"), z=-0.9)
-        self.card_small = txt(self.root, "", 0, -0.06, 1.5, BRASS, origin=(0, 0), z=-0.9)
+        self.card_big = txt(self.root, "", 0, 0.04, 4.0, HEAD, origin=(0, 0), font=fonts.get("title"), z=-0.9,
+                            heading=True)
+        self.card_small = txt(self.root, "", 0, -0.06, 1.5, HEAD_SUB, origin=(0, 0), z=-0.9, heading=True)
         self.card_alpha = 0.0
         self.center_text = txt(self.root, "", 0, 0.0, 1.4, CREAM, origin=(0, 0), wrap=60, z=-0.95)
         self.hud_visible = True
@@ -300,9 +383,64 @@ class UI:
     # ------------------------------------------------------------------
     # HUD setters
     # ------------------------------------------------------------------
+    # ------------------------------------------------------------------
+    # top right: compass (co-op), counter line, then toasts
+    # ------------------------------------------------------------------
+    COMPASS_D = 0.08        # the dial's diameter (UI units: the window is 1 tall)
+    TR_TOP = 0.5 - 0.022    # top edge of whatever sits highest in the top-right corner
+
+    def set_compass(self, on):
+        """Show the compass (co-op) or hide it (single player)."""
+        self.compass_on = bool(on)
+        self.compass.enabled = self.compass_on
+        self._tr_layout()
+
+    def set_compass_heading(self, heading):
+        """heading: the way the camera faces, in degrees clockwise from north (+z): Ursina's rotation_y. The letter
+        for that direction goes to the top of the dial; east is to its right, as on a map turned to face that way."""
+        h = heading % 360.0
+        if self.compass_heading is not None and abs((h - self.compass_heading + 180) % 360 - 180) < 0.25:
+            return
+        self.compass_heading = h
+        r = self.COMPASS_D / 2 - 0.0145
+        for b, t in self.compass_letters.items():
+            a = math.radians(b - h)
+            t.x, t.y = r * math.sin(a), r * math.cos(a)
+
+    def compass_top_letter(self):
+        """Which letter is nearest the top of the dial (for tests)."""
+        return max(self.compass_letters.values(), key=lambda t: t.y).text
+
+    def counter_shown(self):
+        return bool(self.clover_text.text) and self.clover_text.enabled
+
+    def set_counter(self, text):
+        """The counter line in the top-right corner (Golden Clovers in single player). Reusable: anything that needs
+        a count on screen sets it here, and it moves under the compass when that's showing."""
+        self.clover_text.text = text or ""
+        self._tr_layout()
+
+    def _tr_layout(self):
+        if self.compass_on:
+            self.compass.position = (self.R - 0.03 - self.COMPASS_D / 2, self.TR_TOP - self.COMPASS_D / 2 - 0.003)
+            y = self.TR_TOP - self.COMPASS_D - 0.018          # the counter goes just under the dial...
+            self.toast_top = y - (0.045 if self.counter_shown() else 0.0)    # ...and toasts under both
+        else:
+            y = 0.47                                            # single player: the counter in the corner
+            self.toast_top = 0.425
+        self.clover_text.x, self.clover_text.y = self.R - 0.03, y
+
+    def set_keys_hint(self, text):
+        """The standing key reminder in the bottom-left corner (each mode sets its own)."""
+        self.keys_hint.text = text or ""
+        self.keys_hint.enabled = bool(text)
+
     def set_day(self, title, sub):
-        self.day_text.text = title
-        self.day_sub.text = sub
+        # co-op sets this every frame (its sub carries the clock): rebuild the text only when it changes
+        if self.day_text.text != title:
+            self.day_text.text = title
+        if self.day_sub.text != sub:
+            self.day_sub.text = sub
 
     OBJ_W = 0.6         # how wide the objectives list on the HUD may get
 
@@ -317,7 +455,7 @@ class UI:
                 mark = "" if done is None else ("[x] " if done else "- ")
                 body = wrap_to(mark + text.strip(), self.OBJ_W - indent, 0.95)
                 t.text = body
-                t.color = (BRASS if not indent else DIM) if done is None else (DIM if done else CREAM)
+                t.color = (HEAD if not indent else DIM) if done is None else (DIM if done else CREAM)
                 t.x, t.y = self.L + 0.03 + indent, y
                 y -= 0.034 * (body.count("\n") + 1)
             else:
@@ -371,7 +509,7 @@ class UI:
         tw = max(text_width(ln) for ln in text.split("\n"))
         w = tw + 2 * pad + icon_w
         h = 0.05 + (lines - 1) * 0.027
-        top = 0.425 - sum(t[2] + 0.012 for t in self.toasts)
+        top = self.toast_top - sum(t[2] + 0.012 for t in self.toasts)
         e = Entity(parent=self.toast_root, position=(self.R - 0.03, top - h / 2))
         Entity(parent=e, model=Quad(radius=0.3 * 0.05 / h, aspect=w / h), color=PANEL, scale=(w, h), origin=(0.5, 0))
         if icon_w:
@@ -393,7 +531,7 @@ class UI:
             self.hud_shade.x, self.header_rule.x = self.L, self.L + 0.15
         self.set_objectives(self.g.objective_lines())
         self.stam_bg.x, self.stam.x = self.L + 0.13, self.L + 0.03
-        self.clover_text.x = self.R - 0.03
+        self._tr_layout()
         for t in self.toasts:
             t[0].x = self.R - 0.03
         for e in (self.lb_top, self.lb_bot):
@@ -419,7 +557,7 @@ class UI:
             self._mail_pick(selected)
             self._document_page(page)
         elif self.modal == "settings":
-            self.open_settings(st["close_cb"], st["tab"])
+            self.open_settings(st["close_cb"], st["tab"], st.get("moodals_cb"))
         if self.dlg.enabled:
             complete = self.dlg_page_revealed()
             choices = getattr(self, "_choice_options", None) if self.choice_root.enabled else None
@@ -494,7 +632,8 @@ class UI:
                 lx = min(0.0, (self.R - 0.02 - lab_w / 2) - x) / k
                 txt(e, label, lx, 0.058, 0.85, CREAM, origin=(0, 0))
             self.hot_slots.append(e)
-        self.clover_text.text = f"Golden Clovers: {clovers}" if clovers else ""
+        # Golden Clovers, single player and co-op alike (co-op earns and spends them too)
+        self.set_counter(f"Golden Clovers: {clovers}" if clovers else "")
 
     def flash(self, col, dur=0.3):
         self.flash_q.color = C(col[0], col[1], col[2], 0.45)
@@ -517,8 +656,8 @@ class UI:
         self.card_big.text = big
         self.card_small.text = small
         self.card_alpha = alpha
-        self.card_big.color = C(0.98, 0.95, 0.86, alpha)
-        self.card_small.color = C(0.98, 0.78, 0.25, alpha)
+        self.card_big.color = C(HEAD[0], HEAD[1], HEAD[2], alpha)
+        self.card_small.color = C(HEAD_SUB[0], HEAD_SUB[1], HEAD_SUB[2], alpha)
 
     def set_center_text(self, s, alpha=1.0, col=(0.98, 0.95, 0.86)):
         self.center_text.text = s
@@ -970,18 +1109,62 @@ class UI:
             self._modal_state["msg"].text = s
             self._modal_state["result"] = None
 
-    def open_menu(self, title, options, subtitle="", name="menu", back=True):
-        """Generic vertical menu. options: list of (label, callback)."""
+    CTRL_ROW = 0.034        # one line of the controls panel
+    CTRL_SCALE = 0.85
+
+    def controls_layout(self, rows):
+        """Columns for a controls list: [(x, [(key, action), ...]), ...], the panel's width, and its height."""
+        n = len(rows)
+        ncols = 1 if n <= 4 else (2 if n <= 10 else 3)
+        per = -(-n // ncols)
+        cols = [rows[i * per:(i + 1) * per] for i in range(ncols)]
+        sc = self.CTRL_SCALE
+        gap, pad, colgap = 0.018, 0.04, 0.05
+        widths = []
+        for col in cols:
+            kw = max(text_width(k, sc) for k, _ in col)
+            aw = max(text_width(a, sc) for _, a in col)
+            widths.append((kw, kw + gap + aw))
+        w = sum(cw for _, cw in widths) + colgap * (ncols - 1) + 2 * pad
+        h = 0.075 + per * self.CTRL_ROW
+        out, x = [], -w / 2 + pad
+        for col, (kw, cw) in zip(cols, widths):
+            out.append((x, kw, col))
+            x += cw + colgap
+        return out, w, h
+
+    def controls_panel(self, parent, rows, top):
+        """The controls, compact: a key and what it does, in columns, on a panel whose top edge is at `top`.
+        The same panel in single player and co-op (each mode passes its own keys). Returns its height."""
+        cols, w, h = self.controls_layout(rows)
+        panel(parent, 0, top - h / 2, w, h, col=C(0.08, 0.07, 0.06, 0.92), z=0.05)
+        txt(parent, "CONTROLS", 0, top - 0.03, 0.9, HEAD, origin=(0, 0), font=self.fonts.get("ui"), heading=True)
+        sc = self.CTRL_SCALE
+        for x, kw, col in cols:
+            for i, (k, a) in enumerate(col):
+                y = top - 0.068 - i * self.CTRL_ROW
+                txt(parent, k, x + kw, y, sc, CREAM, origin=(0.5, 0), font=self.fonts.get("ui"))
+                txt(parent, a, x + kw + 0.018, y, sc, DIM, origin=(-0.5, 0))
+        return h
+
+    def open_menu(self, title, options, subtitle="", name="menu", back=True, controls=None):
+        """Generic vertical menu. options: list of (label, callback). controls: [(key, what it does)] shown on a
+        panel under the menu (the pause menus)."""
         r = self.open_modal(name)
         Entity(parent=r, model="quad", color=C(0, 0, 0, 0.55), scale=(3, 2), z=0.1)
         h = 0.2 + len(options) * 0.07
-        Entity(parent=r, model=Quad(radius=0.02, aspect=0.7 / h), scale=(0.7, h), color=PANEL, z=0.05)
-        txt(r, title, 0, h / 2 - 0.04, 1.8, BRASS, origin=(0, 0.5), font=self.fonts.get("title"))
+        ch = self.controls_layout(controls)[2] if controls else 0.0
+        gap = 0.02 if controls else 0.0
+        mid = (ch + gap) / 2          # the menu moves up so menu + controls sit in the middle together
+        Entity(parent=r, model=Quad(radius=0.02, aspect=0.7 / h), scale=(0.7, h), color=PANEL, z=0.05, y=mid)
+        txt(r, title, 0, mid + h / 2 - 0.04, 1.8, HEAD, origin=(0, 0.5), font=self.fonts.get("title"), heading=True)
         if subtitle:
-            txt(r, subtitle, 0, h / 2 - 0.11, 0.9, DIM, origin=(0, 0.5))
+            txt(r, subtitle, 0, mid + h / 2 - 0.11, 0.9, DIM, origin=(0, 0.5))
+        if controls:
+            self.controls_panel(r, controls, mid - h / 2 - gap)
         buttons = []
         for i, (label, cb) in enumerate(options):
-            y = h / 2 - 0.17 - i * 0.07
+            y = mid + h / 2 - 0.17 - i * 0.07
             b = Button(parent=r, z=-0.02, text=label, position=(0, y), scale=(0.5, 0.055), color=PANEL_LIGHT, radius=0.25)
             b.on_click = cb
             buttons.append(b)
@@ -1034,7 +1217,7 @@ class UI:
         w = 0.78
         Entity(parent=e, model=Quad(radius=0.02, aspect=w / 0.13), scale=(w, 0.13), color=C(0.1, 0.08, 0.05, 0.9))
         Entity(parent=e, model=Quad(radius=0.02, aspect=w / 0.13), scale=(w + 0.008, 0.138), color=BRASS, z=0.01)
-        txt(e, "MOO-DAL EARNED", 0, 0.045, 0.85, BRASS, origin=(0, 0))
+        txt(e, "MOO-DAL EARNED", 0, 0.045, 0.85, HEAD, origin=(0, 0), heading=True)
         txt(e, name, 0, 0.012, 1.45, CREAM, origin=(0, 0), font=self.fonts.get("ui"))
         txt(e, desc, 0, -0.025, 0.78, DIM, origin=(0, 0), wrap=90)
         if reward:
@@ -1059,7 +1242,7 @@ class UI:
         Entity(parent=r, model="quad", color=C(0, 0, 0, 0.78), scale=(3, 2), z=0.1)
         md = g.moodals
         n = md.count_unlocked()
-        txt(r, "MOO-DALS", 0, 0.47, 2.0, BRASS, origin=(0, 0.5), font=self.fonts.get("title"))
+        txt(r, "MOO-DALS", 0, 0.47, 2.0, HEAD, origin=(0, 0.5), font=self.fonts.get("title"), heading=True)
         txt(r, f"{n} of {len(M.MOODALS)}  ·  rank: {md.rank()}  ·  they carry over between playthroughs",
             0, 0.395, 0.95, DIM, origin=(0, 0.5))
         cols = 2
@@ -1082,7 +1265,9 @@ class UI:
         txt(r, "[Esc] back", 0, -0.47, 0.9, DIM, origin=(0, 0))
         self._modal_state = {"back_cb": on_close}
 
-    def open_settings(self, on_close, tab="sound"):
+    def open_settings(self, on_close, tab="sound", moodals=None):
+        """moodals: from the title screen only, a callback that opens the Moo-dals screen (a button by Back). The
+        in-game pause menus have no Moo-dals: they live in the main menu's Settings."""
         r = self.open_modal("settings")
         from ursina import Slider
         g = self.g
@@ -1090,14 +1275,14 @@ class UI:
         left = -w / 2 + 0.05
         Entity(parent=r, model="quad", color=C(0, 0, 0, 0.6), scale=(3, 2), z=0.1)
         Entity(parent=r, model=Quad(radius=0.02, aspect=w / 0.91), scale=(w, 0.91), color=PANEL, z=0.05)
-        txt(r, "Settings", 0, 0.425, 1.8, BRASS, origin=(0, 0.5), font=self.fonts.get("title"))
+        txt(r, "Settings", 0, 0.425, 1.8, HEAD, origin=(0, 0.5), font=self.fonts.get("title"), heading=True)
         for label, key, bx in (("Sound & display", "sound", -w / 4 + 0.01),
                                ("Comfort & reading", "comfort", w / 4 - 0.01)):
             b = Button(parent=r, text=label, position=(bx, 0.34), scale=(w / 2 - 0.065, 0.046),
                        color=BRASS if key == tab else PANEL_LIGHT, z=-0.02, radius=0.2)
             b.text_size = 0.9
             b.text_color = C(0.1, 0.08, 0.05, 1) if key == tab else CREAM
-            b.on_click = (lambda key=key: self.open_settings(on_close, key))
+            b.on_click = (lambda key=key: self.open_settings(on_close, key, moodals))
 
         def slider(label, y, lo, hi, value, step, setter, unit=""):
             txt(r, label, left, y, 0.95, CREAM, origin=(-0.5, 0))
@@ -1105,9 +1290,12 @@ class UI:
             s = Slider(lo, hi, default=value, step=step, parent=r, z=-0.02,
                        x=0.005, y=y, scale=0.65, dynamic=True)
             s.knob.color = BRASS
+            # the number is on the right; Ursina's own one over the knob said it a second time
+            s.knob.text_entity.enabled = False
             def changed():
                 setter(s.value)
-                number.text = f"{s.value:.0f}{unit}" if step >= 1 else f"{s.value:.2f}"
+                number.text = (f"{s.value:.0f}{unit}" if step >= 1 else
+                               f"{s.value * 100:.0f}%" if unit == "%" else f"{s.value:.2f}")
             s.on_value_changed = changed
             changed()
 
@@ -1132,7 +1320,7 @@ class UI:
                     ("Voices (moos)", "voice"), ("Ambience", "ambient")]
             for i, (label, key) in enumerate(rows):
                 slider(label, 0.265 - i * 0.062, 0, 1, g.audio.volumes[key], 0.05,
-                       lambda value, key=key: g.audio.volumes.__setitem__(key, value))
+                       lambda value, key=key: g.audio.volumes.__setitem__(key, value), "%")
             slider("Mouse sensitivity", -0.045, 0.2, 3.0, g.player.sensitivity, 0.05,
                    lambda value: setattr(g.player, "sensitivity", value))
             cycle("Invert mouse Y", -0.108, g.player, "invert_y", [False, True], ["Off", "On"])
@@ -1167,14 +1355,24 @@ class UI:
             body = wrap_to("Text size applies to dialogue, documents, mail and the journal. Long text has pages.",
                            w - 0.1, 0.9)
             txt(r, body, left, -0.17, 0.9, DIM)
-        bb = Button(parent=r, z=-0.02, text="Back", position=(0, -0.382), scale=(0.3, 0.05), color=PANEL_LIGHT, radius=0.25)
+        bb = Button(parent=r, z=-0.02, text="Back", position=(0.17 if moodals else 0, -0.382), scale=(0.3, 0.05),
+                    color=PANEL_LIGHT, radius=0.25)
         bb.text_size = 0.9
 
         def _back():
             g.save_settings()
             on_close()
         bb.on_click = _back
-        self._modal_state = {"back_cb": _back, "tab": tab, "close_cb": on_close}
+        if moodals:
+            mb = Button(parent=r, z=-0.02, text="Moo-dals", position=(-0.17, -0.382), scale=(0.3, 0.05),
+                        color=PANEL_LIGHT, radius=0.25)
+            mb.text_size = 0.9
+
+            def _moodals():
+                g.save_settings()
+                moodals()
+            mb.on_click = _moodals
+        self._modal_state = {"back_cb": _back, "tab": tab, "close_cb": on_close, "moodals_cb": moodals}
 
     def open_shop(self, title, entries, clovers, on_buy, on_close):
         """entries: list of (key, label, price, desc, owned)."""
@@ -1182,7 +1380,7 @@ class UI:
         Entity(parent=r, model="quad", color=C(0, 0, 0, 0.6), scale=(3, 2), z=0.1)
         h = 0.3 + len(entries) * 0.085
         Entity(parent=r, model=Quad(radius=0.02, aspect=1.2 / h), scale=(1.2, h), color=PANEL, z=0.05)
-        txt(r, title, 0, h / 2 - 0.04, 1.7, BRASS, origin=(0, 0.5), font=self.fonts.get("title"))
+        txt(r, title, 0, h / 2 - 0.04, 1.7, HEAD, origin=(0, 0.5), font=self.fonts.get("title"), heading=True)
         txt(r, f"Your Golden Clovers: {clovers}", 0, h / 2 - 0.11, 1.0, CREAM, origin=(0, 0.5))
         for i, (key, label, price, desc, owned) in enumerate(entries):
             y = h / 2 - 0.19 - i * 0.085
@@ -1220,13 +1418,13 @@ class UI:
         colw = (W - mw - 2 * gap) / 2
         x1 = self.L + margin
         x2 = x1 + colw + gap
-        txt(r, "JOURNAL", x1, 0.47, 1.8, BRASS, font=self.fonts.get("title"))
+        txt(r, "JOURNAL", x1, 0.47, 1.8, HEAD, font=self.fonts.get("title"), heading=True)
         reading = self.reading_scale
         subtitle = wrap_to(g.day_title + "  ·  " + g.day_sub, W, 0.95 * reading)
         txt(r, subtitle, x1, 0.405, 0.95 * reading, DIM)
         top = 0.405 - (subtitle.count("\n") + 1) * 0.031 * 0.95 * reading - 0.025
-        txt(r, "OBJECTIVES", x1, top, 0.95 * reading, BRASS, font=self.fonts.get("ui"))
-        txt(r, "INVENTORY", x2, top, 1.05 * reading, BRASS, font=self.fonts.get("ui"))
+        txt(r, "OBJECTIVES", x1, top, 0.95 * reading, HEAD, font=self.fonts.get("ui"), heading=True)
+        txt(r, "INVENTORY", x2, top, 0.95 * reading, HEAD, font=self.fonts.get("ui"), heading=True)
         body_top, floor = top - 0.05 * reading, -0.365
 
         def column_pages(x, blocks, inset=0):
@@ -1262,7 +1460,7 @@ class UI:
                   for text, done in g.objective_lines()]
         side = g.side_quest_lines()
         if side:
-            blocks.append(("FAVOURS", 1.0, BRASS, None))
+            blocks.append(("FAVOURS", 0.95, HEAD, None))
             blocks.extend((("[x] " if state == "done" else "- ") + text, 0.92,
                            GREEN if state == "done" else CREAM, None) for text, state in side)
         objective_pages = column_pages(x1, blocks)
@@ -1290,7 +1488,8 @@ class UI:
         mx = self.R - margin - mw / 2
         my = 0.05
         Entity(parent=r, model="quad", texture=self.map_tex, scale=(mw, mw * MAP_H / MAP_W), position=(mx, my))
-        txt(r, "MAP", mx - mw / 2, my + mw * MAP_H / MAP_W / 2 + 0.05, 1.1, BRASS)
+        txt(r, "MAP", mx - mw / 2, my + mw * MAP_H / MAP_W / 2 + 0.05, 0.95 * reading, HEAD, font=self.fonts.get("ui"),
+            heading=True)
         # markers
         def to_map(x, z):
             u = (x - MAP_X0) / (MAP_X1 - MAP_X0)
@@ -1310,11 +1509,18 @@ class UI:
         Entity(parent=r, model=Quad(radius=0.1), color=RED, scale=(0.012, 0.03), position=(px, py, -0.02),
                rotation_z=g.player.yaw)
         txt(r, "You", px + 0.012, py - 0.012, 0.7, RED)
-        txt(r, "[Tab] close    Left/Right or mouse wheel: pages", 0, -0.477, 0.8, DIM, origin=(0, 0))
-        st = g.stats
-        stats = (f"Caught: {st.get('caught', 0)}    Moos: {st.get('moos', 0)}    "
-                 f"Moo-dals: {g.moodals.count_unlocked()} (pause menu)")
-        txt(r, wrap_to(stats, mw, 0.76 * reading), mx - mw / 2, map_bottom - 0.065, 0.76 * reading, DIM)
+        # the paging keys only when there's more than one page to turn to
+        more = st["count"] > 1
+        txt(r, "[Tab] close" + ("    Left/Right or mouse wheel: next page" if more else ""), 0, -0.477, 0.8, DIM,
+            origin=(0, 0))
+        # the run's counts, top right, level with the title (they used to sit loose under the map, with a
+        # "(pause menu)" that no longer pointed anywhere useful)
+        from . import moodals as M
+        stt = g.stats
+        stats = (f"Caught {stt.get('caught', 0)}   ·   Moos {stt.get('moos', 0)}   ·   "
+                 f"Moo-dals {g.moodals.count_unlocked()} of {len(M.MOODALS)}")
+        self.journal_stats = txt(r, stats, self.R - margin, 0.47 - 0.03, 0.85, HEAD_SUB, origin=(0.5, 0),
+                                 heading=True)
 
     def _journal_page(self, delta):
         st = self._modal_state
@@ -1337,6 +1543,11 @@ class UI:
     # ------------------------------------------------------------------
     def update(self, dt):
         self._update_banner(dt)
+        # the counter line can be switched on or off directly (clover_text.enabled): keep the toasts under it
+        sig = (self.compass_on, self.counter_shown())
+        if sig != getattr(self, "_tr_sig", None):
+            self._tr_sig = sig
+            self._tr_layout()
         # dialogue typewriter
         if self.dlg.enabled and self.dlg_shown < len(self.dlg_full):
             before = int(self.dlg_shown)
@@ -1370,7 +1581,7 @@ class UI:
                 self.bark.enabled = self.bark_bg.enabled = self.modal is None
         # toasts
         alive = []
-        top = 0.425
+        top = self.toast_top
         for i, t in enumerate(self.toasts):
             t[1] -= dt
             e = t[0]

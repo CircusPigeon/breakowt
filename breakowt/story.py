@@ -20,7 +20,7 @@ from .interact import Handler, Interactable
 from .items import ITEMS
 from .stock import STOCK_ITEMS
 from .npc import FRIENDS, HERD_NAMES
-from .ui import C, CREAM, BRASS, DIM, PANEL, PANEL_LIGHT, gradient_quad, makeover_ui, txt
+from .ui import C, CREAM, BRASS, DIM, HEAD_SUB, PANEL, PANEL_LIGHT, gradient_quad, makeover_ui, txt
 from . import models
 
 
@@ -498,11 +498,10 @@ class Story(DayScripts):
         if g.fonts.get("title"):
             t.font = g.fonts["title"]
         if mk:
-            Entity(parent=r, model="quad", color=C(0.98, 0.78, 0.25, 0.9), scale=(0.44, 0.003),
+            Entity(parent=r, model="quad", color=C(0.99, 0.96, 0.9, 0.6), scale=(0.44, 0.003),
                    x=-A / 2 + 0.09 + 0.22, y=0.285)
-            Text("SEVEN DAYS TO STEAK", parent=r, x=-A / 2 + 0.09, y=0.25, scale=1.5, color=BRASS, origin=(-0.5, 0))
-        else:
-            Text("SEVEN DAYS TO STEAK", parent=r, x=-A / 2 + 0.09, y=0.25, scale=1.5, color=BRASS, origin=(-0.5, 0))
+        # the subtitle in the headings' style (ui.HEAD_SUB with a shadow), not brass yellow
+        txt(r, "SEVEN DAYS TO STEAK", -A / 2 + 0.09, 0.25, 1.5, HEAD_SUB, origin=(-0.5, 0), heading=True)
         opts = []
         save = g.load_save()
         if not save_has_progress(save):
@@ -515,7 +514,7 @@ class Story(DayScripts):
             # every day is open from the start; a chapter sets up what the earlier days would have
             opts.append(("Chapter select", lambda: self.open_title("chapters")))
             opts.append(("Co-op", lambda: self.open_title("coop")))
-            opts.append(("Moo-dals", self._title_moodals))
+            # Moo-dals are in Settings (a button by Back), not on the menus
             opts.append(("Settings", self._title_settings))
             opts.append(("Quit", self._quit))
         elif mode == "confirm":
@@ -527,7 +526,7 @@ class Story(DayScripts):
             opts.append(("Start over" if d == 1 else f"Start on {DAYS[d]['name']}", lambda: self.new_game(d)))
             opts.append(("Back", lambda: self.open_title(back)))
         elif mode == "coop":
-            Text("Two to four cows, one farm, four levels. Everyone needs to be on the same network.",
+            Text("Two to four cows, one farm, four levels. Play with friends, or both cows yourself.",
                  parent=r, x=-A / 2 + 0.09, y=0.17, scale=0.9, color=CREAM, origin=(-0.5, 0))
             opts.append(("New game", lambda: self._coop_pick(0, "coop")))
             opts.append(("Level select", lambda: self.open_title("coop_levels")))
@@ -638,14 +637,10 @@ class Story(DayScripts):
             self._title_hl(None)
 
     def _title_moodals(self):
+        """Settings > Moo-dals; Esc or back returns to Settings."""
         g = self.g
         self.close_title_ui()
-
-        def back():
-            g.ui.close_modal()
-            g.set_mouse(False)
-            self.open_title("main")
-        g.ui.open_moodals(g, back)
+        g.ui.open_moodals(g, self._title_settings)
 
     def _title_settings(self):
         g = self.g
@@ -655,7 +650,7 @@ class Story(DayScripts):
             g.ui.close_modal()
             g.set_mouse(False)
             self.open_title("main")
-        g.ui.open_settings(back)
+        g.ui.open_settings(back, moodals=self._title_moodals)
 
     def _quit(self):
         self.g.save_settings()
