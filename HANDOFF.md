@@ -38,6 +38,46 @@ rounds below, newest first). This file tracks what the game is now.
 - [x] Ending + epilogue cards (the player asked for no credits roll)
 - [x] Automated walkthrough test: every day passes (`tools/walkthrough.py`)
 
+### Final round, December 19 (branch `l1-cutters-compass`, NOT merged to main)
+Ethan's rules: ask him before merging to `main`; fix causes intentionally, never find-and-replace; every
+change gets an automated check; look at your own screenshots for visual errors before reporting (bots alone
+aren't enough); where single player and co-op differ, co-op follows single player. Commit as CircusPigeon
+with no co-author line. Never touch his resume. Leave the little tool shed where it is.
+
+Done on this branch (see the commits and the subsections below):
+- Level 1: Chuck's round walks toward the pasture gate and stops to look (he never faced it before, so he never
+  saw it standing open). The wire cutters were inside the generator; they hang on a pegboard on the shed's back
+  wall, E takes them, the carrier sees them in her mouth. The cut step says the fence is electric and one cow
+  stands on the breaker button while the other cuts.
+- Moocrates talks and the green rings show only when asked (H, or E next to him); a 60 s "stuck" timer used
+  to do both unasked. Level-start lines stay. The "Stuck? Stand by Moocrates" text was removed last round;
+  stepcheck fails if it ever shows.
+- Online: a guest's E (bales, cutters, the level 3 bar) used to be dropped by netproto.clean_state; fixed.
+  Objectives and notes go in their own "text" packet (PROTOCOL 2) so long lines reach a guest whole.
+- Level 3 starts penned in the pasture: a leg up over the east fence by the water butt (cow on cow), then the
+  cow outside lifts the drop bar off the pasture gate (E). Each level's pen escape differs: L1 cowshed bar+bolt
+  then gate hooks, L2 trough shove, L3 leg-up + bar, L4 push bar + wedge.
+- Items: bought things (Epicowrus' shop) live in each player's own profile stock (stock.py); used up when used;
+  a level restart gives back what was used in that attempt; clearing the level keeps them used. Practising
+  co-op alone, bought things are cow 1's. Online, each player uses their own save. Shop (Epicowrus at each co-op
+  level's start) and Golden Clovers (3 per level, host decides who got which) are in co-op.
+- Helpers' work merged: performance (fastloop, opaque sweep, LiveInputs, post-pass split, nearest_node,
+  text caching), visuals (barn windows, gables, interiors, crisp signs, Chuck's pickup 1.3x, indoor light on low,
+  z-fight sweep), life (co-op birds fly off, no fireflies indoors, bush view with HIDDEN cue), UI (co-op-only
+  compass, co-op key hints, pause menus with controls and no Quit Game, Moo-dals under Settings, black title
+  cards in co-op, one heading style instead of yellow).
+
+Still to do (priority order): full test suite + solo/co-op/online playthroughs on the merged branch and a
+screenshot review of every mode; then the trailer (no trailer script existed: write tools/trailer.py that
+recreates the current trailer's shots on the new build and ends on a co-op ad, then review its frames); then a
+co-op section with screenshots at the bottom of personal_website's breakowt.html on a branch (ask before live).
+
+Tests for this round: tools/stepcheck.py (every co-op step, rings, catches, restart, packet sizes, unasked
+Moocrates), uicheck.py, coopshop.py, coopshopnet.py, lifecheck.py, perfcheck.py/perfunits.py, windowcheck.py,
+signcheck.py, indoorcheck.py, zfightcheck.py, plus the older solocheck, coopjoin, coopmenu, coopcheck, standcues,
+chuckgate, buildcheck, navcheck, movecheck, overlapcheck, walkthrough (--day 1 --to 7) and the unit tests
+(run `python -m unittest discover -p "test_*.py"` from inside tools/).
+
 ### Final round: UI consistency (helper-ui)
 - **Headings** (HUD level/day name, title cards, menu and screen titles, the goal line, the title's subtitle) use
   `ui.HEAD` / `ui.HEAD_SUB` with a drop shadow (`ui.HText`, `txt(..., heading=True)`): a second copy of the text
