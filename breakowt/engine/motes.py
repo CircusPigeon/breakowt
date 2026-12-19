@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import numpy as np
 from panda3d.core import (ColorBlendAttrib, Geom, GeomNode, GeomTriangles, GeomVertexData, GeomVertexFormat,
-                          GeomVertexWriter, OmniBoundingVolume, TransparencyAttrib, Vec3 as PVec3)
+                          GeomVertexWriter, OmniBoundingVolume, TransparencyAttrib, Vec3 as PVec3, Vec4 as PVec4)
 from panda3d.core import Shader as PShader
 
 N_MOTES = 320
+MAX_ROOMS = 16      # roofed footprints the vertex shader keeps fireflies out of (set_rooms)
+ROOM_PAD = 0.6      # a little past the walls, so none sits in a wall or a doorway
 
 VERT = """
 #version 140
@@ -23,6 +25,7 @@ uniform vec3 u_cam_right;
 uniform vec3 u_cam_up;
 uniform float u_time;
 uniform float u_night;
+uniform vec4 u_rooms[MAX_ROOMS];   // roofed footprints (x0, x1, z0, z1): no fireflies inside a building
 out vec2 corner;
 out float seed;
 out float fade;
@@ -44,6 +47,14 @@ void main() {
     fade *= mix(1.0, smoothstep(1.8, 4.0, d), u_night);
     // at night only some of them are fireflies
     fade *= mix(1.0, step(seed, 0.42), u_night);
+    // ...and only outdoors: none floating about inside the farmhouse, the cowshed or any other building,
+    // whether you're in there or looking in through a door or a window (dust in a barn by day is fine)
+    float inside = 0.0;
+    for (int i = 0; i < MAX_ROOMS; i++) {
+        vec4 r = u_rooms[i];
+        inside = max(inside, step(r.x, wp.x) * step(wp.x, r.y) * step(r.z, wp.z) * step(wp.z, r.w));
+    }
+    fade *= 1.0 - inside * step(0.05, u_night);
     float size = mix(0.022, 0.07, u_night) * (0.7 + seed * 0.6);
     corner = p3d_MultiTexCoord0;
     vec3 p = wp + (u_cam_right * corner.x + u_cam_up * corner.y) * size;
@@ -99,7 +110,10 @@ class Motes:
         gn.setBounds(OmniBoundingVolume())
         gn.setFinal(True)
         self.np = render.attachNewNode(gn)
-        self.np.setShader(PShader.make(PShader.SL_GLSL, VERT, FRAG), 50)
+        vert = VERT.replace("#version 140\n", f"#version 140\n#define MAX_ROOMS {MAX_ROOMS}\n", 1)
+        self.np.setShader(PShader.make(PShader.SL_GLSL, vert, FRAG), 50)
+        self.rooms = []
+        self.set_rooms([])
         self.np.setAttrib(ColorBlendAttrib.make(ColorBlendAttrib.MAdd, ColorBlendAttrib.OOne,
                                                 ColorBlendAttrib.OOne))
         self.np.setTransparency(TransparencyAttrib.MNone)
@@ -108,13 +122,28 @@ class Motes:
         self.np.setTwoSided(True)
         self.np.setLightOff(1)
 
+    def set_rooms(self, rooms):
+        """Roofed footprints (x0, x1, z0, z1), up to MAX_ROOMS. Set once, after the world is built."""
+        from panda3d.core import PTA_LVecBase4f
+        self.rooms = [tuple(r) for r in rooms][:MAX_ROOMS]
+        arr = PTA_LVecBase4f()
+        for i in range(MAX_ROOMS):
+            if i < len(self.rooms):
+                x0, x1, z0, z1 = self.rooms[i]
+                arr.push_back(PVec4(x0 - ROOM_PAD, x1 + ROOM_PAD, z0 - ROOM_PAD, z1 + ROOM_PAD))
+            else:
+                arr.push_back(PVec4(1e6, -1e6, 1e6, -1e6))       # empty: contains nothing
+        self.np.setShaderInput("u_rooms", arr)
+
     def update(self, cam_pos, right, up, state, indoors=False):
         sun = state["sun_col"]
         amb = state["amb_sky"]
         lum = sun[0] + amb[0]
         night = min(1.0, max(0.0, (0.9 - lum) / 0.45))
-        # dust in a barn by day is fine; fireflies inside a shut cowshed at night aren't
-        if indoors and night > 0.5:
+        # dust in a barn by day is fine; fireflies inside a shut cowshed at night aren't. Once the buildings are
+        # known (set_rooms) the shader leaves out every firefly inside one, and those outside still show through
+        # an open door; before that, hide them all whenever the camera is indoors at night
+        if indoors and night > 0.5 and not self.rooms:
             self.np.hide()
             return
         self.np.show()

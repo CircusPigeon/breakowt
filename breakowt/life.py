@@ -128,10 +128,16 @@ class Flock:
             s = random.uniform(3.0, 5.0)
             b.vel = [dx / d * s + random.uniform(-1, 1), random.uniform(2.5, 4.0), dz / d * s + random.uniform(-1, 1)]
             b.ent.rotation_y = math.degrees(math.atan2(b.vel[0], b.vel[2]))
-        g.event("flock")
+        if g.state == "play":
+            g.event("flock")        # "Bird Brain" is a story Moo-dal: co-op birds fly off just the same, uncounted
 
-    def update(self, dt, px, pz, day, gallop):
-        d = math.hypot(px - self.x, pz - self.z)
+    def update(self, dt, cows, day):
+        """cows: every cow this copy of the game can see, as (x, z, galloping, crouching): you, and in co-op the
+        other cow (solo) or the other players' cows (online). Birds are scenery, so each machine runs its own;
+        they take off for whichever cow comes close."""
+        d = 1e9
+        for cx, cz, _g, _c in cows:
+            d = min(d, math.hypot(cx - self.x, cz - self.z))
         if self.state == "gone":
             self.timer -= dt
             if day and self.timer <= 0 and 22 < d < 70:
@@ -142,42 +148,51 @@ class Flock:
             self.timer = random.uniform(20, 60)
             return
         if self.state == "ground":
-            reach = 9.0 if gallop else (2.5 if self.life.g.player.crouching else 5.0)
-            if self.perched:
-                reach = 4.5 if gallop else 2.0
-            if d < reach + self.spread:
-                self.scatter((px, 0, pz))
-                return
+            for cx, cz, gallop, crouch in cows:
+                reach = 9.0 if gallop else (2.5 if crouch else 5.0)
+                if self.perched:
+                    reach = 4.5 if gallop else 2.0
+                if math.hypot(cx - self.x, cz - self.z) < reach + self.spread:
+                    self.scatter((cx, 0, cz))
+                    return
             if d > 40:
                 return   # far away: no need to animate
+            # straight to Panda3D throughout (Ursina's rotation getter alone cost more than all the maths here):
+            # Ursina's rotation_y is Panda's -H, rotation_x is -P. The wings stay folded on the ground (they only
+            # open once the flock takes off, and it never lands)
             for b in self.birds:
+                e = b.ent
                 b.t += dt
                 b.hop_t -= dt
                 if b.hop_t <= 0:
                     b.hop_t = random.uniform(0.6, 3.0)
                     if not self.perched:
                         a = math.radians(random.uniform(0, 360))
-                        nx, nz = b.ent.x + math.sin(a) * 0.3, b.ent.z + math.cos(a) * 0.3
+                        nx, nz = e.getX() + math.sin(a) * 0.3, e.getZ() + math.cos(a) * 0.3
                         if math.hypot(nx - self.x, nz - self.z) < self.spread:
-                            b.ent.x, b.ent.z = nx, nz
-                            b.ent.rotation_y = math.degrees(a)
+                            e.setX(nx)
+                            e.setZ(nz)
+                            e.setH(-math.degrees(a))
                     else:
-                        b.ent.rotation_y += random.choice((-90, 90, 180))
-                peck = max(0.0, math.sin(b.t * 7)) if not self.perched else 0.0
-                b.ent.y = b.base_y + abs(math.sin(b.t * 9)) * 0.02 * (b.hop_t < 0.15)
-                b.ent.rotation_x = peck * 35
-                for pv, sx in b.wings:
-                    pv.rotation_z = 0
+                        e.setH(e.getH() - random.choice((-90, 90, 180)))
+                # a little hop (only while hopping: most frames the height doesn't change), and pecking
+                y = b.base_y + abs(math.sin(b.t * 9)) * 0.02 if b.hop_t < 0.15 else b.base_y
+                if y != getattr(b, "_y", None):
+                    b._y = y
+                    e.setY(y)
+                if not self.perched:
+                    e.setP(-max(0.0, math.sin(b.t * 7)) * 35)
             return
         # flying away
         self.fly_t += dt
         for b in self.birds:
             b.vel[1] += 1.2 * dt
-            b.ent.position += (b.vel[0] * dt, b.vel[1] * dt, b.vel[2] * dt)
+            e = b.ent
+            e.setPos(e.getX() + b.vel[0] * dt, e.getY() + b.vel[1] * dt, e.getZ() + b.vel[2] * dt)
             flap = math.sin(self.fly_t * 40 + b.t) * 60
             for pv, sx in b.wings:
-                pv.rotation_z = flap * sx
-            b.ent.rotation_x = -15
+                pv.setR(flap * sx)
+            e.setP(15)          # nose up (rotation_x -15)
         if self.fly_t > 5.0:
             self.despawn()
             self.timer = random.uniform(40, 110)
@@ -202,15 +217,19 @@ class Butterfly:
             self.wings.append((pv, sx))
         self.t = random.uniform(0, 6)
 
-    def update(self, dt, px, py, pz):
+    def update(self, dt, cows):
         self.t += dt
         x0, x1, z0, z1 = self.area
         dx, dz = self.target[0] - self.pos[0], self.target[2] - self.pos[2]
         if math.hypot(dx, dz) < 0.3 or random.random() < dt * 0.2:
             self.target = [random.uniform(x0, x1), random.uniform(0.4, 1.6), random.uniform(z0, z1)]
-        # shy of cows
-        ax, az = self.pos[0] - px, self.pos[2] - pz
-        dp = math.hypot(ax, az)
+        # shy of cows (any of them)
+        dp, ax, az = 99.0, 0.0, 0.0
+        for cx, cz, _g, _c in cows:
+            bx, bz = self.pos[0] - cx, self.pos[2] - cz
+            db = math.hypot(bx, bz)
+            if db < dp:
+                dp, ax, az = db, bx, bz
         if dp < 1.6:
             self.target = [self.pos[0] + ax / max(dp, 0.1) * 3, 1.8, self.pos[2] + az / max(dp, 0.1) * 3]
         for i in (0, 1, 2):
@@ -226,8 +245,17 @@ class Butterfly:
         destroy(self.ent)
 
 
+FIREFLY_SWAY = 1.2          # how far a firefly drifts from its spot (x and z), see Firefly.update
+ROOM_PAD = 0.8              # walls, eaves and doorways: a firefly keeps this far off a building's footprint
+
+
+def _clear_of(x, z, rooms, pad):
+    """Is (x, z) at least `pad` outside every footprint (x0, x1, z0, z1)?"""
+    return not any(a - pad <= x <= b + pad and c - pad <= z <= d + pad for (a, b, c, d) in rooms)
+
+
 class Firefly:
-    def __init__(self, center, spread):
+    def __init__(self, center, spread, rooms=()):
         self.c = center
         self.spread = spread
         self.ph = random.uniform(0, 6.283)
@@ -235,7 +263,16 @@ class Firefly:
         mb = MeshBuilder().sphere((0, 0, 0), 0.055, color=(0.8, 1.0, 0.35, 1), segs=6, rings=4)
         self.ent = Entity(model=mb.build(), texture=tex("white"), shader=FARM_SHADER)
         self.ent.set_shader_input("u_unlit", 1.0)
-        self.off = [random.uniform(-spread, spread), random.uniform(0.3, 1.8), random.uniform(-spread, spread)]
+        # fireflies live outdoors: pick a spot whose whole drift stays clear of every roofed building (a spot by
+        # the cowshed used to put a few of them floating about inside it). Chosen once, so it costs nothing a frame.
+        cx, _cy, cz = center
+        for _ in range(40):
+            ox, oz = random.uniform(-spread, spread), random.uniform(-spread, spread)
+            if _clear_of(cx + ox, cz + oz, rooms, FIREFLY_SWAY + ROOM_PAD):
+                break
+        else:
+            ox, oz = 0.0, 0.0       # the spot itself is always outdoors
+        self.off = [ox, random.uniform(0.3, 1.8), oz]
 
     def update(self, dt, t):
         # straight to Panda3D: Ursina's property setters cost far more than the maths here
@@ -247,8 +284,9 @@ class Firefly:
             self.ent.setShaderInput("u_emissive", 3.5 * q / 12)
             self.ent.setScale(0.5 + 1.6 * q / 12)
         cx, cy, cz = self.c
-        self.ent.setPos(cx + self.off[0] + math.sin(t * 0.3 + self.ph) * 1.2, self.off[1] + math.sin(t * 0.7 + self.ph) * 0.3,
-                        cz + self.off[2] + math.cos(t * 0.25 + self.ph) * 1.2)
+        self.ent.setPos(cx + self.off[0] + math.sin(t * 0.3 + self.ph) * FIREFLY_SWAY,
+                        self.off[1] + math.sin(t * 0.7 + self.ph) * 0.3,
+                        cz + self.off[2] + math.cos(t * 0.25 + self.ph) * FIREFLY_SWAY)
 
     def remove(self):
         destroy(self.ent)
@@ -316,6 +354,14 @@ class Life:
         ia = g.ia.get("scarecrow")
         if ia is not None:
             ia.on_headbutt = self._bonk_scarecrow
+        # every roofed building (farmhouse and porch, barn, cowshed, tool shed, plant, hen house, doghouse): no
+        # fireflies in there, neither ours nor the camera's motes
+        self.rooms = [tuple(r) for r in getattr(g.world, "ROOFED", ())]
+        motes = getattr(g.env, "motes", None)
+        if motes is not None and hasattr(motes, "set_rooms"):
+            motes.set_rooms(self.rooms)
+        from .bushview import BushView
+        self.bushview = BushView(g)
 
     # ------------------------------------------------------------------
     def later(self, delay, fn):
@@ -481,15 +527,16 @@ class Life:
                 fn()
         p = g.player
         day = not g.env.is_dark and getattr(g.env, "preset_name", "") not in ("rain",)
-        if g.state != "play":
+        if g.state not in ("play", "coop"):
             return
         if day != self.was_day:
             self.was_day = day
             self._switch_time(day)
+        cows = self.cows()
         for f in self.flocks:
-            f.update(dt, p.x, p.z, day, p.galloping)
+            f.update(dt, cows, day)
         for b in self.butterflies:
-            b.update(dt, p.x, p.y, p.z)
+            b.update(dt, cows)
         for ff in self.fireflies:
             ff.update(dt, self.t)
         self.fx = [fx for fx in self.fx if fx.update(dt)]
@@ -517,7 +564,7 @@ class Life:
         if self.herd_ripple_t <= 0:
             self.herd_ripple_t = 0.6
             for h in g.herd:
-                if not h.far and h.state in ("walk", "stampede") and in_pond(h.x, h.z):
+                if not h.far and h.model.enabled and h.state in ("walk", "stampede") and in_pond(h.x, h.z):
                     self.ring((h.x, 0.085, h.z), 2.2)
         # Chuck kicks up dust when he runs
         f = g.farmer
@@ -530,6 +577,18 @@ class Life:
         if self.sc_spin > 0 and self.scarecrow is not None:
             self.sc_spin = max(0.0, self.sc_spin - dt * 0.5)
             self.scarecrow.rotation_y += dt * 900 * self.sc_spin ** 2
+
+    def cows(self):
+        """Every cow this copy of the game can see, as (x, z, galloping, crouching): you, and in co-op the other
+        cow you're not in (solo) or every other player's cow (online, from the positions the network gives)."""
+        p = self.g.player
+        out = [(p.x, p.z, p.galloping, p.crouching)]
+        c = getattr(self.g, "coop", None)
+        if self.g.state == "coop" and c is not None:
+            for r in c.remotes.values():
+                st = r.state or {}
+                out.append((r.x, r.z, bool(st.get("gallop")), bool(st.get("crouch"))))
+        return out
 
     def _switch_time(self, day):
         for b in self.butterflies:
@@ -546,4 +605,4 @@ class Life:
                      ((-52, 0, -16), 6)]
             for c, s in spots:
                 for _ in range(6):
-                    self.fireflies.append(Firefly(c, s))
+                    self.fireflies.append(Firefly(c, s, self.rooms))
