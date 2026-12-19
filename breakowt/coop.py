@@ -854,6 +854,34 @@ ITEM_TIPS = {"bottle": "Bottle: smashes, and Chuck stops to sweep up the glass. 
              "shoes": "Bowling shoes: he'll come and take them home. Q to throw.",
              "egg": "Egg: hit Chuck and he can't see for a few seconds. Q to throw."}
 ITEM_RESPAWN = 40.0
+# ---- Epicowrus' shop and Golden Clovers in co-op (see Coop._shop_* / _clover*)
+# Golden Clovers lying about each level, off the way the level wants you to go: not on a stand-here spot, a ring,
+# or the bits of Chuck's round he has to walk through. Walk into one to pick it up, as in the story. Online the
+# host decides who got each one (whoever walked into it first); each copy of the game pays its own cow into its
+# own save. A clover stays picked for the rest of that co-op game, restarts included; a new co-op game lays them
+# all again.
+COOP_CLOVERS = {
+    # level 1: the pasture's far corner, the yard north of the shed (Chuck looks this way from the shed door), and
+    # the far southeast corner past the breaker
+    "cutters": [(-70.0, -66.0), (-14.0, 0.0), (45.0, -66.0)],
+    # level 2: the south yard by the breaker, east of the plant, and the open ground north of the barn
+    "loft": [(25.0, -50.0), (60.0, -12.0), (-10.0, 30.0)],
+    # level 3 (night): two out in the dark northwest, one round the north side of the barn
+    "dark": [(-70.0, 60.0), (-65.0, 30.0), (5.0, 25.0)],
+    # level 4: north of the plant, and two in the south yard out of the cameras' sweep
+    "truck": [(62.0, -12.0), (-5.0, -50.0), (20.0, -50.0)],
+}
+CLOVER_R = 1.1              # how close a cow walks to one to pick it up
+# Epicowrus stands somewhere safe at each level's start (inside, where the level starts: Chuck doesn't come in),
+# with his shelf of things the story sells that do something in co-op. Each player buys with their own clovers,
+# into their own stock: the same stock single player uses (stock.py). x, z, facing.
+SHOP_SPOT = {"cutters": (-59.0, -6.0, 90.0), "loft": (-36.0, -61.0, 63.0), "dark": (-59.0, -6.0, 90.0),
+             "truck": (58.5, -45.5, 50.0)}
+SHOP_COW = "mooriarty"      # Epicowrus
+COOP_SHOP = ("rock_pouch", "rubber_chicken", "tincan", "coffee")
+COOP_SHOP_DESC = {"coffee": "Gallop twice as long for the rest of this level. Drink it here."}
+COOP_BOUGHT = ("rubber_chicken", "tincan")      # bought things you carry into co-op (the moustache and shells only
+                                                # work in the story: they stay in the stock for it)
 # what Chuck does about each kind of noise: how long he stays where he heard it (the look), and what for
 NOISE_LINGER = {"thrown": 9.0, "crash": 10.0, "hen": 18.0, "splat": 0.0, "glass": 16.0, "pickup": 5.0,
                 "bell": 14.0}
@@ -1383,6 +1411,7 @@ class Coop:
         # co-op cows start with an empty mouth: rocks from the piles, nothing from the story
         self.inv_saved = g.inv.to_dict()
         g.inv.from_dict({})
+        self._shop_start()          # ... and the things you bought from Epicowrus, in single player or co-op
         g.refresh_hotbar()
         self._reset_knockables()
         self._items_spawn()
@@ -1391,7 +1420,7 @@ class Coop:
         g.set_mouse(True)
         g.ui.show_hud(True)
         g.ui.set_health(0, 0, False)
-        g.ui.clover_text.enabled = False      # single-player's Golden Clovers mean nothing in co-op
+        g.ui.clover_text.enabled = True       # your Golden Clovers, where single player shows them: co-op earns and spends them too
         g.ui.keys_hint.enabled = False       # the controls are in the Esc menu
         g.ambience("day")
         g.audio.music_play("music_title", 0.5, fade=2.0)
@@ -1415,6 +1444,7 @@ class Coop:
             return
         self.leaving = True
         g = self.g
+        self._shop_leave()
         try:
             self.core.close()
             if getattr(self, "opener", None) is not None:
@@ -1529,6 +1559,7 @@ class Coop:
         self.chuck.model.visible = True
         self._xray(False)
         self.last_look = False
+        self._clovers_clear()
 
     def _perimeter(self, side):
         """The perimeter fence's long collider on one side ("east" or "south")."""
@@ -1778,6 +1809,8 @@ class Coop:
         self.level = lv
         self.last_bales = None
         self._place_friend(lv)
+        self._shop_place(lv)
+        self._clovers_build(lv)
         self._herd_place(lv)
 
     def _shed_hay(self):
@@ -2200,6 +2233,7 @@ class Coop:
             keep = [(f[0], f[1], 6.0) for f in (CS_BAR, CS_BOLT, L1_RESPAWN[:2], LEVELS[lv]["friend"][:2],
                                                 LEVELS[lv]["spawn"][:2])]
             keep += [(x, z, 7.0) for x, z in L1_LATCHES] + [(-18.0, -35.0, 9.0), (L2_PUSH[0], L2_PUSH[1], 9.0)]
+            keep += [(x, z, 3.0) for x, z in COOP_CLOVERS.get(key, [])] + [SHOP_SPOT[key][:2] + (4.0,)]
             lanes = [((-52.0, -13.0), L1_RESPAWN[:2]), ((-52.0, -13.0), (-21.5, -35.0)),
                      (LEVELS[1]["spawn"][:2], L2_PUSH)]
             tries = 0
@@ -2497,6 +2531,234 @@ class Coop:
         r = math.radians(yaw + 90)
         return (sx + math.sin(r) * k * 2.2, 0.0, sz + math.cos(r) * k * 2.2, yaw)
 
+    # ---------------------------------------------------------------- Epicowrus' shop, bought things, clovers
+    # Everything here is this copy of the game's own business (its own save, its own mouth), except which cow got
+    # which clover: the host decides that (_clovers_host) and sends it in the game block as "cv".
+    def _shop_start(self):
+        """Co-op starting: anything used in an unfinished level comes back, the bought things that work in co-op go
+        in your mouth, and the Rock Pouch (yours for good) counts here too."""
+        g = self.g
+        g.moodals.refund_attempt()
+        self.att_open = False           # bought things used since the level started can still come back
+        self.stk_lv, self.stk_rs = None, None
+        self.coffee_lv = None
+        self.cl_taken = {}              # host: level -> {clover: cow that got it}, for the whole co-op game
+        self.cl_seen, self.cl_seen_lv = set(), None
+        self.cl_got = 0                 # clovers this copy's cow has picked up this co-op game
+        self.shop_cow = g.cows.get(SHOP_COW)
+        g.flags.pop("coffee", None)
+        if "rock_pouch" in g.moodals.owned():
+            g.flags["rock_pouch"] = True
+        for k, n in g.moodals.stock().items():
+            if k in COOP_BOUGHT:
+                g.inv.add(k, n, silent=True, bought=True)
+
+    def _shop_leave(self):
+        g = self.g
+        if getattr(self, "att_open", False):
+            g.moodals.refund_attempt()  # left before the level was done: as good as restarting it
+            self.att_open = False
+        g.flags.pop("coffee", None)
+        if g.ui.modal == "shop":
+            g.ui.close_modal()
+        if getattr(self, "shop_cow", None) is not None:
+            self.shop_cow.set_visible(False)
+
+    def _shop_place(self, lv):
+        c = getattr(self, "shop_cow", None)
+        spot = SHOP_SPOT.get(LEVELS[lv]["key"])
+        if c is None or spot is None:
+            return
+        x, z, yaw = spot
+        c.set_visible(True)
+        c.ia.enabled = False            # no story dialogue here: E near him opens his shelf (see input)
+        c.look = "player"
+        c.graze = False
+        c.teleport((x, 0.0, z), yaw)
+
+    def _near_shop(self):
+        """Close enough to Epicowrus to shop (and closer to him than to Moocrates, who stands near)."""
+        c = getattr(self, "shop_cow", None)
+        p = self.g.player
+        if c is None or not c.visible or self.ending or not 0 <= self.level < len(LEVELS):
+            return False
+        d = math.hypot(c.x - p.x, c.z - p.z)
+        if d >= 3.0:
+            return False
+        f = self.friend
+        return not (f is not None and f.visible and math.hypot(f.x - p.x, f.z - p.z) < d)
+
+    def _shop_owned(self, k):
+        g = self.g
+        if k == "coffee":
+            return bool(g.flags.get("coffee"))
+        if k == "rock_pouch":
+            return "rock_pouch" in g.moodals.owned()
+        return False
+
+    def _open_shop(self):
+        """Epicowrus' shelf, single player's shop screen: what he sells that does something in co-op. Bought with
+        this player's own clovers, into this player's own stock (shared with single player)."""
+        from .story import SHOP, shop_entries
+        g = self.g
+        c = self.shop_cow
+        # the story's shelf, less what only works there; coffee lasts a co-op level rather than a day
+        shelf = [(k, lab, price, COOP_SHOP_DESC.get(k, desc)) for k, lab, price, desc in SHOP if k in COOP_SHOP]
+        g.audio.play(f"moo_{c.voice}_medium_{random.randrange(2)}", vol=0.7, pos=(c.x, 1.5, c.z), rng=40,
+                     group="voice")
+
+        def buy(key):
+            k = "rock_pouch" if key == "rock" else key
+            price = next(p for kk, _, p, _ in shelf if kk == k)
+            if self._shop_owned(k):
+                return
+            if g.clovers() < price:
+                g.audio.play("blip_lo", vol=0.5)
+                g.ui.toast("Not enough Golden Clovers. Find them lying about the farm, or earn Moo-dals.")
+                return
+            if k in COOP_BOUGHT:
+                n = g.moodals.buy_item(price, k)
+                if not n:
+                    return
+                g.inv.add(k, n, silent=True, bought=True)
+                g.inv.select_key(k)
+                g.ui.toast(ITEM_TIPS.get(k, ITEMS[k][0]), ITEMS[k][2])
+            elif not g.moodals.spend(price, k, keep=k == "rock_pouch"):
+                return
+            elif k == "rock_pouch":
+                g.flags["rock_pouch"] = True
+                g.ui.toast("Rock Pouch: carry up to 6 rocks", "rock")
+            elif k == "coffee":
+                g.flags["coffee"] = True        # this level (and its restarts); gone at the next
+                self.coffee_lv = self.level
+                g.ui.toast("You drink it on the spot. Gallop for longer this level.", "coffee")
+            g.audio.play("clover", vol=0.6)
+            g.refresh_hotbar()
+            reopen()
+
+        def close():
+            g.ui.close_modal()
+            g.set_mouse(True)
+
+        def reopen():
+            g.ui.open_shop("THE GARDEN", shop_entries(shelf, g.moodals.stock(), self._shop_owned), g.clovers(),
+                           buy, close)
+        g.ui.set_prompt(None)       # (practising alone the game waits under the shop, prompt and all)
+        reopen()
+
+    def _shop_frame(self, dt, gs):
+        """Every copy, every frame: Epicowrus, the bought things (restart: they come back; level cleared: used
+        ones stay used), and the clovers the host says are gone."""
+        g = self.g
+        c = getattr(self, "shop_cow", None)
+        if c is not None and c.visible:
+            if self.ending:
+                c.set_visible(False)        # the ending's dawn has only the herd walking off in it
+                self._clovers_clear()
+            else:
+                c.update(dt)
+        lv, rs, ph = gs.get("lv"), gs.get("rs", 0), gs.get("ph")
+        if not isinstance(lv, int) or not 0 <= lv < len(LEVELS) or self.ending:
+            if self.ending and getattr(self, "att_open", False):
+                g.moodals.commit_attempt()
+                self.att_open = False
+            return
+        if lv != self.stk_lv:
+            if self.att_open:
+                g.moodals.commit_attempt()  # on to another level: what was used there stays used
+            self.stk_lv, self.stk_rs = lv, rs
+            self.att_open = ph not in ("clear", "end")
+            if self.coffee_lv is not None and self.coffee_lv != lv:
+                g.flags.pop("coffee", None)
+                self.coffee_lv = None
+        elif rs != self.stk_rs:
+            # the level's starting over (the host's Restart level, or the level put everyone back): bought things
+            # used since it started come back, in the stock and in your mouth. (Being caught isn't a restart.)
+            self.stk_rs = rs
+            back = g.moodals.refund_attempt()
+            for k, n in back.items():
+                if k in COOP_BOUGHT:
+                    g.inv.add(k, n, silent=True, bought=True)
+            if back:
+                g.refresh_hotbar()
+            self.att_open = True
+        if ph in ("clear", "end") and self.att_open:
+            g.moodals.commit_attempt()      # level cleared: used is used
+            self.att_open = False
+        if ph == "play" and not getattr(self, "shop_told", False) and g.ui.card_alpha < 0.02:
+            self.shop_told = True           # once a co-op game: where the shop is, and that clovers are about
+            g.ui.toast("Epicowrus sells his things at the start of every level. Golden Clovers lie about the "
+                       "farm: walk into one to pick it up.", "clover")
+        self._clovers_show(lv, gs)
+
+    def _clover_spots(self, lv):
+        return COOP_CLOVERS.get(LEVELS[lv]["key"], []) if 0 <= lv < len(LEVELS) else []
+
+    def _clovers_build(self, lv):
+        g = self.g
+        self._clovers_clear()
+        gone = {i for i, _ in self._clover_cv(self.gs if self.host else (self.core.game or {}))} \
+            if self.cl_seen_lv == lv else set()
+        for i, (x, z) in enumerate(self._clover_spots(lv)):
+            if i in gone:
+                continue
+            gh, _ = g.phys.ground(x, z, 2.0)
+            g.world.add_item(f"coopclover_{i}", "clover", (x, gh + 0.45, z), scale=2.2, bob=True, spin=True,
+                             glow=0.6)
+
+    def _clovers_clear(self):
+        w = self.g.world
+        for key in [k for k in w.items if k.startswith("coopclover_")]:
+            w.remove_item(key)
+
+    @staticmethod
+    def _clover_cv(gs):
+        out = []
+        for e in gs.get("cv") or []:
+            if isinstance(e, list) and len(e) == 2 and all(isinstance(v, int) and not isinstance(v, bool) for v in e):
+                out.append((e[0], e[1]))
+        return out
+
+    def _clovers_host(self, peers):
+        """Host: whoever walks into a clover first gets it (from where every cow is), once for the whole co-op
+        game. Goes out as cv: [[clover, cow], ...] for this level."""
+        lv = getattr(self, "gs_level", None)
+        if lv is None or not 0 <= lv < len(LEVELS):
+            return
+        taken = self.cl_taken.setdefault(lv, {})
+        if self.phase == "play":
+            spots = self._clover_spots(lv)
+            for pid, p in self._players(peers).items():
+                for i, (x, z) in enumerate(spots):
+                    if i not in taken and math.hypot(p["x"] - x, p["z"] - z) < CLOVER_R and p.get("y", 0.0) < 1.5:
+                        taken[i] = pid
+        self.gs["cv"] = [[i, pid] for i, pid in sorted(taken.items())]
+
+    def _clovers_show(self, lv, gs):
+        """Everyone: take away the clovers the host says are gone, and pay the ones our own cow got into our own
+        save. Only ones taken since we've been watching this level count (a cow number can be someone else's
+        from before we joined)."""
+        g = self.g
+        cv = self._clover_cv(gs)
+        if self.cl_seen_lv != lv:
+            self.cl_seen_lv = lv
+            self.cl_seen = {i for i, _ in cv}
+            for i in self.cl_seen:
+                g.world.remove_item(f"coopclover_{i}")
+            return
+        me = self.my_id()
+        for i, pid in cv:
+            if i in self.cl_seen:
+                continue
+            self.cl_seen.add(i)
+            g.world.remove_item(f"coopclover_{i}")
+            if pid == me or (self.solo and pid in (0, 1)):
+                g.moodals.add_found_clover(1)
+                self.cl_got += 1
+                g.audio.play("clover", vol=0.7)
+                g.ui.toast("Found a Golden Clover", "clover")
+                g.refresh_hotbar()
+
     # ---------------------------------------------------------------- the Esc menu
     def open_menu(self):
         """Like single player's pause menu, with the controls under it. Online the game carries on underneath
@@ -2600,6 +2862,8 @@ class Coop:
                 self.bq_n += 1
                 x, z, yaw = (act[1], act[2], act[3]) if act[0] == "down" else (p.x, p.z, p.yaw)
                 self.bq = [self.bq_n, self.my_id(), round(x, 2), round(z, 2), round(yaw, 1)]
+            elif self._near_shop():
+                self._open_shop()
             elif self._near_friend() and 0 <= self.level < len(LEVELS):
                 gs = (self.gs if self.host else self.core.game) or {}
                 self._friend_says(self._hint_lines(gs))
@@ -2623,8 +2887,8 @@ class Coop:
             if sel is None or sel not in THROWN:
                 sel = "rock" if g.inv.has("rock") else next((k for k in g.inv.hotbar_keys() if k in THROWN), None)
             if sel is not None:
-                if p.throw(sel):
-                    g.inv.remove(sel)
+                if p.throw(sel) and g.inv.remove(sel):
+                    p.projectiles[-1].bought = True     # a bought one's used up: it lands, but not to pick up
             else:
                 g.ui.toast("Nothing to throw. Pick something up with E first.")
         elif len(key) == 1 and key in "1234567890":
@@ -2820,7 +3084,7 @@ class Coop:
     def _take_item(self, key):
         g = self.g
         kind = COOP_ITEMS[int(key.split("_")[1])][0]
-        if g.inv.count(kind) >= (2 if kind in ("egg", "bottle") else 1):
+        if g.inv.found(kind) >= (2 if kind in ("egg", "bottle") else 1):     # (bought ones don't count)
             g.ui.toast("Your mouth's full of those already.")
             return
         g.world.remove_item(key)
@@ -2840,7 +3104,7 @@ class Coop:
                 if t <= 0:
                     kind, (x, z) = COOP_ITEMS[int(key.split("_")[1])]
                     # one of each (but eggs): a can that's in someone's mouth or lying where it landed stays gone
-                    if kind in ("egg", "bottle") or not (g.inv.has(kind) or f"dropped_{kind}" in g.world.items):
+                    if kind in ("egg", "bottle") or not (g.inv.found(kind) or f"dropped_{kind}" in g.world.items):
                         ia = g.ia.get(key)
                         g.world.add_item(key, kind, ia.pos, bob=True, spin=True, glow=0.25)
                         ia.enabled = True
@@ -2932,6 +3196,7 @@ class Coop:
             r.update(dt, st, visible=not self.ending)
         if self.host:
             self._host_update(dt, peers)
+            self._clovers_host(peers)
             # the words (objectives, notes) go in a packet of their own: too long for the game block
             core.set_game({k: v for k, v in self.gs.items() if k not in netproto.TEXT_KEYS})
             core.set_text({k: self.gs[k] for k in netproto.TEXT_KEYS if k in self.gs})
@@ -2947,6 +3212,7 @@ class Coop:
                 return
             self.no_host_t = 0.0
         self._show(dt, gs)
+        self._shop_frame(dt, gs)
         if self.solo:
             self._solo_after(gs)
 
@@ -3912,12 +4178,14 @@ class Coop:
             near = False
         t = self.target
         bale = self._bale_action(gs) if not self.quiet else None
-        if self.quiet:
-            g.ui.set_prompt(None)
+        if self.quiet or g.ui.modal is not None:
+            g.ui.set_prompt(None)           # (nothing to press E on behind the shop or the menu)
         elif bale is not None:
             g.ui.set_prompt("[E] Take the wire cutters" if bale[0] == "cutters" else
                             "[E] Pick up the hay bale" if bale[0] == "up" else
                             ("[E] Put the bale on the steps" if bale[4] else "[E] Put the bale down"))
+        elif self._near_shop():
+            g.ui.set_prompt(f"[E] Buy from {self.shop_cow.name}")
         elif near:
             g.ui.set_prompt(f"[E] Talk to {f.name}")
         elif t is not None:

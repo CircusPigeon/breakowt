@@ -64,6 +64,9 @@ ITEMS = {
                "bottle", False, True, True),
 }
 
+# things only Epicowrus sells (so an old save's count of them was all bought)
+LEGACY_BOUGHT = ("rubber_chicken", "moustache", "tincan")
+
 # number keys for hotbar slots: 1-9, then 0 for the tenth; past that, the scroll wheel
 SLOT_KEYS = "1234567890"
 
@@ -74,10 +77,15 @@ class Inventory:
         self.items: dict[str, int] = {}
         self.order: list[str] = []
         self.sel = 0        # hotbar slot in hand; -1 = nothing (press the selected number again)
+        # how many of each count were bought from Epicowrus (the profile's shared stock, see stock.py); the rest
+        # were found in this run or this level. Found ones are used first, so the bought ones last.
+        self.bought: dict[str, int] = {}
 
-    def add(self, key, n=1, silent=False):
+    def add(self, key, n=1, silent=False, bought=False):
         new = key not in self.items
         self.items[key] = self.items.get(key, 0) + n
+        if bought:
+            self.bought[key] = self.bought.get(key, 0) + n
         if new:
             self.order.append(key)
         if not silent:
@@ -89,9 +97,20 @@ class Inventory:
         self.g.refresh_hotbar()
 
     def remove(self, key, n=1):
+        """Use up n of key: found ones first, then bought ones, which leave the profile's stock for good (unless
+        this level or day is started again). Returns how many bought ones that took."""
         if key not in self.items:
-            return
+            return 0
         held = self.selected()
+        n = min(n, self.items[key])
+        from_bought = max(0, n - self.found(key))
+        if from_bought:
+            self.bought[key] -= from_bought
+            if self.bought[key] <= 0:
+                del self.bought[key]
+            hook = getattr(self.g, "on_bought_used", None)
+            if hook is not None:
+                hook(key, from_bought)
         self.items[key] -= n
         if self.items[key] <= 0:
             del self.items[key]
@@ -100,6 +119,28 @@ class Inventory:
             keys = self.hotbar_keys()
             self.sel = keys.index(held) if held in keys else -1
         self.g.refresh_hotbar()
+        return from_bought
+
+    def found(self, key):
+        """How many of key weren't bought: picked up in this run or this level."""
+        return max(0, self.items.get(key, 0) - self.bought.get(key, 0))
+
+    def sync_bought(self, stock, keys):
+        """Make the bought part of each of keys what the profile's stock says (the found part stays)."""
+        for k in keys:
+            want = int(stock.get(k, 0))
+            total = self.found(k) + want
+            if want:
+                self.bought[k] = want
+            else:
+                self.bought.pop(k, None)
+            if total > 0:
+                if k not in self.items:
+                    self.order.append(k)
+                self.items[k] = total
+            elif k in self.items:
+                del self.items[k]
+                self.order.remove(k)
 
     def has(self, key, n=1):
         return self.items.get(key, 0) >= n
@@ -142,7 +183,7 @@ class Inventory:
         self.g.refresh_hotbar()
 
     def to_dict(self):
-        return {"items": dict(self.items), "order": list(self.order), "sel": self.sel}
+        return {"items": dict(self.items), "order": list(self.order), "sel": self.sel, "bought": dict(self.bought)}
 
     def from_dict(self, d):
         self.items = dict(d.get("items", {}))
@@ -151,3 +192,14 @@ class Inventory:
             if k not in self.order:
                 self.order.append(k)
         self.sel = d.get("sel", 0)
+        if isinstance(d.get("bought"), dict):
+            got = d["bought"]
+        else:
+            # a save from before the shared stock: the chicken, the moustache and the can only ever came from the
+            # shop, so whatever of them it holds was bought (shells could be found too: those count as found)
+            got = {k: self.items.get(k, 0) for k in LEGACY_BOUGHT}
+        self.bought = {}
+        for k, v in got.items():
+            v = min(int(v) if isinstance(v, int) else 0, self.items.get(k, 0))
+            if v > 0:
+                self.bought[k] = v

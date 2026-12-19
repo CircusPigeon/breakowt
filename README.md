@@ -95,8 +95,11 @@ In the tractor: W/S throttle, A/D steer.
 - **Moo-dals** are the game's achievements, for fooling around as much as for escaping. See them from the
   pause menu or the title screen. They carry over between playthroughs, and each one pays out **Golden
   Clovers**, the only currency Epicowrus (behind the hay bales in the pasture) accepts. A few clovers also
-  grow somewhere on the farm, where nobody's looked. Anything you buy from him stays yours in later
-  playthroughs (except the coffee and the shells, which get used up).
+  grow somewhere on the farm, where nobody's looked. What you buy from him (the rubber chicken, tin can,
+  moustache, shells) stays yours in later playthroughs and in co-op until you use it up: restarting from a
+  checkpoint, or restarting a co-op level, gives back what you used since; getting past it doesn't. The Rock
+  Pouch is yours for good, and coffee is drunk on the spot. In co-op Epicowrus waits at the start of every
+  level, and each level has three Golden Clovers lying about: walk into one to pick it up.
 - **Stuck?** Press H. Moocrates answers with a question first; press H again for a straighter answer.
 - **Settings** (on the title screen or pause menu): volumes, mouse sensitivity, invert Y, fullscreen, and
   **Graphics** Low / Medium / High. On a slower laptop, pick Low. **Comfort & reading** lets you adjust

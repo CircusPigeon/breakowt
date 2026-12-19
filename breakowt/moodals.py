@@ -11,6 +11,7 @@ import math
 import time
 
 from .engine.assets import SAVE_DIR
+from . import stock as stockrules
 from .engine.persistence import pending_purchases, read_json, record_purchase, write_json
 from .world import OAK, in_pond
 
@@ -68,6 +69,14 @@ class Moodals:
         self._near_chuck = 0.0
         self._zone_t = 0.0
         self.load()
+        # anything bought and used in a level or a day that was never finished (the game was quit, or it crashed)
+        # comes back, as restarting it would give it back
+        if stockrules.refund(self.data) or self._dirty:
+            try:
+                write_json(self.path, self.data)
+                self._dirty = False
+            except OSError:
+                self._dirty = True
 
     # ------------------------------------------------------------------
     def load(self):
@@ -78,6 +87,10 @@ class Moodals:
                     self.data[k] = d[k]
         except (OSError, ValueError):
             pass
+        # things bought from Epicowrus: the old "owned for good" chicken, moustache and can become one each in the
+        # shared stock (see stock.py)
+        if stockrules.migrate(self.data):
+            self._dirty = True
 
     def save(self):
         try:
@@ -110,6 +123,49 @@ class Moodals:
             self.data = before
             return False
         return receipt or True
+
+    # ---- the shared stock of things bought from Epicowrus (stock.py has the rules)
+    def stock(self):
+        return stockrules.stock(self.data)
+
+    def stock_count(self, key):
+        return stockrules.count(self.data, key)
+
+    def buy_item(self, price, key):
+        """Charge and stock in one write, as spend() does: a failed save charges nothing and gives nothing.
+        Returns how many were stocked (0: the save failed)."""
+        before = copy.deepcopy(self.data)
+        n = stockrules.buy(self.data, price, key)
+        if not self.save():
+            self.data = before
+            return 0
+        return n
+
+    def use_bought(self, key, n=1):
+        n = stockrules.use(self.data, key, n)
+        if n:
+            self.save()
+        return n
+
+    def unuse_bought(self, key, n):
+        n = stockrules.unuse(self.data, key, n)
+        if n:
+            self.save()
+        return n
+
+    def refund_attempt(self):
+        back = stockrules.refund(self.data)
+        if back:
+            self.save()
+        return back
+
+    def commit_attempt(self):
+        if stockrules.commit(self.data):
+            self.save()
+
+    def add_found_clover(self, n=1):
+        stockrules.add_found(self.data, n)
+        self.save()
 
     def pending_purchases(self, flags):
         return pending_purchases(self.data, flags)

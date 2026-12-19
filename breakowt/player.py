@@ -81,8 +81,8 @@ class Projectile:
         g.noise(p, loud, source="thrown", item=self.kind)
         g.on_projectile_land(self, p)
         self.landed_t = 3.0 if self.kind == "rock" else 1.0
-        if self.kind in REUSABLE:
-            # these can be picked up again
+        if self.kind in REUSABLE and not getattr(self, "bought", False):
+            # these can be picked up again (not one bought from Epicowrus: throwing it used it up)
             g.drop_item_at(self.kind, p)
             self.alive = False
             destroy(self.ent)

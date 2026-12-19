@@ -132,14 +132,20 @@ class PersistenceCheck:
         self.check.assertEqual(g.inv.count("shells"), 4)
         self.reload(old, "d6_prep")
         self.check.assertEqual(g.inv.count("shells"), 4)
-        self.check.assertEqual(len(g.flags["_purchases"]), 2)
+        self.check.assertEqual(g.moodals.stock_count("shells"), 4)   # bought shells live in the shared stock
         g.inv.remove("shells")
-        self.check.assertTrue(g.save_checkpoint())
+        self.check.assertEqual(g.moodals.stock_count("shells"), 3)
+        self.reload(old, "d6_prep")                                    # back to the checkpoint: the shell's back
+        self.check.assertEqual(g.inv.count("shells"), 4)
+        g.inv.remove("shells")
+        self.check.assertTrue(g.save_checkpoint())                     # used, then past a checkpoint: used for good
         consumed = copy.deepcopy(g.load_save())
         self.reload(consumed, "d6_prep")
         self.check.assertEqual(g.inv.count("shells"), 3)
-        self.check.assertEqual(len(g.flags["_purchases"]), 2)
-        print("OK: purchased shells survive old checkpoints and are delivered once", flush=True)
+        self.reload(old, "d6_prep")
+        self.check.assertEqual(g.inv.count("shells"), 3)
+        print("OK: purchased shells survive old checkpoints, come back on a restart, stay used past a checkpoint",
+              flush=True)
 
         before_coffee = copy.deepcopy(g.load_save())
         self.buy("coffee")
@@ -168,9 +174,10 @@ class PersistenceCheck:
         self.check.assertFalse(g.flags.get("coffee"))
         self.check.assertNotIn("_coffee_day", g.flags)
         self.reach_step(6, "d6_prep")
-        self.check.assertEqual(g.inv.count("shells"), 0)
+        self.check.assertEqual(g.inv.count("shells"), 3)       # the shared stock comes into a new playthrough
         self.check.assertFalse(g.flags.get("coffee"))
-        print("OK: coffee survives same-day reloads, expires next day; consumables stay within their run", flush=True)
+        print("OK: coffee survives same-day reloads, expires next day; bought shells carry into a new playthrough",
+              flush=True)
 
     def saturday_milestones(self):
         g = self.g
