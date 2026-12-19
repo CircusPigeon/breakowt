@@ -54,6 +54,16 @@ def take(out):
             g.env.set_preset(preset)
             for q in QUALITIES:
                 g.apply_quality(q)
+                if scene == "story":
+                    # the day's script carries on (a fade, a card, a line): let it finish, unrendered
+                    perfcheck.set_rendering(app, False)
+                    for _ in range(30 * 60):
+                        if g.ui.card_alpha < 0.01 and g.ui.fade_alpha < 0.01 and not g.cutscene \
+                                and not g.in_dialogue:
+                            break
+                        perfcheck.tick_story(app, g)
+                    perfcheck.set_rendering(app, True)
+                    g.apply_quality(q)
                 g.cam_detach()
                 camera.position = pos
                 aim_camera(look)
