@@ -1,19 +1,33 @@
 # Co-op mode
 
-A separate mode for two to four players on the same network. Single-player is untouched: none of this runs
+A separate mode for two to four players, on the same Wi-Fi or from different places (see Playing from different
+places). Single-player is untouched: none of this runs
 unless you pick **Co-op** on the title screen (or start with `--coop-host` / `--coop-join`).
 
 ## Starting
 
 Title screen → Co-op → **New game** (level 1) or **Level select** (any level), then how to play it:
 
-- **Host a game:** your address shows on screen while you wait.
-- **Join a game:** type the host's address, Enter. You play whichever level the host picked.
+- **Host a game:** a join code (like `7K2Q-9XM4-B1TR`) shows on screen while you wait.
+- **Join a game:** type the host's join code (or their address), Enter. You play whichever level the host picked.
 - **Single player (play both cows):** see Testing alone below.
 - Or from a terminal: `python main.py --coop-host` and `python main.py --coop-join 192.168.1.20`
   (`--port 47474` and `--name Bessie` are optional).
 
 The game starts once a second cow has joined. Esc opens the menu (the controls, Settings, Leave co-op).
+
+## Playing from different places
+
+Co-op is one UDP port on the host (47474). When you host, the game asks your router to forward that port to
+you, the way game consoles do: UPnP first, then NAT-PMP/PCP. Nothing goes through any server on the internet.
+
+- **"Works from anywhere":** the router agreed. The join code holds your public address; send it to your friend.
+  (On the same Wi-Fi, use the second code shown: many routers won't loop the public address back inside.)
+  The forward is taken off the router again when you leave co-op.
+- **"Same Wi-Fi only":** the router has UPnP and NAT-PMP switched off, or your internet provider shares one public
+  address between customers (then no router setting helps). Either forward UDP port 47474 to the host computer
+  by hand in the router's settings, or both install Tailscale and join the host's Tailscale address.
+- A join code has two check letters, so a typo is caught instead of sending you to a stranger's address.
 
 ## Testing alone
 
@@ -98,7 +112,12 @@ itself, and it rests for ten seconds after.
 - The checklist (top left) shows each step and its progress.
 - The spots to stand on are trampled patches; what they work moves when someone's there (a gate bar lifts,
   the shed door opens, the breaker's lamp goes green, the lever swings). Rings mark them only for 25 seconds
-  after a hint.
+  after a hint. Standing on one, a line under the crosshair says what it's doing right now ("The shed door's
+  open while you stand here"); stepping off one that only works while held says what that undid ("The shed
+  door swung shut"), unless the other cow is still holding it.
+- Crouch (C) belongs to each cow: in single player, a cow you crouched stays down when you Tab away.
+- Level 1's shed button has hay stacked two high east and north of it, so a cow holding the door is out of
+  Chuck's sight on his round past the shed; she's still open to the south, where he comes up from the fence.
 - Chuck: by day he sees anything in his line of sight up to 55 m (barns, hay, sheds and walls block him); the
   farther off you are, the longer he takes to make you out. The wedge on the ground is bright out to 20 m, where
   he spots you fast, and fades out to his full range. At night he sees 8.5 m (16 m with a torch).
@@ -110,7 +129,9 @@ itself, and it rests for ten seconds after.
   on level 1, 22 m on level 2, 36 m on level 3 (the night is quiet) and 18 m in level 4's plant.
 - Bushes and hay bales are cover: a cow inside a bush is hidden from Chuck and the cameras.
 - E picks things up (rocks and a few things from the story lying about) and Q throws them. Chuck goes to
-  look where they land, and some get a reaction of their own: a bottle smashes and he sweeps up the glass,
+  look where they land, and runs if it's more than 35 m off. How far he hears each one: the squeaky rubber
+  chicken 150 m (right across the farm), the tin can 70, the cowbell 60, a bottle 50, his boot or shoes 35, a
+  rock 16, an egg 9, and some get a reaction of their own: a bottle smashes and he sweeps up the glass,
   his boot or bowling shoes he takes home, a cowbell sends him hunting for a loose cow, an egg that hits him
   blinds him for a few seconds. Hitting a hen gets him running to her for longer. E on a bucket or trash can
   knocks it over. If he sees the pasture gate standing open, he walks over and shuts it; after that one cow at the gate,
@@ -131,5 +152,8 @@ that block. Guests only send their cow's position and how many times they've moo
 - `breakowt/net.py`: draws the other players' cows.
 - `tools/coopcheck.py`: two real copies of the game, a host and a guest, play all four levels with bots
   and take screenshots: `xvfb-run -a python tools/coopcheck.py SHOT_DIR`.
+- `breakowt/netfind.py`: join codes and asking the router to forward the port (tested against a fake router
+  in `tools/test_netfind.py`).
+- `tools/standcues.py`: crouch per cow, the line for every stand-here spot, the shed hay, how far he hears.
 - `tools/solocheck.py`: the solo test mode (swap, follow, the leg up, the plank):
   `xvfb-run -a python tools/solocheck.py SHOT_DIR`.

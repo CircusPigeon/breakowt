@@ -47,6 +47,7 @@ class RemoteCow:
             for a in ("moustache", "chuckhat"):
                 (m.acc.add if look[1] else m.acc.discard)(a)
             m.build()
+        m.crouch_target = 1.0 if state.get("crouch") else 0.0
         m.animate(dt, self.spd, None)
 
     def destroy(self):

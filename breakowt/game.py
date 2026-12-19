@@ -62,7 +62,9 @@ CAUGHT_AFTER = [
 QUALITY = {
     "low": dict(res_h=720, msaa=0, fxaa=True, shadows=False, shadow_size=1024, shadow_every=2,
                 herd_lod=12, herd_shadows=False),
-    "medium": dict(res_h=1080, msaa=0, fxaa=True, shadows=True, shadow_size=1024, shadow_every=1,
+    # medium redraws the sun's shadow map every other frame: it was about a quarter of the frame, and at 60 fps a
+    # cow's shadow trailing by one frame doesn't show
+    "medium": dict(res_h=1080, msaa=0, fxaa=True, shadows=True, shadow_size=1024, shadow_every=2,
                    herd_lod=18, herd_shadows=False),
     "high": dict(res_h=0, msaa=4, fxaa=False, shadows=True, shadow_size=2048, shadow_every=1,
                  herd_lod=30, herd_shadows=True),
@@ -89,6 +91,9 @@ class Game(Entity):
         self.env = Environment(shadows=False)     # apply_quality() turns them on
         self.quality = "medium"
         self.postfx = None
+        self.auto_res = True          # tests turn it off: their clock runs at a fixed rate
+        self.auto_scale = 1.0
+        self._ar = [0.0, 0, 0]
         self.audio = AudioManager()
         self.phys = Physics()
         self.ia = InteractionSystem(self)
@@ -272,12 +277,15 @@ class Game(Entity):
     def apply_quality(self, name=None, rescale_only=False):
         if name in QUALITY:
             self.quality = name
+            self.auto_scale = 1.0       # a quality picked by hand starts at full size again
         if self.quality not in QUALITY:
             self.quality = "medium"
         q = QUALITY[self.quality]
         if self.postfx is not None:
             h = max(1, application.base.win.getYSize())
             scale = min(1.0, q["res_h"] / h) if q["res_h"] else 1.0
+            if self.quality != "high":
+                scale *= self.auto_scale        # auto resolution (see _auto_res)
             if not self.postfx.apply(scale, msaa=q["msaa"], fxaa=q["fxaa"]):
                 self.postfx = None
         if rescale_only:
@@ -1154,6 +1162,8 @@ class Game(Entity):
     def update(self):
         if self._fps_text is not None:
             self._frame_readout(time.dt)
+        if self.auto_res:
+            self._auto_res(time.dt)
         dt = min(time.dt, 0.05)
         self._prune_t = getattr(self, "_prune_t", 0.0) - dt
         if self._prune_t <= 0:
@@ -1511,6 +1521,33 @@ class Game(Entity):
                              z=-0.9)
         self._fps_n, self._fps_t, self._fps_worst = 0, 0.0, 0.0
 
+    def _auto_res(self, dt):
+        """Low and medium: if the frame rate sags below about 40 for a couple of seconds, draw the 3D a step
+        smaller (down to 60%); when it's back at the monitor's rate for a while, a step bigger again. The HUD
+        and text stay sharp; only the 3D picture scales. High always draws full size."""
+        if self.postfx is None or self.quality == "high" or not 0.0 < dt < 0.5:
+            self._ar = [0.0, 0, 0]
+            return
+        ar = self._ar
+        ar[0] += dt
+        ar[1] += 1
+        if ar[0] < 2.0:
+            return
+        avg = ar[0] / ar[1]
+        ar[0], ar[1] = 0.0, 0
+        if avg > 1 / 40 and self.auto_scale > 0.65:
+            self.auto_scale = round(self.auto_scale - 0.1, 2)
+            ar[2] = 0
+            self.apply_quality(rescale_only=True)
+        elif avg < 1 / 55 and self.auto_scale < 1.0:
+            ar[2] += 1
+            if ar[2] >= 3:              # six seconds of smooth running before it steps back up
+                ar[2] = 0
+                self.auto_scale = round(min(1.0, self.auto_scale + 0.1), 2)
+                self.apply_quality(rescale_only=True)
+        else:
+            ar[2] = 0
+
     def _frame_readout(self, dt):
         self._fps_n += 1
         self._fps_t += dt
@@ -1522,8 +1559,12 @@ class Game(Entity):
         w, h = win.getXSize(), win.getYSize()
         cap = QUALITY.get(self.quality, {}).get("res_h") or h
         s = min(1.0, cap / max(1, h)) if self.postfx is not None else 1.0
+        auto = self.postfx is not None and self.quality != "high"
+        if auto:
+            s *= self.auto_scale
         self._fps_text.text = (f"{fps:.0f} fps  ({1000 / fps:.0f} ms, worst {self._fps_worst * 1000:.0f})\n"
-                               f"{self.quality}, 3D at {int(w * s)}x{int(h * s)}")
+                               f"{self.quality}, 3D at {int(w * s)}x{int(h * s)}"
+                               + (f" (auto {int(self.auto_scale * 100)}%)" if auto else ""))
         self._fps_n, self._fps_t, self._fps_worst = 0, 0.0, 0.0
 
     # ------------------------------------------------------------------

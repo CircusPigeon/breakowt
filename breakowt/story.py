@@ -529,10 +529,10 @@ class Story(DayScripts):
             opts.append(("Back", (lambda back=self.coop_back: self.open_title(back))))
         elif mode == "coop_join":
             from ursina import InputField
-            Text("The host's address (it's on their screen):", parent=r, x=-A / 2 + 0.09, y=0.17, scale=0.9,
+            Text("The host's join code (it's on their screen), or their address:", parent=r, x=-A / 2 + 0.09, y=0.17, scale=0.9,
                  color=CREAM, origin=(-0.5, 0))
             self.title_field = InputField(default_value=getattr(self, "coop_addr", ""), parent=r, x=-A / 2 + 0.3,
-                                          y=0.1, scale=(0.46, 0.054), limit_content_to="0123456789.:abcdefghijklmnopqrstuvwxyz-")
+                                          y=0.1, scale=(0.46, 0.054), limit_content_to="0123456789.:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ- ")
             self.title_field.active = True
             opts.append(("Join", self._coop_join))
             opts.append(("Back", lambda: self.open_title("coop_how")))
@@ -592,7 +592,7 @@ class Story(DayScripts):
         f = getattr(self, "title_field", None)
         addr = (f.text if f is not None else "").strip()
         if not addr:
-            self.g.ui.toast("Type the host's address first.")
+            self.g.ui.toast("Type the host's join code first.")
             return
         self.coop_addr = addr
         coop.begin(self.g, "join", addr, level=getattr(self, "coop_level", 0))

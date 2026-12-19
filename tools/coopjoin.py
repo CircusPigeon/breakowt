@@ -130,12 +130,18 @@ def player(role, lv, tmp, shots, size):
         time.sleep(1.0)
         click(g, "Join a game")
         harness.step(app, 2)
-        g.story.title_field.text = f"127.0.0.1:{PORT}"
+        if lv % 2:
+            # half the levels join by the join code (as the host's screen shows it, typed loosely) instead
+            from breakowt import netfind
+            g.story.title_field.text = netfind.make_code("127.0.0.1", PORT).lower().replace("-", " ")
+        else:
+            g.story.title_field.text = f"127.0.0.1:{PORT}"
         click(g, "Join")
     # wait for the level to start; while the level-start title is up, try Esc
     menu_over_card = False
     t0 = time.monotonic()
     started = False
+    lobby = ""
     while time.monotonic() - t0 < 240:
         app.step()
         c = g.coop
@@ -143,6 +149,8 @@ def player(role, lv, tmp, shots, size):
             (tmp / "host_up").write_text("1")
         if c is None:
             continue
+        if role == "host" and gs_of(c).get("ph") == "wait":
+            lobby = g.ui.center_text.text
         if g.ui.card_alpha > 0.5 and not menu_over_card:
             c.input("escape")
             if g.ui.modal is not None:
@@ -152,6 +160,8 @@ def player(role, lv, tmp, shots, size):
             started = True
             break
     check("level starts", started)
+    if role == "host":
+        check("the lobby shows a join code", "Join code:" in lobby and len(c.join_code()) == 14, repr(lobby))
     if not started:
         (tmp / f"{role}_res.json").write_text(json.dumps(res))
         os._exit(1)

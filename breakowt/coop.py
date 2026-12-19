@@ -146,6 +146,10 @@ CS_BAR = (-55.5, -10.4)          # inside the cowshed's front doors: the bar's l
 CS_BOLT = (-48.5, -10.4)         # ... and the bolt slid at the east end, both at once
 L1_LATCHES = [(-21.5, -26.0), (-21.5, -44.0)]
 L1_SHED_PLATE = (-1.9, -25.2)
+# hay by the shed button: a wall of bales east of it (his round runs north-south 5 m east) and a stack across the
+# north end (where he turns at the shed door); x, z, rotation
+# (kept far enough off his lane and the yard's paths that nobody walking past snags a corner)
+SHED_HAY = [(1.1, -28.4, 0), (1.1, -26.2, 0), (1.1, -24.0, 0), (1.1, -21.8, 0), (-2.1, -20.1, 90), (0.1, -20.1, 90)]
 L1_CUTTERS = (-10.4, -24.6)
 L1_CUT = (10.0, -76.4)
 L1_CUT_SECS = 10.0
@@ -441,7 +445,7 @@ class CoopChuck(Walker):
         # a rock that lands over the fence: he comes to the fence and looks, he doesn't go out after it
         fx = min(FARM[1] - 1.5, max(FARM[0] + 1.5, pos[0]))
         fz = min(FARM[3] - 1.5, max(FARM[2] + 1.5, pos[2]))
-        self.goto((fx, 0.0, fz), speed=2.9)
+        self.goto((fx, 0.0, fz), speed=4.2 if d > RUN_TO_NOISE else 2.9)
         self.mode = "investigate"
         self.marker = "?"
         self.linger = linger
@@ -505,7 +509,7 @@ class CoopChuck(Walker):
             self.lost_t = 0.0
             self.repath_t = 0.0
             self.marker = "!"
-        speed_pose = "walk"
+        speed_pose = "run" if self.walk_speed > 3.5 else "walk"     # running to a noise across the farm
         if self.mode == "chase":
             p = players.get(self.target)
             if p is None:
@@ -819,6 +823,11 @@ NOISE_LINGER = {"thrown": 9.0, "crash": 10.0, "hen": 18.0, "splat": 0.0, "glass"
                 "bell": 14.0}
 # a thrown thing's noise, by what it was: a bottle smashes (he sweeps it up), his own stuff lying about (he takes
 # it home), a cowbell (a loose cow? he hunts about longer); rocks, cans and eggs are just a noise to check
+# co-op: how far off Chuck hears each thing land (the story keeps its own). The squeaky chicken carries right
+# across the farm and he comes running; a rock is a thud he only hears close by.
+THROW_REACH = {"rubber_chicken": 150.0, "tincan": 70.0, "cowbell": 60.0, "bottle": 50.0, "boot": 35.0,
+               "shoes": 35.0, "rock": 16.0, "egg": 9.0}
+RUN_TO_NOISE = 35.0         # further off than this, he runs to see
 ITEM_REACT = {"bottle": "glass", "boot": "pickup", "shoes": "pickup", "rubber_chicken": "pickup", "cowbell": "bell"}
 CHUCK_LINES = {
     "glass_go": "Was that glass?",
@@ -1235,6 +1244,13 @@ class Coop:
         self.hint_catches = 0
         self.prog_sig = None
         self.address = local_address() if self.host and not isinstance(core, SoloCore) else ""
+        # hosting: ask the router to let a friend in from outside, and make a join code for them to type
+        self.opener = None
+        if self.host and not isinstance(core, SoloCore):
+            from . import netfind
+            self.opener = netfind.PortOpener(core.sock.getsockname()[1])
+            self.lan_code = netfind.make_code(self.address, core.sock.getsockname()[1])
+            self.code_logged = False
         # solo test mode: you play both cows (see SoloCore)
         self.solo = isinstance(core, SoloCore)
         self.active = 0             # which of the two cows you're in
@@ -1298,6 +1314,8 @@ class Coop:
         g = self.g
         try:
             self.core.close()
+            if getattr(self, "opener", None) is not None:
+                self.opener.close()     # take the port forward off the router again
         except OSError:
             pass
         self._clear_level()
@@ -1310,6 +1328,10 @@ class Coop:
         self.end_ents = []
         self.ending = False
         destroy(self.danger)
+        if getattr(self, "stand_text", None) is not None:
+            destroy(self.stand_text)
+            destroy(self.stand_bg)
+            self.stand_text = None
         g.env.flash = None
         g.ui.set_center_text("")
         g.ui.set_suspicion(0.0, "")
@@ -1535,9 +1557,10 @@ class Coop:
                 h = make_hook_post(-18.6, z, -90)       # the bar reaches out over the patch
                 self.hooks.append(h)
                 self.ents += [p, h]
-            p = make_plate(*L1_SHED_PLATE, 1.1, "Hold the door")
+            p = make_plate(*L1_SHED_PLATE, 1.1, "Holds the shed door")
             self.plates.append(p)
             self.ents.append(p)
+            self._shed_hay()
             self.cutters_ent = make_cutters()
             self.ents.append(self.cutters_ent)
             self.ents.append(make_ribbon_post(L1_CUT[0] + 1.3, L1_CUT[1] - 0.2))
@@ -1629,6 +1652,180 @@ class Coop:
         self._place_friend(lv)
         self._herd_place(lv)
 
+    def _shed_hay(self):
+        """Level 1: hay stacked two high beside the shed, on the side his round passes and across the north end,
+        so the cow holding the shed door is out of his sight from most of his walk. It's open to the south: a
+        cow on the button still has to watch for him coming up from the south fence."""
+        g = self.g
+        for x0, z0, rot in SHED_HAY:
+            for y in (0.0, 0.9):
+                b = make_bale()
+                b.position = (x0, y, z0)
+                b.rotation_y = rot
+                self.ents.append(b)
+            w, d = (1.2, 2.2) if rot % 180 == 0 else (2.2, 1.2)
+            self.cols.append(g.phys.add_box_c(x0, z0, w, d, 0.0, 1.8, sight=True))
+
+    def _lobby_lines(self):
+        """The host's waiting screen: the join code, and whether it works from anywhere or the same Wi-Fi."""
+        res = self.opener.result if self.opener is not None else None
+        if res is None:
+            return [["Asking your router to let friends in from outside...", False]]
+        if not self.code_logged:
+            self.code_logged = True
+            print(f"[breakowt coop] join code {res['code']} = {res['address']} ({res['reach']}"
+                  f"{', ' + res['how'] if res.get('how') else ''}). {res['note']}", flush=True)
+        if res["reach"] == "internet":
+            return [["The join code works from anywhere.", False],
+                    [f"On the same Wi-Fi, {res['lan_code']} is the one to use.", False]]
+        return [["The join code works on the same Wi-Fi only. From farther away, see COOP.md.", False]]
+
+    def join_code(self):
+        """The code to show big in the middle of the host's waiting screen."""
+        res = self.opener.result if self.opener is not None else None
+        return res["code"] if res else getattr(self, "lan_code", "")
+
+    # ---------------------------------------------------------------- what a spot is doing while you stand on it
+    def _stand_specs(self, lv):
+        """Every place a cow has to stand, with what it's doing right now (a line under the crosshair while you're
+        on it) and what stepping off undoes (a note, only if it really did undo it). The ring and its label say
+        where; this says why you stay put. Each entry: (x, z, r, key, on_fn(gs) -> text or None, off_text,
+        undone_fn(gs) -> True once the effect is gone)."""
+        def plates(i):
+            return lambda gs: bool((gs.get("pl") or [0, 0, 0, 0])[i:i + 1] and gs["pl"][i])
+        if lv == 0:
+            def cs_line(mine, other):
+                def f(gs):
+                    if gs.get("co"):
+                        return None
+                    cp = gs.get("cp") or [0, 0]
+                    if cp[0] and cp[1]:
+                        return "Bar up, bolt back: the doors are giving..."
+                    return f"{mine}. It only works while the {other} is done too, at the same time."
+                return f
+            def hook(gs):
+                if gs.get("gt") or gs.get("sg", 0) >= 2:      # the hooks are only the first way out
+                    return None
+                pl = gs.get("pl") or [0, 0]
+                if pl[0] and pl[1]:
+                    return "Both hooks up: the gate's coming open..."
+                return "Gate hook up. It drops when you step off; the other hook needs a cow at the same time."
+            def lift(gs):
+                return None if gs.get("gt") or gs.get("sg", 0) < 2 else "Lifting the pasture gate..."
+            def shed(gs):
+                if gs.get("dr"):
+                    return "The shed door's open while you stand here. Step off and it swings shut."
+                return None if gs.get("gt") else "This holds the shed door open, once you're out of the pasture."
+            def breaker(gs):
+                live = (gs.get("lv1") or [1, 0])[0]
+                return None if live else "The fence power's off while you lean on this. Step off and it's live again."
+            def cut(gs):
+                if gs.get("cd"):
+                    return None
+                if (gs.get("lv1") or [1, 0])[0]:
+                    return "The wire's live. Someone has to lean on the breaker up the yard first."
+                return "Cutting. Stay put till you're through; the power's only off while the breaker's held."
+            specs = [(CS_BAR[0], CS_BAR[1], 1.0, "bar", cs_line("You're holding the bar up", "bolt"), None, None),
+                     (CS_BOLT[0], CS_BOLT[1], 1.0, "bolt", cs_line("You've got the bolt back", "bar"), None, None)]
+            specs += [(x, z, 1.5, f"hook{i}", hook, None, None) for i, (x, z) in enumerate(L1_LATCHES)]
+            specs += [(x, z, 1.2, f"lift{i}", lift, None, None) for i, (x, z) in enumerate(GATE_LIFT)]
+            specs += [(L1_SHED_PLATE[0], L1_SHED_PLATE[1], 1.15, "shed", shed, "The shed door swung shut.",
+                       lambda gs: not gs.get("dr")),
+                      (L1_BREAKER[0], L1_BREAKER[1] + 1.4, 1.1, "breaker", breaker, "The fence is live again.",
+                       lambda gs: bool((gs.get("lv1") or [1, 0])[0])),
+                      (L1_CUT[0], L1_CUT[1], 1.4, "cut", cut, None, None)]
+            return specs
+        if lv == 1:
+            def push(gs):
+                if (gs.get("tr") or 0.0) >= L2_TROUGH_OUT:
+                    return None
+                if (gs.get("tr") or 0.0) > 0.02 and getattr(self, "_trough_moving", False):
+                    return "It's moving. Keep leaning on it, both of you."
+                return "It won't budge for one cow. It needs both of you leaning on it."
+            def brace(gs):
+                return "You're the brace. A cow walking into you from the side climbs up onto the loft."
+            return [(L2_PUSH[0], L2_PUSH[1], 1.6, "push", push, None, None),
+                    (L2_BRACE[0], L2_BRACE[1], 1.0, "brace", brace, None, None)]
+        if lv == 2:
+            def kick(gs):
+                kicks, board = (gs.get("kb") or [0, 0])[:2]
+                if board:
+                    return None
+                return f"Kicking the boards ({kicks} of {L3_KICKS}). He hears every kick, wherever he is."
+            def fuse(gs):
+                return "Holding the fuse box. It pops in a moment, and Chuck will hear the bang." if gs.get("fl") \
+                    else None
+            def lever(gs):
+                if gs.get("gt"):
+                    return "The gate's open. It springs shut on its own, so go."
+                return "Holding the lever. Stay on it: the gate opens after a few seconds. Step off and it resets."
+            return [(L3_KICK[0], L3_KICK[1], 1.2, "kick", kick, None, None),
+                    (L3_FUSE[0], L3_FUSE[1], 1.1, "fuse", fuse, None, None),
+                    (L3_LEVER[0] - 1.6, L3_LEVER[1], 1.4, "lever", lever, None, None)]
+        if lv == 3:
+            def pushbar(gs):
+                if gs.get("wd"):
+                    return None
+                return "The back door's open while you lean on the bar. Step off and it swings shut." \
+                    if gs.get("bk") else None
+            def wedge(gs):
+                if gs.get("wd"):
+                    return None
+                if not gs.get("bk"):
+                    return "The wedge only goes in while the door's open: someone on the push bar inside."
+                return "Wedging the door. Stay on it till it holds by itself."
+            return [(L4_PUSH[0], L4_PUSH[1], 1.0, "pushbar", pushbar, "The back door swung shut.",
+                     lambda gs: not gs.get("bk") and not gs.get("wd")),
+                    (L4_WEDGE[0], L4_WEDGE[1], 1.1, "wedge", wedge, None, None)]
+        return []
+
+    def _stand_cue(self, dt, gs):
+        """Show what the spot under you is doing, and say so when stepping off undid it."""
+        from ursina import Quad
+        from .ui import text_width, txt
+        g = self.g
+        ui = g.ui
+        if getattr(self, "stand_text", None) is None:
+            self.stand_bg = Entity(parent=ui.hud, model=Quad(radius=0.3), color=color.rgba(0.08, 0.07, 0.05, 0.72),
+                                   y=-0.205, scale=(0.3, 0.045), z=0.0)
+            self.stand_text = txt(ui.hud, "", 0, -0.205, 1.0, origin=(0, 0))
+            self.stand_on = None
+            self.stand_pending = []
+            self.stand_lv = None
+        if self.stand_lv != self.level:
+            self.stand_lv = self.level
+            self.stand_list = self._stand_specs(self.level) if 0 <= self.level < len(LEVELS) else []
+            self.stand_on, self.stand_pending = None, []
+        p = g.player
+        line, on = None, None
+        play = gs.get("ph") == "play" and not self.ending and g.controls_enabled()
+        if play:
+            for x, z, r, key, fn, off, undone in self.stand_list:
+                if math.hypot(p.x - x, p.z - z) < r and p.y < 1.0:
+                    on = (key, off, undone)
+                    line = fn(gs)
+                    break
+        if self.stand_on is not None and (on is None or on[0] != self.stand_on[0]):
+            key, off, undone = self.stand_on
+            if off and undone is not None and getattr(self, "stand_active", False):
+                self.stand_pending.append([0.0, off, undone])     # it was on while you stood there: did leaving undo it?
+        self.stand_on = on
+        self.stand_active = bool(on and on[2] is not None and not on[2](gs))
+        for pend in list(self.stand_pending):
+            pend[0] += dt
+            if pend[2](gs):
+                ui.toast(pend[1])
+                self.stand_pending.remove(pend)
+            elif pend[0] > 3.0:             # someone else is still holding it: nothing changed
+                self.stand_pending.remove(pend)
+        if line:
+            if self.stand_text.text != line:
+                self.stand_text.text = line
+                self.stand_bg.scale = (text_width(line, 1.0) + 0.06, 0.045)
+            self.stand_bg.enabled = self.stand_text.enabled = True
+        else:
+            self.stand_bg.enabled = self.stand_text.enabled = False
+
     # ---------------------------------------------------------------- the ways out of the pasture and the cowshed
     def _show_trough(self, dt, gs):
         """Level 2's trough, where the host says it's got to: it scrapes while it moves, and once it's out the
@@ -1645,6 +1842,7 @@ class Coop:
             self.scrape_t = 0.45
             g.audio.play("metal_clang", vol=0.45, pitch=random.uniform(0.42, 0.5), pos=(tx + tr, 0.4, tz), rng=30)
             g.audio.play("door_creak", vol=0.3, pitch=0.55, pos=(tx + tr, 0.4, tz), rng=30)
+        self._trough_moving = tr > self.last_tr + 1e-4
         self.last_tr = tr
         if tr >= L2_TROUGH_OUT and not self.trough_out:
             self.trough_out = True
@@ -1950,6 +2148,7 @@ class Coop:
             pass        # hooves: the run meter below decides when a running cow's bell gives her away
         elif source in NOISE_LINGER:
             if source == "thrown":
+                radius = THROW_REACH.get(item, radius)
                 source = ITEM_REACT.get(item, "thrown")
             if self.host:
                 self._distract(pos, radius, source)
@@ -2262,8 +2461,11 @@ class Coop:
             return
         if key == "tab":
             # you go into the other cow; this one stays exactly where it is, doing what it was doing
-            here = {"x": p.x, "y": p.y, "z": p.z, "yaw": p.yaw}
+            # ...crouched or standing, as you left her: a cow you crouched in the long grass stays down when you
+            # swap out, and the one you swap into is however you left her
+            here = {"x": p.x, "y": p.y, "z": p.z, "yaw": p.yaw, "crouch": bool(p.crouch_toggle)}
             p.teleport(o["x"], o["y"], o["z"], o.get("yaw", 0.0))
+            p.crouch_toggle = bool(o.get("crouch", False))
             o.update(here)
             o["spd"] = 0.0
             self.solo_inv[self.active] = g.inv.to_dict()      # each cow keeps what's in her own mouth
@@ -2948,7 +3150,7 @@ class Coop:
                 self.chuck.set_on(False)
                 self._set_phase("clear")
         if self.phase == "wait":
-            ob = [[f"Waiting for another cow to join. Your address: {self.address}", False]]
+            ob = self._lobby_lines()
         gs = {
             "lv": lv, "ph": self.phase, "pn": self.pn,
             "tm": int(self.lt), "tt": int(self.total_t), "n": n,
@@ -3103,6 +3305,8 @@ class Coop:
             g.ui.toast("Chuck caught you! Back to the start.")
         # Chuck
         if self.ending:
+            if getattr(self, "stand_text", None) is not None:
+                self.stand_bg.enabled = self.stand_text.enabled = False
             return
         self.chuck.show(dt, gs.get("ch", []), self.host)
         if self.chuck.model.enabled and self.chuck.torch and g.env.is_dark:
@@ -3117,6 +3321,7 @@ class Coop:
         g.ui.set_suspicion(su, "!" if chasing_me else ("?" if su > 0 else ""))
         self._music(lv, su, gs)
         self._jingles(dt)
+        self._stand_cue(dt, gs)
         # the screen's edges go red while Chuck's making you out, and throb while he's after you
         want = 0.8 + 0.2 * math.sin(self.t * 9) if chasing_me else min(0.55, max(0.0, su - 0.1) * 0.7)
         self.danger_a += (want - self.danger_a) * min(1.0, dt * 6)
@@ -3400,7 +3605,9 @@ class Coop:
             g.objectives = [{"key": f"c{i}", "text": t, "done": d} for i, (t, d) in enumerate(lines)]
             g.ui.set_objectives(g.objective_lines())
         if ph == "wait":
-            g.ui.set_center_text("Waiting for another cow..." if self.host else "Waiting for the host to start...",
+            code = self.join_code() if self.host and not self.solo else ""
+            g.ui.set_center_text((f"Waiting for another cow...\nJoin code: {code}" if code else
+                                  "Waiting for another cow...") if self.host else "Waiting for the host to start...",
                                  0.9)
         else:
             g.ui.set_center_text("")
@@ -3566,7 +3773,15 @@ def begin(g, role, addr=None, name=None, port=None, level=0):
         elif role == "host":
             core = netproto.NetCore("host", ("0.0.0.0", port or netproto.DEFAULT_PORT), name=name)
         else:
-            host, jport = netproto.parse_join(addr or "127.0.0.1")
+            from . import netfind
+            if addr and netfind.looks_like_code(addr):
+                got = netfind.read_code(addr)
+                if got is None:
+                    g.ui.toast("That join code has a typo in it. Check it with the host.")
+                    return None
+                host, jport = got
+            else:
+                host, jport = netproto.parse_join(addr or "127.0.0.1")
             core = netproto.NetCore("join", (host, port or jport), name=name)
     except (OSError, ValueError) as e:
         print("[breakowt coop] couldn't start:", e, flush=True)

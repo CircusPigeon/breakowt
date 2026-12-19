@@ -116,6 +116,8 @@ class CowModel(Entity):
         self.talk_t = 0.0
         self.lying = 0.0
         self.lying_target = 0.0
+        self.crouch = 0.0           # sneaking: body low, legs bent (a co-op cow you left crouched stays down)
+        self.crouch_target = 0.0
         self._leg_rx = [0.0, 0.0, 0.0, 0.0]
         self._body_y = 0.0
         self.rig = Entity(parent=self, scale=scale_)
@@ -395,6 +397,16 @@ class CowModel(Entity):
             for i in range(4):
                 lr[i] = (80 if i < 2 else -75) * self.lying
             lh = (0.0, 0.0, -32.0 * self.lying, 32.0 * self.lying)
+        # crouched: body down and the legs splayed under it (an offset at draw time, not added into lr, which
+        # carries over from frame to frame)
+        self.crouch += (self.crouch_target - self.crouch) * min(1, dt * 6)
+        ck = self.crouch * (1.0 - min(1.0, self.lying * 2.0))
+        # legs splayed out to the sides (like a cat flattening itself) and tucked a little under the body
+        cb = (12.0 * ck, 12.0 * ck, -12.0 * ck, -12.0 * ck)
+        cr = (-26.0 * ck, 26.0 * ck, -26.0 * ck, 26.0 * ck)
+        if ck > 0.001:
+            # as far down as the slanted legs take the hips, so the hooves stay on the grass
+            by -= self.legs[0].getY() * (1.0 - math.cos(math.radians(12.0 * ck)) * math.cos(math.radians(26.0 * ck)))
         self.body.setY(by)
         walk_k = min(1.0, speed / 2.0) if speed > 0.05 else 0.0
         # visual only (no game state, no RNG): a slow breath when standing still, and now and then a
@@ -441,7 +453,7 @@ class CowModel(Entity):
         if ph < 0.7:
             swat = math.sin(ph / 0.7 * math.pi * 3) * 32 * (1 - ph / 0.7)
         for i, lg in enumerate(self.legs):
-            lg.setHpr(lh[i], -lr[i], 0)
+            lg.setHpr(lh[i], -(lr[i] + cb[i]), cr[i])
         self.tail.setHpr(0, -12 - abs(swat) * 0.3, math.sin(self.t * 2.1) * 14 + math.sin(self.t * 5.3) * 4 + swat)
         # head
         if look_target is not None:
