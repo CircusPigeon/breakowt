@@ -24,7 +24,7 @@ TIMEOUT = 5.0          # a player we haven't heard from in this long has left
 MAX_PACKET = 1400
 
 # what each player's state carries; anything else in a packet is ignored
-STATE_KEYS = ("x", "y", "z", "yaw", "spd", "crouch", "gallop", "bell", "disguise", "day", "name", "moo", "nz", "kn")
+STATE_KEYS = ("x", "y", "z", "yaw", "spd", "crouch", "gallop", "bell", "disguise", "day", "name", "moo", "nz", "kn", "bq")
 NOISE_KINDS = ("thrown", "crash", "hen", "splat", "glass", "pickup", "bell")    # co-op: noises a cow made that the host's Chuck should hear
 MAX_GAME_BYTES = 900   # the host's co-op block has to fit in one packet next to the positions
 MAX_GAME_STR = 80      # and no one string in it may be longer
@@ -52,6 +52,11 @@ def clean_state(d):
             out[k] = d[k]
     if isinstance(d.get("name"), str):
         out["name"] = d["name"][:24]
+    # co-op: the cow's last E on something the host decides (a hay bale, the wire cutters): [seq, id, x, z, yaw]
+    q = d.get("bq")
+    if isinstance(q, list) and len(q) == 5 and all(isinstance(v, int) and not isinstance(v, bool) for v in q[:2]) \
+            and all(isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) < 1e5 for v in q[2:]):
+        out["bq"] = [q[0], q[1], float(q[2]), float(q[3]), float(q[4])]
     # the last few noises this cow made (a rock landing, a can knocked over, a hen hit): [seq, x, z, reach, kind]
     if isinstance(d.get("nz"), list):
         nz = []

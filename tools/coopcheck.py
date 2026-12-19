@@ -38,6 +38,7 @@ class Bot:
         self.log = []
         self.last_pos = None
         self.taken = set()
+        self.asked = set()          # the guest asks Moocrates for a hint (H) once, on level 1
 
     # ---------------------------------------------------------------- reading the game
     @property
@@ -815,7 +816,6 @@ def player(role, shots, size, fps):
         harness.step(app, 3)
         harness.shot(app, str(Path(shots) / "join_0_title_join"))
         coop.begin(g, "join", f"127.0.0.1:{PORT}", name="Bessie")
-    coop.STUCK_HINT = 25.0          # the bots wait a lot on purpose; let Moocrates' unasked hint show up sooner
     bot = Bot(app, g, role, shots)
     plan = bot.run()
     said = ""
@@ -830,20 +830,24 @@ def player(role, shots, size, fps):
                     and g.coop.t > 2.0:
                 lobby_shot = True
                 harness.shot(app, str(Path(shots) / "host_0_lobby"))
+            if role == "join" and "hint" not in bot.asked and bot.gs().get("ph") == "play" \
+                    and bot.gs().get("lv") == 0 and bot.gs().get("tm", 0) > 20:
+                bot.asked.add("hint")
+                g.input("h")
             pt = g.ui.popup.text if g.ui.popup_bg.enabled else ""
             if pt and pt != said:
                 said = pt
                 bot.say("Moocrates says:", pt.replace("\n", " ")[:110])
                 lv = bot.gs().get("lv", 0)
-                hn = bot.gs().get("hn", 0)
+                asked = pt.startswith("Moocrates, from across the farm") or "hint" in bot.asked
                 f = g.coop.friend if g.coop else None
                 if pt.startswith("Moocrates") and f is not None and role == "host" and f"line{lv}" not in bot.taken \
-                        and bot.gs().get("ph") == "play" and hn == 0 and lv == 0:
+                        and bot.gs().get("ph") == "play" and not asked and lv == 0:
                     bot.taken.add(f"line{lv}")
                     for _ in range(12):
                         app.step()
                     bot.shot(f"{lv + 1}_moocrates_line", face=(f.x, f.z))
-                elif hn and "hint" not in bot.taken and role == "join":
+                elif asked and "hint" not in bot.taken and role == "join":
                     bot.taken.add("hint")
                     for _ in range(12):
                         app.step()

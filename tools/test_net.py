@@ -113,6 +113,19 @@ class NetTests(unittest.TestCase):
         self.assertEqual(s["nz"], [[1, 2.5, -3.0, 15.0, "thrown"], [3, 0.0, 0.0, 100.0, "hen"]])
         self.assertEqual(s["kn"], [[1, "trashcan"], [3, "y" * 16]])
 
+    def test_clean_state_e_request(self):
+        # a guest's E on a bale or the cutters reaches the host (it used to be dropped: guests couldn't pick up)
+        s = netproto.clean_state({"bq": [3, 1, 19.5, 2.9, 90]})
+        self.assertEqual(s["bq"], [3, 1, 19.5, 2.9, 90.0])
+        for bad in ([3, 1, 19.5], [True, 1, 0, 0, 0], [3, 1, "x", 0, 0], [3, 1, float("nan"), 0, 0], "bq"):
+            self.assertNotIn("bq", netproto.clean_state({"bq": bad}))
+
+    def test_e_request_reaches_host(self):
+        a = self.join("A")
+        a.set_local({"x": 1.0, "y": 0.0, "z": 0.0, "yaw": 0.0, "spd": 0.0, "bq": [1, 1, 1.0, 0.0, 45.0]})
+        pump(self.cores, self.clock)
+        self.assertEqual(self.host.peers()[1]["bq"], [1, 1, 1.0, 0.0, 45.0])
+
     def test_game_block_reaches_guests(self):
         a = self.join("A")
         self.host.set_local({"x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0, "spd": 0.0})

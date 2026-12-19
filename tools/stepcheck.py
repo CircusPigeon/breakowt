@@ -90,6 +90,32 @@ def main():
     wait_play()
     c = g.coop
     p = g.player
+    # Moocrates and his green rings only when asked: H, or E next to him (the level's opening line is the one
+    # thing he says unasked). Watched every frame for the whole run.
+    unasked = {"says": [], "rings": 0, "asked_t": -99.0}
+    real_input, real_says, real_update = c.input, c._friend_says, c.update
+
+    def watch_input(key):
+        if key in ("h", "e"):
+            unasked["asked_t"] = c.t
+        return real_input(key)
+
+    def watch_says(text, far=False):
+        lines = [text] if isinstance(text, str) else list(text)
+        opening = lines == list(coop.LEVELS[c.level]["line"]) if isinstance(coop.LEVELS[c.level]["line"], (list, tuple)) \
+            else lines == [coop.LEVELS[c.level]["line"]]
+        if c.t - unasked["asked_t"] > 0.2 and not opening:
+            unasked["says"].append(lines[0][:60])
+        return real_says(text, far)
+
+    def watch_update(dt):
+        real_update(dt)
+        if c.rings_t <= 0 and any(e.ring.enabled for e in getattr(c, "spot_ents", [])):
+            unasked["rings"] += 1
+        pt = g.ui.popup.text if g.ui.popup_bg.enabled else ""
+        if "Stuck?" in pt or "Stand by Moocrates" in pt:
+            unasked["says"].append("STUCK LINE: " + pt[:60])
+    c.input, c._friend_says, c.update = watch_input, watch_says, watch_update
     st = lambda: c.st          # noqa: E731
     o = lambda: c.core.other   # noqa: E731
 
@@ -236,12 +262,31 @@ def main():
     check(ok and p.x > -16.5, f"L1 sent-back cow got out alone, leaning on the gate off its middle (x {p.x:.1f})")
     g.input("tab")
     run(1.0)
-    rings(lv, "shed", ["Hold the door", "Grab the cutters"])
+    rings(lv, "shed", ["Hold the door", "E: take the cutters"])
     b = steps()
+    ce = c.cutters_ent
+    wx, wy, wz = coop.L1_CUTTERS_WALL
+    check(ce.enabled and abs(ce.x - wx) < 0.2 and abs(ce.z - wz) < 0.2 and 0.6 < ce.y < 1.2,
+          f"L1 the wire cutters hang on the shed's back wall ({ce.x:.2f}, {ce.y:.2f}, {ce.z:.2f})")
     place("me", coop.L1_SHED_PLATE[0] + 0.7, coop.L1_SHED_PLATE[1] + 0.5)
     run(1.0)
-    place("other", coop.L1_CUTTERS[0] + 0.9, coop.L1_CUTTERS[1])
+    place("other", coop.L1_CUTTERS[0] + 0.5, coop.L1_CUTTERS[1], yaw=-90.0)
+    g.input("tab")          # into the cow by the cutters; the one on the plate keeps the door open
     run(1.5)
+    check(st()["cut_by"] == -1, "L1 walking up to the cutters doesn't take them: E does")
+    check(g.ui.prompt.text == "[E] Take the wire cutters", f"L1 the prompt says E takes them ({g.ui.prompt.text!r})")
+    shot("L1_cutters_on_the_wall")
+    g.input("e")
+    run(1.0)
+    check(st()["cut_by"] == c.my_id(), "L1 E took the cutters")
+    check(c.cutters_fp is not None and c.cutters_fp.enabled and not ce.enabled,
+          "L1 the cow carrying the cutters sees them low in her view")
+    shot("L1_cutters_carried")
+    g.input("tab")
+    run(0.5)
+    oo = o()
+    check(ce.enabled and not c.cutters_fp.enabled and math.hypot(ce.x - oo["x"], ce.z - oo["z"]) < 1.3 and ce.y > 0.6,
+          f"L1 the other cow carries them in her mouth ({math.hypot(ce.x - oo['x'], ce.z - oo['z']):.2f} m from her)")
     step_done(b, "cutters", lv, 3)
     catch(c.my_id(), lv, "the cow you're in caught once")
     catch(c.my_id(), lv, "the cow you're in caught twice")
@@ -503,6 +548,9 @@ def main():
             check(not c._bale_action(c.gs) or c._bale_action(c.gs)[0] != "down", "L2 restart: no put-down prompt left")
         place("me", *c._spawn(lv, c.my_id())[0:1], z=c._spawn(lv, c.my_id())[2])
         run(0.3)
+    check(not unasked["says"], "Moocrates only talks when asked (H, or E by him), apart from each level's opening line"
+          + "".join(f"\n         unasked: {s}" for s in unasked["says"][:5]))
+    check(unasked["rings"] == 0, f"no green ring without H ({unasked['rings']} frames with one)")
     print(f"  (largest game block: {wire['max']} bytes, at {wire['at']}; the limit is {netproto.MAX_GAME_BYTES})")
     print(f"  (largest text block: {wire['tmax']} bytes; the limit is {netproto.MAX_TEXT_BYTES})")
     check(wire["big"] == 0, f"every game block fits in its packet ({wire['big']} too big)")

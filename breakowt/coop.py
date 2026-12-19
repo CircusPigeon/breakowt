@@ -39,8 +39,6 @@ from .world import BARN, COWSHED, FARM, GATE_PASTURE, GATE_Z, LOFT_Y, PASTURE, c
 
 COOP_DAY = 100          # what "day" a co-op cow reports, so story-mode tools never mistake it for a day
 FRIEND = "cowleen"      # Moocrates, the story's first friend, sees co-op cows off at each level
-STUCK_HINT = 60.0       # seconds with no progress before Moocrates offers a hint
-CATCH_HINT = 2          # ... or this many catches since the last hint
 NEED = 2                # cows a two-cow task needs (fewer if fewer are playing)
 MOO_REACH = 42.0        # how far off Chuck hears a moo in co-op (half that through a wall)
 GALLOP_REACH = 15.0     # a galloping cow's hooves (single player's number; co-op uses the run meter below)
@@ -151,7 +149,11 @@ L1_SHED_PLATE = (-1.9, -25.2)
 # north end (where he turns at the shed door); x, z, rotation
 # (kept far enough off his lane and the yard's paths that nobody walking past snags a corner)
 SHED_HAY = [(1.1, -28.4, 0), (1.1, -26.2, 0), (1.1, -24.0, 0), (1.1, -21.8, 0), (-2.1, -20.1, 90), (0.1, -20.1, 90)]
-L1_CUTTERS = (-10.4, -24.6)
+# Chuck's wire cutters hang on a pegboard on the tool shed's back wall, north of the loose board, with their outline
+# painted round them. L1_CUTTERS is the floor spot in front of them (where E takes them from, and the ring);
+# L1_CUTTERS_WALL is where they hang. (They used to sit at the generator's spot, inside the generator: invisible.)
+L1_CUTTERS = (-11.1, -19.7)
+L1_CUTTERS_WALL = (-11.84, 1.3, -19.7)
 L1_CUT = (10.0, -76.4)
 L1_CUT_SECS = 10.0
 L1_OUT_Z = -79.0
@@ -160,7 +162,11 @@ L1_HENS = coop_at(35.3, -29.5)  # the hen house door (northwest yard): kick it a
 L1_HENS_SECS, L1_HENS_WAIT = 9.0, 30.0   # how long the racket lasts, and before they'll do it again
 L1_HENS_3D = (coop_at(40.0, -29.5)[0], 1.2, coop_at(40.0, -29.5)[1])
 L1_LIVE_LAG = 1.5               # seconds the fence takes to come back on after you let go
-L1_ROUTE_SHED = [(3.0, -34.0), (3.0, -15.0), (-11.0, -15.0, 6.0, 0.0), (3.0, -15.0)]   # past the shed door; stops to look at the barn
+# his round: down the yard and along toward the pasture gate, where he stops and looks at it (the gate's in front of
+# him, so he sees it if it's standing open), then back past the shed door and a look at the barn. Cows getting out
+# of the gate while he's there are in plain view: wait for him to turn back, or pull him off with the hens.
+L1_ROUTE_SHED = [(3.0, -34.0), (-8.5, -34.0, 3.5, -90.0), (3.0, -34.0), (3.0, -15.0), (-11.0, -15.0, 6.0, 0.0),
+                 (3.0, -15.0)]
 # the south fence, then up past the breaker to check the shed and back: he's near the cut about half the time
 L1_ROUTE_SOUTH = [(28.0, -63.0), (28.0, -71.0), (-10.0, -71.0), (-10.0, -63.0), (3.0, -40.0), (3.0, -15.0),
                   (-11.0, -15.0, 6.0, 0.0), (3.0, -15.0), (3.0, -34.0)]
@@ -1082,13 +1088,50 @@ def make_ghost_bale():
     return e
 
 
-def make_cutters():
-    mb = MeshBuilder()
+def _cutter_shapes(mb, pad=0.0, depth=None, grip=(0.8, 0.12, 0.1, 1), steel=(0.16, 0.16, 0.18, 1)):
+    """Long-handled wire cutters standing up in their own frame: handles from y 0 (red grips) to the pivot at
+    y 0.6, jaws to y 0.86, everything flat in x-y (z is their thickness). pad widens every piece, for the
+    outline painted on the pegboard behind them."""
+    d = depth if depth is not None else 0.045
     for sx in (-1, 1):
-        mb.box((sx * 0.06, 0, -0.16), (0.05, 0.05, 0.36), color=(0.8, 0.12, 0.1, 1), uv_rect=models.WHITE)
-        mb.box((sx * 0.025, 0, 0.13), (0.035, 0.04, 0.22), color=(0.55, 0.56, 0.6, 1), uv_rect=models.WHITE)
-    mb.cylinder((0, 0, 0.02), 0.04, 0.07, color=(0.35, 0.35, 0.38, 1), segs=8, rot=(0, 0, 90), caps=True)
-    return _ent(mb)
+        mb.box((sx * 0.052, 0.17, 0), (0.05 + pad, 0.34 + pad, d), color=grip, rot=(0, 0, sx * 6),
+               uv_rect=models.WHITE)
+        mb.box((sx * 0.03, 0.46, 0), (0.032 + pad, 0.28 + pad, d * 0.8), color=steel, rot=(0, 0, sx * 4),
+               uv_rect=models.WHITE)
+        mb.box((sx * 0.018, 0.74, 0), (0.03 + pad, 0.24 + pad, d * 0.8), color=steel, rot=(0, 0, -sx * 5),
+               uv_rect=models.WHITE)
+    mb.cylinder((0, 0.6, -d * 0.6), 0.04 + pad / 2, d * 1.2, color=(0.55, 0.56, 0.6, 1), segs=10, rot=(90, 0, 0),
+                caps=True)
+
+
+def make_cutters():
+    """Chuck's wire cutters: 86 cm, red grips, black jaws. Big enough to make out across the shed, and from the
+    cow carrying them."""
+    from ursina import Entity as _E, scene as _scene
+    mb = MeshBuilder()
+    _cutter_shapes(mb)
+    e = _E(parent=_scene)
+    models.part(e, mb, y=-0.43)         # the entity's origin is the middle of them, at the pivot's height
+    return e
+
+
+def make_pegboard(x, y, z):
+    """The pegboard on the tool shed's back wall (facing east, into the shed): the cutters hang on its hook,
+    and their outline's painted on it, so once they're gone you can see what was there."""
+    mb = MeshBuilder()
+    mb.box((0, 0, 0), (0.03, 1.05, 0.7), color=(0.72, 0.58, 0.4, 1), uv_rect=models.WHITE)
+    for k in range(6):          # a few rows of peg holes
+        for m in range(4):
+            mb.box((0.017, -0.45 + k * 0.18, -0.27 + m * 0.18), (0.004, 0.025, 0.025), color=(0.35, 0.27, 0.18, 1),
+                   uv_rect=models.WHITE)
+    e = _ent(mb, position=(x, y, z))
+    o = MeshBuilder()           # the painted outline, a little bigger than the cutters, just proud of the board
+    _cutter_shapes(o, pad=0.035, depth=0.004, grip=(0.96, 0.95, 0.9, 1), steel=(0.96, 0.95, 0.9, 1))
+    models.part(e, o, position=(0.02, -0.43, 0), rotation=(0, 90, 0))
+    h = MeshBuilder()
+    h.box((0.06, 0.0, 0), (0.12, 0.025, 0.025), color=(0.5, 0.5, 0.52, 1), uv_rect=models.WHITE)
+    models.part(e, h, position=(0, 0.16, 0))
+    return e
 
 
 def make_boards(x0, x1, z, y):
@@ -1248,6 +1291,7 @@ class Coop:
         self.bale_fall = []
         self.bale_ghosts = []
         self.cutters_ent = None
+        self.cutters_fp = None
         self.breaker = None
         self.cams = []
         self.last_cam = []
@@ -1303,11 +1347,6 @@ class Coop:
         self.ring_snd = {}
         self.lt = 0.0
         self.st = {}
-        self.hn = 0                 # hints Moocrates has given; guests show one when it goes up
-        self.hl = 0                 # ... of them on this level (which hint is next)
-        self.stuck_t = 0.0
-        self.hint_catches = 0
-        self.prog_sig = None
         self.address = local_address() if self.host and not isinstance(core, SoloCore) else ""
         # hosting: ask the router to let a friend in from outside, and make a join code for them to type
         self.opener = None
@@ -1334,7 +1373,6 @@ class Coop:
         for c in g.cows.values():
             c.set_visible(False)
         self.friend = g.cows.get(FRIEND)
-        self.last_hn = 0
         for h in g.herd:            # hidden till the level puts them where it wants them (_herd_place)
             h.model.enabled = False
             h.col.enabled = False
@@ -1447,6 +1485,7 @@ class Coop:
         self.spot_ents = []
         self.spot_sig = None
         self.cutters_ent = None
+        self.cutters_fp = None
         self.plank_ent = None
         self.lever = None
         self.breaker = None
@@ -1644,6 +1683,9 @@ class Coop:
             self._shed_hay()
             self.cutters_ent = make_cutters()
             self.ents.append(self.cutters_ent)
+            self.ents.append(make_pegboard(L1_CUTTERS_WALL[0] - 0.03, L1_CUTTERS_WALL[1], L1_CUTTERS_WALL[2]))
+            self.cutters_had = -1
+            self.cutters_fp = None
             self.ents.append(make_ribbon_post(L1_CUT[0] + 1.3, L1_CUT[1] - 0.2))
             p = make_plate(*L1_HENS, 1.0, "Hen house")
             self.plates.append(p)
@@ -1843,11 +1885,10 @@ class Coop:
             def cutters(gs):
                 if gs.get("cb", -1) != -1 or gs.get("cd") or not gs.get("dr"):
                     return None
-                return "Chuck's wire cutters: walk right up to them and you'll take them in your mouth."
+                return "Chuck's wire cutters, on the pegboard. Press E to take them in your mouth."
             def hens(gs):
                 return "Kicking the hen house door: the hens go mad and Chuck comes running to see."
-            ca = (L1_CUTTERS[0] + 0.9, L1_CUTTERS[1])
-            specs += [(ca[0], ca[1], 1.4, "cutters", cutters, None, None),
+            specs += [(L1_CUTTERS[0] + 0.4, L1_CUTTERS[1], 1.4, "cutters", cutters, None, None),
                       (L1_HENS[0], L1_HENS[1], ACT_R["hens"], "hens", hens, None, None)]
             specs += [(L1_SHED_PLATE[0], L1_SHED_PLATE[1], ACT_R["shed"], "shed", shed, "The shed door swung shut.",
                        lambda gs: not gs.get("dr")),
@@ -2052,13 +2093,19 @@ class Coop:
         self.bale_cols[i] = col
 
     def _bale_action(self, gs):
-        """What E would do with a bale right now, for the prompt and the key: ("down", x, z, yaw, onto_steps),
-        ("up",) or None."""
-        if self.level != 1:
-            return None
+        """What E would do right now with something the host decides, for the prompt and the key: a bale on
+        level 2 (("down", x, z, yaw, onto_steps) or ("up",)), the wire cutters on level 1 (("cutters",)), or None."""
         g = self.g
         p = g.player
         me = self.my_id()
+        if self.level == 0:
+            ca = gs.get("ca") or list(L1_CUTTERS)
+            if gs.get("cb", -1) == -1 and not gs.get("cd") and gs.get("ph") == "play" and \
+                    math.hypot(p.x - ca[0], p.z - ca[1]) < ACT_R["cutters"]:
+                return ("cutters",)
+            return None
+        if self.level != 1:
+            return None
         bl = gs.get("bl") or []
         bp = gs.get("bp") or []
         if any(c == me for c in bl):
@@ -2293,7 +2340,7 @@ class Coop:
             elif sg == 2:
                 ca = gs.get("ca", list(L1_CUTTERS))
                 out = [(L1_SHED_PLATE[0], 0, L1_SHED_PLATE[1], 1.1, "Hold the door"),
-                       (ca[0] + (0.9 if abs(ca[0] - L1_CUTTERS[0]) < 0.01 else 0.0), 0, ca[1], 0.9, "Grab the cutters")]
+                       (ca[0] + (0.4 if abs(ca[0] - L1_CUTTERS[0]) < 0.01 else 0.0), 0, ca[1], 0.9, "E: take the cutters")]
             elif sg == 3:
                 out = [(L1_CUT[0], 0, L1_CUT[1], 1.4, "Cut here"),
                        (L1_BREAKER[0], 0, L1_BREAKER[1] + 1.4, 1.1, "Lean on the breaker")]
@@ -2359,8 +2406,8 @@ class Coop:
         return (x, y, z)
 
     def _show_spots(self, dt, gs, quiet):
-        """H's rings for the step you're on (they fade after a while), the ring under you lit while you stand in
-        it, hint or not, and the marker over where the step happens, with an arrow at the edge of the screen
+        """H's rings for the step you're on (they fade after a while; the one you're standing in is brighter), and
+        no ring at all unless H was pressed. Then the marker over where the step happens, with an arrow at the edge of the screen
         while it's out of view."""
         from ursina import Mesh, camera
         from ursina.shaders import unlit_shader
@@ -2386,8 +2433,7 @@ class Coop:
         show = min(1.0, self.rings_t / RINGS_FADE)
         for e in self.spot_ents:
             on = math.hypot(e.x - p.x, e.z - p.z) < e.r + 0.6 and abs(p.y - e.y) < 1.2
-            lit = 0.85 if on else 0.0
-            a = max(show * (1.0 if on else 0.5 + 0.2 * math.sin(self.t * 3.0 + e.x)), lit)
+            a = show * (1.0 if on else 0.5 + 0.2 * math.sin(self.t * 3.0 + e.x))
             e.ring.enabled = a > 0.01 and not quiet
             e.ring.color = color.rgba(*PLATE_GREEN, a)
             if e.label is not None:
@@ -3074,15 +3120,11 @@ class Coop:
         else:
             self.caught_at_level = dict(self.caught)    # what a restart of this level puts the catches back to
         self.lt = 0.0
-        self.hl = 0
-        self.stuck_t = 0.0
-        self.hint_catches = 0
-        self.prog_sig = None
         self.st = {"gate": 0, "hold": 0.0, "plate": [], "stage": 0,
                    "cams": [{"y": c["yaw"], "seen": 0.0, "al": 0.0, "cd": 0.0, "tt": 0.0, "ty": 0.0, "trips": 0}
                             for c in CAMS.get(lv, [])],
                    # level 1
-                   "door": 0, "got": 0, "shut": 0, "shutting": 0, "cut_by": -1, "cut_at": list(L1_CUTTERS) + [0.0], "cut": 0.0, "cut_done": 0,
+                   "door": 0, "got": 0, "shut": 0, "shutting": 0, "cut_by": -1, "cq_seen": dict(self._bq_now()), "cut_at": list(L1_CUTTERS) + [0.0], "cut": 0.0, "cut_done": 0,
                    "snip_t": 0.0, "snips": 0, "south": 0, "live": 1, "live_t": 0.0, "zaps": 0, "zap_t": 0.0,
                    "cs": 0, "cs_t": 0.0, "cp": [0, 0],
                    "tr": 0.0, "tr_on": 0, "tr_n": 0.0, "kicks": 0, "kick_t": 0.0, "board": 0,
@@ -3090,7 +3132,8 @@ class Coop:
                    # level 2
                    "lift": 0, "lift_t": 0.0, "lift_pid": -1, "up": [],
                    "bales": [-1] * len(L2_BALES), "order": [], "lost": 0,
-                   "bp": [[x, z, LOFT_Y, 0.0] for x, z in L2_BALES], "fall": [0.0] * len(L2_BALES), "bq_seen": {},
+                   "bp": [[x, z, LOFT_Y, 0.0] for x, z in L2_BALES], "fall": [0.0] * len(L2_BALES),
+                   "bq_seen": dict(self._bq_now()),
                    # level 3
                    "look": 0, "lever_t": 0.0, "plank": [L3_PLANK[0], L3_PLANK[1], 90.0, 0], "laid": 0,
                    "open_t": 0.0, "opens": 0, "out": [], "flood": 1, "fuse_t": 0.0,
@@ -3113,7 +3156,6 @@ class Coop:
 
     def _catch(self, pid):
         self.caught[pid] = self.caught.get(pid, 0) + 1
-        self.hint_catches += 1
         self.invuln[pid] = 3.0
         st = self.st
         p = self._last_players.get(pid)
@@ -3132,6 +3174,14 @@ class Coop:
 
     def _near(self, p, xz, r):
         return math.hypot(p["x"] - xz[0], p["z"] - xz[1]) < r
+
+    def _bq_now(self):
+        """Each cow's last E request as a new level starts: anything up to here was for the level before."""
+        out = {pid: p["bq"][0] for pid, p in (getattr(self, "_last_players", None) or {}).items()
+               if isinstance(p.get("bq"), list) and p["bq"]}
+        if self.bq:
+            out[self.my_id()] = self.bq[0]
+        return out
 
     def _level1(self, dt, players, n, need):
         st = self.st
@@ -3172,14 +3222,18 @@ class Coop:
         holding = any(self._near(p, L1_SHED_PLATE, ACT_R['shed']) for p in players.values())
         st["door"] = int(holding and bool(st["gate"]))
         st["plate"] = [int(bool(occ[0])), int(bool(occ[1])), st["door"]]
-        # the cutters: picked up from wherever they lie, carried, used at the weak spot
-        if st["cut_by"] == -1 and play:
+        # the cutters: E takes them from wherever they are (the pegboard, or where a caught cow dropped them),
+        # then they're carried in the mouth and used at the weak spot
+        for pid, p in players.items():
+            q = p.get("bq")
+            if not q or len(q) < 5 or q[1] != pid or q[0] <= st["cq_seen"].get(pid, 0):
+                continue
+            st["cq_seen"][pid] = q[0]
             cx, cz, _ = st["cut_at"]
-            for pid, p in players.items():
-                if pid not in self.invuln and self._near(p, (cx, cz), ACT_R['cutters']):
-                    st["cut_by"] = pid
-                    st["got"] = 1
-                    break
+            if play and st["cut_by"] == -1 and pid not in self.invuln and \
+                    self._near(p, (cx, cz), ACT_R['cutters'] + 0.4) and math.hypot(q[2] - cx, q[3] - cz) < ACT_R['cutters'] + 0.6:
+                st["cut_by"] = pid
+                st["got"] = 1
         if st["got"] and not st["south"] and st["cut_by"] in players:
             p = players[st["cut_by"]]
             if not (-12.0 < p["x"] < -4.0 and -26.0 < p["z"] < -18.0):
@@ -3731,22 +3785,6 @@ class Coop:
             ob, done = (self._level1, self._level2, self._level3, self._level4)[lv](dt, players, n, need)
             if self.phase == "play":
                 self._host_cams(dt, players)
-            if self.phase == "play" and not done:
-                # stuck? anything that moves the level on counts as progress
-                pk = st["plank"]
-                sig = (st["stage"], st["gate"], st["door"], st["cut_by"], int(st["cut"]), st["lift"], st["live"],
-                       tuple(st["bales"]), len(st["order"]), st["look"], int(st["lever_t"]), st["laid"], pk[3],
-                       round(pk[0]), round(pk[1]), tuple(st.get("plate", [])), st["cs"], tuple(st["cp"]))
-                if sig != self.prog_sig:
-                    self.prog_sig = sig
-                    self.stuck_t = 0.0
-                else:
-                    self.stuck_t += dt
-                if self.stuck_t >= STUCK_HINT or self.hint_catches >= CATCH_HINT:
-                    self.hn += 1
-                    self.hl += 1
-                    self.stuck_t = 0.0
-                    self.hint_catches = 0
             if done and self.phase == "play":
                 self.total_t += self.lt
                 self.chuck.set_on(False)
@@ -3762,7 +3800,7 @@ class Coop:
             "pl": list(st.get("plate", [])),
             "gt": int(st["gate"] and not st.get("shut")), "g1": int(bool(st["gate"])), "sg": st["stage"],
             "ob": ob,
-            "hn": self.hn, "hl": self.hl, "rs": self.resets, "rn": self.retry_note,
+            "rs": self.resets, "rn": self.retry_note,
             "kd": [k["key"] for k in self.g.knockables if k["down"]][:8],
             "gl": self.glass, "cl": self.cl, "pu": [pu[:2] for pu in self.pickups],
             "cm": [[round(s["y"], 1), 4 if s.get("off") else (2 if s["al"] > 0 else
@@ -3866,13 +3904,6 @@ class Coop:
                                       4.5, sting=False), name="coop_card")
             elif ph == "end":
                 g.runner.start(self._ending(gs.get("tt", 0), sum(gs.get("cg", {}).values())), name="coop_card")
-        hn = gs.get("hn", 0)
-        if hn != self.last_hn:
-            if hn > self.last_hn and ph == "play":
-                self._friend_says(self._hint_lines(gs), far=self._friend_far())
-                self.rings_t = RINGS_SECS
-                self.hint_sg = gs.get("sg", 0)
-            self.last_hn = hn
         f = self.friend
         if f is not None and f.visible:
             f.update(dt)
@@ -3884,7 +3915,8 @@ class Coop:
         if self.quiet:
             g.ui.set_prompt(None)
         elif bale is not None:
-            g.ui.set_prompt("[E] Pick up the hay bale" if bale[0] == "up" else
+            g.ui.set_prompt("[E] Take the wire cutters" if bale[0] == "cutters" else
+                            "[E] Pick up the hay bale" if bale[0] == "up" else
                             ("[E] Put the bale on the steps" if bale[4] else "[E] Put the bale down"))
         elif near:
             g.ui.set_prompt(f"[E] Talk to {f.name}")
@@ -4026,16 +4058,39 @@ class Coop:
             # (the cutters are light: they don't slow you down)
             if self.cutters_ent is not None:
                 pos = self._pos_of(cb) if cb is not None and cb >= 0 else None
+                # the cow carrying them sees them low in her own view, the way single player shows what's in
+                # your mouth; everyone else sees them crosswise in her mouth
+                mine = pos is not None and cb == me and not g.cam_free
+                if self.cutters_fp is None:
+                    from ursina import camera as _cam
+                    self.cutters_fp = make_cutters()
+                    self.cutters_fp.parent = _cam
+                    self.cutters_fp.position, self.cutters_fp.rotation = (0.02, -0.22, 0.6), (10, 16, 78)
+                    self.cutters_fp.scale = 0.62
+                    self.ents.append(self.cutters_fp)
+                self.cutters_fp.enabled = mine
+                self.cutters_ent.enabled = not mine
                 if pos is not None:
                     x, y, z, yaw = pos
                     r = math.radians(yaw)
-                    self.cutters_ent.position = (x - math.sin(r) * 0.2, y + 1.55, z - math.cos(r) * 0.2)
-                    self.cutters_ent.rotation = (0, yaw + 90, 0)
+                    self.cutters_ent.position = (x + math.sin(r) * 1.22, y + 0.92, z + math.cos(r) * 1.22)
+                    self.cutters_ent.rotation = (0, yaw, 90)
                 else:
                     ca = gs.get("ca", list(L1_CUTTERS))
-                    y = 0.75 if (abs(ca[0] - L1_CUTTERS[0]) < 0.01 and abs(ca[1] - L1_CUTTERS[1]) < 0.01) else 0.05
-                    self.cutters_ent.position = (ca[0], y, ca[1])
-                    self.cutters_ent.rotation = (0, 30, 0)
+                    if abs(ca[0] - L1_CUTTERS[0]) < 0.01 and abs(ca[1] - L1_CUTTERS[1]) < 0.01:
+                        # on the pegboard's hook, jaws up, flat to the wall
+                        self.cutters_ent.position = (L1_CUTTERS_WALL[0] + 0.02, L1_CUTTERS_WALL[1], L1_CUTTERS_WALL[2])
+                        self.cutters_ent.rotation = (0, 90, 0)
+                    else:       # dropped where a caught cow was: lying on the ground
+                        self.cutters_ent.position = (ca[0], 0.04, ca[1])
+                        self.cutters_ent.rotation = (90, 30, 0)
+                if cb != self.cutters_had:
+                    if cb == me:
+                        g.ui.toast("You've got Chuck's wire cutters. Now the back fence by the red ribbon.")
+                        g.audio.play("ding", vol=0.6)
+                    elif cb is not None and cb >= 0:
+                        g.ui.toast("The other cow's got the wire cutters.")
+                    self.cutters_had = cb
             live, zaps = (gs.get("lv1") or [1, 0])[:2]
             if self.breaker is not None:
                 self.breaker.lamps[0].enabled = bool(live)
