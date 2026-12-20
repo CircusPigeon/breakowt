@@ -487,7 +487,7 @@ def main():
         run(0.25)
         if st()["laid"]:
             break
-    step_done(b, "plank", lv, 2)
+    step_done(b, "plank", lv, 3)
     catch(c.my_id(), lv, "caught once")
     catch(c.my_id(), lv, "caught twice")
     check(bool(st()["laid"]), "L3 the plank stays on the grid after the catches")
@@ -495,7 +495,7 @@ def main():
     b = steps()
     place("me", coop.L3_FUSE[0] - 0.8, coop.L3_FUSE[1] + 0.6)
     run(coop.L3_FUSE_SECS + 1.5)
-    step_done(b, "fuse", lv, 3)
+    step_done(b, "fuse", lv, 4)
     rings(lv, "lever", ["Hold the lever", "Then through here"])
     b = steps()
     place("me", coop.L3_LEVER[0] - 1.6 + 0.9, coop.L3_LEVER[1] + 0.6)
