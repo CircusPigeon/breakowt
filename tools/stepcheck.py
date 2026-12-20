@@ -303,6 +303,9 @@ def main():
     place("me", coop.L1_CUT[0] + 0.8, coop.L1_CUT[1] + 0.5)
     run(coop.L1_CUT_SECS + 2.0)
     step_done(b, "cut", lv, 4)
+    wp = g.world.wire_patch
+    check(wp["cut"].enabled and not wp["whole"].enabled, "L1 the wire patch in the south fence shows cut through")
+    shot("L1_wire_cut")
     rings(lv, "out", ["Out through the hole"])
     restart_check_done = False
     place("me", coop.L1_CUT[0], coop.L1_CUT[1] - 4.0)

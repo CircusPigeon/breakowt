@@ -44,6 +44,8 @@ HOUSE_Y = 0.3
 KX = 57.6          # x of the wall between the living room and the kitchen
 PROC = (56, 76, -50, -32)
 PLANT_BACK = -35.9          # z of the middle of the plant's back door (east wall)
+SOUTH_PATCH = (8.6, 11.4)    # x span of the south fence's weak bit: Chuck patched it with electric wire, not
+                             # rails (co-op level 1 cuts through it; the hole stays for level 4)
 EAST_BREAK = (3.6, 8.4)     # z span of the broken, sagging stretch of the east fence (co-op level 2 climbs it)
 DEER_STAND = (-66.0, 77.0)  # the far corner of the yard, by the main gate
 GATE_Z = 86
@@ -2519,6 +2521,40 @@ class World:
         self.ammo_tin = models.item_model("ammo_tin", parent=self.deer_stand, position=(-0.3, 3.62, -0.55))
         self.add_ia("ammo_tin", (x - 0.3, 3.62, z - 0.6), 0.35, "Ammo tin", reach=7.0)
 
+    def _wire_patch(self, x0, x1, z):
+        """The south fence's weak bit: where a rail stretch rotted out, Chuck strung four strands of electric wire
+        between the two posts, on yellow insulators. Two models: whole, and cut (each strand snipped near the
+        middle, the ends sprung back and hanging from the posts); set_wire_patch picks one."""
+        steel = (0.72, 0.72, 0.76, 1)
+        ys = (0.35, 0.75, 1.15, 1.55)
+        whole, cut = MeshBuilder(), MeshBuilder()
+        for m in (whole, cut):
+            for px in (x0, x1):
+                for hy in ys:
+                    m.box((px, hy, z - 0.1), (0.1, 0.07, 0.1), color=(1, 0.85, 0.2, 1))
+        span = x1 - x0
+        for hy in ys:
+            whole.box(((x0 + x1) / 2, hy, z - 0.13), (span, 0.025, 0.025), color=steel)
+            # cut: two pieces per strand, each hanging off its own post, curling down from the snip
+            for k, (px, s) in enumerate(((x0, 1), (x1, -1))):
+                L = span * (0.42 if k == 0 else 0.36)
+                drop = 25 + 9 * ys.index(hy)
+                cx = px + s * math.cos(math.radians(drop)) * L / 2
+                cy = hy - math.sin(math.radians(drop)) * L / 2
+                cut.box((cx, cy, z - 0.13 - 0.04 * k), (L, 0.025, 0.025), color=steel, rot=(0, 0, -s * drop))
+        mk = lambda m: Entity(model=m.build(), texture=tex("white"), shader=FARM_SHADER)
+        self.wire_patch = {"whole": mk(whole), "cut": mk(cut)}
+        self.wire_patch["cut"].enabled = False
+        self.add_ia("wire_patch", ((x0 + x1) / 2, 1.0, z + 0.2), 1.1, "Patched fence", text_key=None).text = [
+            "Where the rails rotted out, Chuck strung electric wire instead. It ticks."]
+
+    def set_wire_patch(self, cut):
+        """The south fence's wire patch: whole, or cut through (co-op level 1's hole, still there on level 4)."""
+        wp = getattr(self, "wire_patch", None)
+        if wp:
+            wp["whole"].enabled = not cut
+            wp["cut"].enabled = bool(cut)
+
     def _broken_fence(self, x, z0, z1):
         """The sagging stretch of the east fence (see build_gate_and_boundary)."""
         mb = self.mb("fence_wood")
@@ -2538,7 +2574,13 @@ class World:
 
     def build_gate_and_boundary(self):
         fx0, fx1, fz0, fz1 = FARM
-        self.wood_fence(fx0, fz0, fx1, fz0, h=1.8)
+        # the south side: rails all along but one patched stretch of electric wire (see _wire_patch); the collider
+        # still runs the whole way (co-op swaps it for two when the patch is cut)
+        px0, px1 = SOUTH_PATCH
+        self.wood_fence(fx0, fz0, px0, fz0, h=1.8, collide=False)
+        self.wood_fence(px1, fz0, fx1, fz0, h=1.8, collide=False)
+        self.phys.add_box(fx0, fx1, fz0 - 0.2, fz0 + 0.2, 0, 1.8 + 0.4, sight=False)
+        self._wire_patch(px0, px1, fz0)
         self.wood_fence(fx0, fz0, fx0, fz1, h=1.8)
         # the east side, past the silo, has a stretch that's given way: the top rail's snapped and hangs down,
         # the middle one sags, the post between leans out. It's still too high to hop, but it's the one low bit

@@ -242,6 +242,10 @@ class Bot:
         if not gs().get("gt") and not gs().get("g1"):
             # the hooks are only the first way out; once it's been opened, walk() leans on the shut gate itself
             lx, lz = coop.L1_LATCHES[0 if host else 1]
+            # his round stops in front of the pasture gate now: open it only once he's gone up to the barn, so
+            # there's time to get out and away before he's back
+            yield from self.walk(lx - 1.5, lz, tol=0.6)
+            yield from self.wait_until(self._chuck_north, 150, "Chuck up by the barn")
             yield from self.walk(lx, lz, tol=0.5)
             self.say("on my latch")
             yield from self.wait_until(lambda: gs().get("gt") or gs().get("lv") != 0, 60, "the gate")
@@ -272,7 +276,9 @@ class Bot:
                 yield from self.walk(-3.0, -27.5, run=True, route=[(-13.0, -27.5)])
                 yield from self.walk(-2.6, -21.6)
                 yield from self.wait_until(lambda: gs().get("dr"), 10, "the shed door")
-                yield from self.walk(*coop.L1_CUTTERS, tol=1.3, direct=True, route=[(-6.0, -22.0)])
+                yield from self.walk(coop.L1_CUTTERS[0] + 0.5, coop.L1_CUTTERS[1], tol=0.5, direct=True,
+                                     route=[(-6.0, -22.0), (-8.0, -20.5)])
+                self.g.input("e")       # they hang on the pegboard: E takes them
                 yield from self.wait_until(lambda: gs().get("cb") == 0, 4, "the cutters")
                 self.say("got the cutters")
                 if "l1_shed" not in self.taken:

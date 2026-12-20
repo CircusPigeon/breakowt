@@ -1552,6 +1552,7 @@ class Coop:
     def _clear_level(self):
         g = self.g
         w = g.world
+        w.set_wire_patch(False)         # the south fence's wire patch, whole again for the next level (or the story)
         self.hooks = []
         self.cshed = None
         self._set_flood(False)
@@ -1870,6 +1871,7 @@ class Coop:
             self.ents += [self.lever, p]
             self.ents.append(make_ribbon_post(L1_CUT[0] + 1.3, L1_CUT[1] - 0.2))
             self._open_gap("south", L1_CUT[0] - 1.1, L1_CUT[0] + 1.1, 0.0)     # the hole you cut, still there
+            w.set_wire_patch(True)
             self.last_bk = 0
             self.last_wd = 0
         self._build_cams(lv)
@@ -4532,6 +4534,7 @@ class Coop:
                 self.last_snips = sn
             if gs.get("cd") and not self.gap_open:
                 self._open_gap("south", L1_CUT[0] - 1.1, L1_CUT[0] + 1.1, 0.0)
+                w.set_wire_patch(True)          # the strands snipped through, ends sprung back off the posts
                 g.audio.play("metal_clang", vol=0.8, pos=(L1_CUT[0], 1.0, L1_CUT[1]), rng=50)
                 g.ui.toast("You're through the wire. Everyone out!")
         elif lv == 1:
