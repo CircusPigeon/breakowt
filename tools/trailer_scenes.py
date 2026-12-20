@@ -1,0 +1,796 @@
+"""The trailer's shots, one function per shot (see trailer.py). Each s_<name>(d, clip, n) sets the scene up with the
+game's own systems (story days and steps, cutscenes, dialogue, the boss fight, co-op practice) and records exactly
+n frames with d.roll."""
+from __future__ import annotations
+
+import math
+
+from ursina import Entity, camera, color
+
+import os
+
+FPS = 30
+DT = 1.0 / FPS
+DEBUG = bool(os.environ.get("TRAILER_DEBUG"))
+
+
+# ---------------------------------------------------------------------- helpers
+def hide_ui(g, keep=()):
+    """Nothing but the picture (the dialogue box isn't part of the HUD, so it stays): no HUD, prompts, objectives or
+    key hints. keep: HUD pieces to leave showing (moved onto the UI root while the HUD's off; see restore_ui)."""
+    ui = g.ui
+    for e in keep:
+        e.world_parent = ui.root
+    ui.show_hud(False)
+    ui.set_prompt(None)
+    return list(keep)
+
+
+def restore_ui(g, kept):
+    for e in kept:
+        e.world_parent = g.ui.hud
+    g.ui.show_hud(True)
+
+
+def title_overlay(g):
+    """The title screen's BREAKOWT lettering, built the way Story.open_title builds it (a plain Text with a separate
+    shadow copy drawn first, the rule, the subtitle in the headings' style), but centred as the trailer has always
+    shown it, without the menu. (A heading Text's own shadow child drew over the title font's glyphs here.)"""
+    from ursina import Text
+    from breakowt.ui import C, HEAD_SUB, txt
+    r = Entity(parent=camera.ui, z=-0.5)
+    font = g.fonts.get("title")
+    sh = Text("BREAKOWT", parent=r, x=0.006, y=0.105 - 0.008, scale=5.2, color=C(0, 0, 0, 0.55), origin=(0, 0), z=0.1)
+    t = Text("BREAKOWT", parent=r, x=0, y=0.105, scale=5.2, color=C(0.98, 0.95, 0.86, 1), origin=(0, 0))
+    if font:
+        sh.font = font
+        t.font = font
+    Entity(parent=r, model="quad", color=C(0.99, 0.96, 0.9, 0.6), scale=(1.16, 0.003), y=0.0)
+    txt(r, "SEVEN DAYS TO STEAK", 0, -0.055, 1.5, HEAD_SUB, origin=(0, 0), heading=True)
+    return r
+
+
+def card(d, clip, n, big, small):
+    """One of the game's black title cards (UI.title_card on the black fader), held for n frames."""
+    g = d.g
+    g.runner.stop_all()
+    d.frozen = True         # the day's scripts are stopped: the next shot that needs the day starts it again
+    hide_ui(g)
+    g.ui.letterbox(False)
+    g.ui.set_fade(1.0, (0, 0, 0))
+    g.ui.title_card(big, small, 1.0)
+    d.roll(clip, n)
+    g.ui.title_card("", "", 0)
+
+
+# ---------------------------------------------------------------------- 1-3: title, Happy Acres, aerial
+TITLE_T = 0.0
+
+
+def s_title(d, clip, n):
+    g = d.g
+    if g.state != "title":
+        g.story.to_title()
+    g.story.close_title_ui()
+    g.story.cam_t = TITLE_T
+    d._title = title_overlay(g)
+    d.roll(clip, n)
+    from ursina import destroy
+    destroy(d._title)
+
+
+def s_card_acres(d, clip, n):
+    # the title camera keeps turning behind the card, so the aerial picks up where the title left off
+    g = d.g
+    g.ui.set_fade(1.0)
+    g.ui.title_card("Happy Acres", "Forty-nine cows. One farmer. One planner.", 1.0)
+    d.roll(clip, n)
+    g.ui.title_card("", "", 0)
+    g.ui.set_fade(0.0)
+
+
+def s_aerial(d, clip, n):
+    d.roll(clip, n)
+
+
+# ---------------------------------------------------------------------- walking shots
+def ground_y(g, x, z):
+    return g.phys.ground(x, z, 10.0)[0]
+
+
+def lerp(a, b, k):
+    return a + (b - a) * k
+
+
+def ease(k):
+    k = max(0.0, min(1.0, k))
+    return k * k * (3 - 2 * k)
+
+
+def path_at(keys, t):
+    """keys: [(t, x, z, yaw, pitch)] sorted by t; the pose at time t, eased between keys."""
+    if t <= keys[0][0]:
+        return keys[0][1:]
+    for a, b in zip(keys, keys[1:]):
+        if t <= b[0]:
+            k = (t - a[0]) / max(1e-6, b[0] - a[0])
+            out = []
+            for i, (u, v) in enumerate(zip(a[1:], b[1:])):
+                if i == 2:      # yaw: the short way round
+                    dv = (v - u + 180) % 360 - 180
+                    out.append(u + dv * k)
+                else:
+                    out.append(lerp(u, v, k))
+            return out
+    return keys[-1][1:]
+
+
+def walk_player(d, keys):
+    """each(i) for d.roll: the player (first person, snout and held item in view) walks the keyed path."""
+    g = d.g
+    p = g.player
+    p.frozen = True
+    g.cam_attach()
+
+    def each(i):
+        x, z, yaw, pitch = path_at(keys, i * DT)
+        p.teleport(x, ground_y(g, x, z), z, yaw)
+        p.pitch = pitch
+        p.head.rotation_x = pitch
+    return each
+
+
+def free_cam(d, keys, fov=None):
+    """each(i): a free camera along keys [(t, (x, y, z), (lx, ly, lz))], eased between keys."""
+    from breakowt.game import aim_camera
+    g = d.g
+    g.cam_detach()
+    if fov:
+        camera.fov = fov
+
+    def each(i):
+        t = i * DT
+        if t <= keys[0][0]:
+            a = b = keys[0]
+            k = 0
+        else:
+            a, b, k = keys[-1], keys[-1], 0
+            for u, v in zip(keys, keys[1:]):
+                if t <= v[0]:
+                    a, b, k = u, v, (t - u[0]) / max(1e-6, v[0] - u[0])
+                    break
+        pos = tuple(lerp(a[1][j], b[1][j], k) for j in range(3))
+        look = tuple(lerp(a[2][j], b[2][j], k) for j in range(3))
+        camera.position = pos
+        aim_camera(look)
+    return each
+
+
+def seed_all(n):
+    """The same random numbers every run from here on (Chuck's barks and moves, the herd)."""
+    import random
+    random.seed(4700 + n)
+    try:
+        import numpy as np
+        np.random.seed(4700 + n)
+    except ImportError:
+        pass
+
+
+def freeze_story(d):
+    """Stop the day's scripts (cutscenes, Chuck's routine) so a staged shot holds still. The day can't go on
+    after this, so the next shot that needs it starts the day again."""
+    g = d.g
+    d.frozen = True
+    g.runner.stop_all()
+    g.cutscene = False
+    g.in_dialogue = False
+    g.ui.dlg_hide()
+    g.ui.letterbox(False)
+    g.ui.set_fade(0.0)
+    g.ui.title_card("", "", 0)
+    g.ui.popup_sub("", 0.01)
+    hide_ui(g)
+
+
+def on_day(d, day, step):
+    """Carry on in the day already running if `step` is still to come, else start the day again."""
+    g = d.g
+    if g.state == "title" or g.day != day or g.story.done(step) or getattr(d, "frozen", False):
+        d.frozen = False
+        d.start_day(day)
+
+
+def says(d, text):
+    return text in d.dialogue_text()
+
+
+# ---------------------------------------------------------------------- 4-6: Monday
+def s_moocrates(d, clip, n):
+    """Monday's opening: Moocrates in the cowshed doorway wakes you (d1_wake), from the first word of his line."""
+    g = d.g
+    d.start_day(1, "d1_wake", "Moodysseus. Wake up")
+    hide_ui(g)
+    d.adv_after = None
+    d.roll(clip, n)
+
+
+OAK_DELAY = 0.9
+
+
+def s_oak_herd(d, clip, n):
+    """The page shaken out of the Old Oak, falling over the herd (d1_oak's cutscene)."""
+    g = d.g
+    on_day(d, 1, "d1_oak")
+    d.drive(lambda: g.story.cur == "d1_oak" and g.cutscene, 300, "the oak cutscene")
+    d.idle_frames(int(OAK_DELAY * FPS))
+    hide_ui(g)
+    d.roll(clip, n)
+
+
+def s_archimoodes(d, clip, n):
+    """The sunset meeting under the oak (d1_meeting): Epicowrus' line, then Archimoodes on Sunday."""
+    g = d.g
+    on_day(d, 1, "d1_meeting")
+    d.drive(lambda: g.story.cur == "d1_meeting", 900, "the meeting")
+    g.set_time("sunset")         # the step fades to sunset over 10 s; the bot gets there in one
+    d.drive(lambda: says(d, "Death is nothing") and g.ui.dlg_page_revealed(), 120, "Epicowrus' line")
+    hide_ui(g)
+    d.adv_after = None
+
+    def each(i):
+        if i == 22 and says(d, "Death is nothing"):
+            g.input("space")
+    d.roll(clip, n, each)
+
+
+# ---------------------------------------------------------------------- 7-13
+def s_card_bbq(d, clip, n):
+    card(d, clip, n, "Sunday is BBQ day.", "You're #47.")
+
+
+def s_moohole(d, clip, n):
+    """Tuesday: out through the loose board in the tool shed's wall into the long grass by the pasture fence,
+    pencil in mouth, then round to the south along the fence."""
+    g = d.g
+    d.start_day(2, "d2_return")
+    freeze_story(d)
+    g.inv.select_key("pencil")
+    g.refresh_hotbar()
+    g.player.hold("pencil")
+    print("   held:", g.player.held_name, g.inv.selected(), g.inv.has("pencil"))
+    keys = [(0.0, -9.2, -22.1, 270, 2), (0.45, -10.6, -22.1, 270, 2), (1.05, -13.3, -22.2, 262, 0),
+            (1.6, -14.4, -23.4, 205, 0), (1.94, -14.6, -24.6, 190, 0)]
+    each = walk_player(d, keys)
+    d.roll(clip, n, each)
+
+
+def s_cluckydides(d, clip, n):
+    """Wednesday at the coop: Cluckydides squares up (d3's rooster fight), from 'This is my coop'."""
+    g = d.g
+    d.start_day(3)
+    d.drive(lambda: says(d, "This is my coop"), 1200, "Cluckydides")
+    hide_ui(g)
+    d.adv_after = None
+    d.roll(clip, n)
+
+
+def s_mail(d, clip, n):
+    """Friday on Chuck's computer: the reply to Dale (d5_inside)."""
+    g = d.g
+    orig = g.ui.show_document
+
+    def show(title, *a, **k):
+        g.ui._doc_title = title
+        return orig(title, *a, **k)
+    g.ui.show_document = show
+    d.start_day(5)
+    d.drive(lambda: g.ui.modal == "document" and "Reply" in str(getattr(g.ui, "_doc_title", "")), 1200,
+            "the reply to Dale")
+    hide_ui(g)
+    d.roll(clip, n)
+    g.ui.show_document = orig
+
+
+def s_dusk_truck(d, clip, n):
+    """Thursday at dusk: the cattle truck backed up to the pasture gate, Chuck walking round it (d4_truck)."""
+    g = d.g
+    d.start_day(4, "d4_truck")
+    st = g.story
+
+    def parked():
+        t = st.props.get("truck")
+        return t is not None and abs(t.x + 11.5) < 0.05 and abs(t.z + 35) < 0.05
+    d.drive(parked, 300, "the truck parked")
+    hide_ui(g)
+    d.roll(clip, n)
+
+
+FARMHOUSE_LIGHT = 1.9      # the old trailer's moonlit blue: the night interior, lit up for a small screen
+
+
+def s_farmhouse(d, clip, n):
+    """Night in the farmhouse: down the hall to the back door, a turn left into Chuck's bedroom (window, bed,
+    wardrobe), then the nightstand by the bed. The cuts inside the shot are the old trailer's."""
+    g = d.g
+    d.start_day(5)
+    freeze_story(d)
+    g.set_time("night")
+    g.farmer.set_visible(False)
+    g.story.house_lights(False)
+    g.player.hold(None)
+    keys = [(0.0, 45.4, 41.0, 90, 0), (2.12, 54.4, 41.0, 90, 0),          # the hall (the bedroom door's on the left)
+            (2.15, 56.9, 41.2, 0, 1), (3.30, 56.9, 42.5, 4, 3),           # in the bedroom doorway
+            (3.33, 60.45, 45.35, 12, 24), (3.87, 60.55, 45.6, 14, 25)]    # the nightstand
+    g.env.brightness = FARMHOUSE_LIGHT
+    d.roll(clip, n, walk_player(d, keys))
+    g.env.brightness = 1.0
+
+
+def s_fusebox(d, clip, n):
+    """Sunday: the fence fuse pulled with the pliers, the spark, the fence going quiet (d7_fuse). The old trailer's
+    wiring had the fence on the middle fuse (the one labelled HOUSE), so the bot faces the box square on; the
+    spark's line stays on screen above the narrator's."""
+    g = d.g
+    d.start_day(7, "d7_fuse")
+    # in place: the running step already holds this list
+    g.flags["fuse_map"][:] = ["shed", "fence", "house"]
+    g.story._fuse_cables()
+    w = g.world
+    d.drive(lambda: any(not f.enabled for f in w.fuses), 600, "the fuse pulled")
+    kept = hide_ui(g, keep=(g.ui.popup, g.ui.popup_bg))
+    d.adv_after = None
+    d.roll(clip, n)
+    restore_ui(g, kept)
+
+
+def s_card_sunday(d, clip, n):
+    card(d, clip, n, "SUNDAY", "Get out by Sunday.")
+
+
+def s_dusk_walk(d, clip, n):
+    """Sunday before sunrise, the fence dead: past the bales by the tool shed and up the drive, the barn on the
+    right and the gate at the end of the road."""
+    g = d.g
+    on_day(d, 7, "d7_tractor")
+    d.drive(lambda: g.story.cur == "d7_tractor" and d.ready(), 600, "the tractor step")
+    freeze_story(d)
+    g.farmer.set_visible(False)
+    g.inv.select_key(None) if hasattr(g.inv, "select_key") else None
+    g.player.hold(None)
+    g.set_time("dusk")
+    # past the tool shed on the left and the bales on the right, then round them and up the drive beside the barn
+    keys = [(0.0, 3.0, -21.4, -46, 3), (0.9, 1.0, -16.5, -25, 2), (1.4, 0.8, -13.5, -5, 1),
+            (2.0, 1.4, -11.0, 12, 1), (2.84, 2.2, -7.0, 6, 0)]
+    d.roll(clip, n, walk_player(d, keys))
+
+
+def s_gate(d, clip, n):
+    """The Happy Acres sign and the white gate, chained, the cattle grid before it; up and over, onto the road."""
+    from breakowt.world import GATE_Z
+    g = d.g
+    on_day(d, 7, "d7_tractor")
+    d.drive(lambda: g.story.cur == "d7_tractor" and d.ready(), 600, "the tractor step")
+    freeze_story(d)
+    g.farmer.set_visible(False)
+    g.set_time("sunrise")
+    z = GATE_Z
+    keys = [(0.0, (0.0, 1.5, z - 17.0), (0.0, 1.9, z + 20)), (1.3, (0.0, 1.5, z - 9.0), (0.0, 1.7, z + 20)),
+            (2.2, (0.0, 2.3, z - 1.2), (0.0, 1.5, z + 20)), (2.84, (0.0, 1.9, z + 3.5), (0.0, 1.3, z + 20))]
+    d.roll(clip, n, free_cam(d, keys))
+
+
+BOSS_SKIP = 4.9       # seconds into the fight the shot starts (the fight is the same every run)
+
+
+def s_boss(d, clip, n):
+    """Sunday at the gate: Chuck and his pitchfork (d7_boss), the bot fighting, his lines and the red hit flash.
+    The old trailer fought him with the gate and its sign behind him the whole time, so the cow starts on the farm
+    side and keeps to it: when a lunge would carry Chuck past her, she backs off south ahead of him instead."""
+    g = d.g
+    on_day(d, 7, "d7_boss")
+    d.drive(lambda: g.story.cur == "d7_boss", 900, "the boss")
+    seed_all(17)
+    d.drive_frames(int(BOSS_SKIP * FPS))
+    f, p = g.farmer, g.player
+    f.teleport((0.6, 0, BOSS_CHUCK_Z), 180)
+    p.teleport(0.0, 0, BOSS_COW_Z, 0)
+    p.col.x, p.col.z = p.x, p.z
+
+    def keep_south(i=0):
+        if f.z - p.z < BOSS_GAP:
+            p.z = max(55.5, f.z - BOSS_GAP)
+        f.z = max(f.z, BOSS_CHUCK_MIN_Z)    # and he stays up by the gate, so the gate stays behind him
+        dx, dz = p.x - f.x, p.z - f.z
+        dist = math.hypot(dx, dz)
+        if dist < BOSS_NEAR:            # never so close the camera's inside him
+            p.x = f.x + dx / max(dist, 1e-3) * BOSS_NEAR
+            p.z = max(55.5, f.z + dz / max(dist, 1e-3) * BOSS_NEAR)
+        p.col.x, p.col.z = p.x, p.z
+        # the bot only headbutts from 1.6 m, nearer than the camera can be; a headbutt reaches 2.4 m (Game's
+        # in_front), so she butts him from here
+        boss = g.story.enemy
+        if boss is not None and boss.vulnerable() and p.headbutt_cd <= 0 and g.controls_enabled() and \
+                math.hypot(p.x - f.x, p.z - f.z) <= BOSS_NEAR + 0.25:
+            g.input("left mouse down")
+    for _ in range(int(BOSS_SETTLE * FPS)):
+        keep_south()
+        if d.plan is not None:
+            try:
+                next(d.plan)
+            except StopIteration:
+                d.plan = None
+        d.tick()
+    g.ui.popup_sub("", 0.01)
+    # the old trailer's fight showed only Chuck's bar and what he shouts: the rest of the HUD sits this one out
+    ui = g.ui
+    kept = hide_ui(g, keep=(ui.boss_name, ui.boss_bg, ui.boss_bar, ui.bark_bg, ui.bark))
+    d.roll(clip, n, keep_south, bot=True)
+    restore_ui(g, kept)
+
+
+BOSS_CHUCK_Z = 75.0     # Chuck put back in front of the gate (z 86), the cow on the farm side of him
+BOSS_COW_Z = 64.0
+BOSS_SETTLE = 2.3       # then the fight runs on to just before "Okay. OKAY...", where the old shot started
+BOSS_GAP = 1.6          # how close to level with her he can get before she backs off
+BOSS_NEAR = 2.2         # and how close at all: nearer, his belly and arms swing through the camera
+BOSS_CHUCK_MIN_Z = 66.0
+
+
+def s_charge(d, clip, n):
+    """The fight's end: 'RRRRAAAAAGH!', the charge, the trip over the cowbell, and the Moo-dal for it."""
+    g = d.g
+    on_day(d, 7, "d7_boss")
+    d.drive(lambda: says(d, "RRRRAAAAAGH"), 900, "Chuck's charge")
+    # his fifth fall earns "Gravity's Little Helper", as it did for whoever played the old trailer
+    md = g.moodals.data
+    md["unlocked"].pop("trip_5", None)
+    md["counters"]["chuck_trips"] = 4
+    hide_ui(g)
+    d.adv_after = None
+
+    def each(i):
+        if i == 101 and says(d, "RRRRAAAAAGH"):
+            g.input("space")
+    d.roll(clip, n, each)
+
+
+HERD_SKIP = 3.5
+
+
+def s_herd_out(d, clip, n):
+    """The ending: the herd walking out along the road over the hill (Story.play_ending)."""
+    g = d.g
+    on_day(d, 7, "game_finished")
+    d.drive(lambda: getattr(g.story, "ending_active", False) and g.ui.fade_alpha < 0.99, 1200, "the ending")
+    d.idle_frames(int(HERD_SKIP * FPS))
+    d.roll(clip, n)
+
+
+# ---------------------------------------------------------------------- the co-op ad
+class Coop:
+    """Co-op practice (both cows yours, Tab switches), staged level by level with the screen off: the cows are put
+    where stepcheck puts them, then the camera rolls on the moment itself."""
+
+    def __init__(self, d):
+        self.d = d
+        self.g = d.g
+
+    def level(self, lv):
+        from breakowt import coop
+        g, d = self.g, self.d
+        if g.coop is None:
+            g.runner.stop_all()
+            if g.in_dialogue:
+                g.end_talk()
+            g.cam_attach()
+            g.story.to_title()
+            d.idle_frames(10)
+            coop.begin(g, "solo", level=lv)
+        else:
+            g.coop._host_level(lv, "intro")
+        d.idle(lambda: g.coop is not None and g.coop.phase == "play" and g.ui.card_alpha < 0.01
+               and g.coop.gs.get("lv") == lv, 200, f"co-op level {lv + 1}")
+        self.c = g.coop
+        self.c.chuck.set_on(False)      # Chuck's off: these shots are about the two cows
+        self.run(0.5)
+        return self.c
+
+    @property
+    def st(self):
+        return self.c.st
+
+    def other(self):
+        return self.c.core.other
+
+    def place(self, who, x, z, y=0.0, yaw=None):
+        p = self.g.player
+        if who == "me":
+            p.teleport(x, y, z, p.yaw if yaw is None else yaw)
+        else:
+            o = self.other()
+            o["x"], o["z"], o["y"] = x, z, y
+            if yaw is not None:
+                o["yaw"] = yaw
+
+    def run(self, secs):
+        self.d.idle_frames(max(1, int(secs * FPS)))
+
+    def tab(self):
+        self.g.input("tab")
+        self.run(0.6)
+
+    def cinematic(self, light=None, bright=1.0):
+        """Third person, no HUD: the free camera does the looking. Co-op never shows your own cow from outside
+        (Game._update_coop), so a stand-in in her co-op coat (the one the other player sees) follows the cow
+        you're in. light: a brighter sky for the night levels, so the moment reads on a small screen."""
+        from breakowt import models
+        from breakowt.net import REMOTE_HIDES
+        g = self.g
+        hide_ui(g)
+        g.cam_detach()
+        if light:
+            g.env.set_preset(light, 0.0)
+        g.env.brightness = bright
+        me = self.c.my_id()
+        self.stand_in = models.CowModel(hide=REMOTE_HIDES[me % len(REMOTE_HIDES)], tag="tag_blank", bell=True,
+                                        horns=me % 2 == 1)
+        self.sync_me()
+
+    def sync_me(self):
+        p = self.g.player
+        m = self.stand_in
+        m.position = (p.x, p.y, p.z)
+        m.rotation_y = p.yaw
+        m.animate(DT, p.speed if not p.frozen else 0.0, None)
+
+    def cut(self):
+        """End of a cinematic: the stand-in goes, the camera's the cow's again."""
+        from ursina import destroy
+        if getattr(self, "stand_in", None) is not None:
+            destroy(self.stand_in)
+            self.stand_in = None
+        self.g.env.brightness = 1.0
+        self.g.cam_attach()
+
+    def rolling(self, cam, extra=None):
+        """each(i) for d.roll: the camera, the stand-in, and whatever else the shot does."""
+        def each(i):
+            cam(i)
+            if extra is not None:
+                extra(i)
+            self.sync_me()
+            if DEBUG and i % 10 == 0:
+                st = self.st
+                p = self.g.player
+                print(f"   [{i:3d}] me ({p.x:.1f},{p.y:.2f},{p.z:.1f}) yaw {p.yaw:.0f} other "
+                      f"({self.other().get('x', 0):.1f},{self.other().get('z', 0):.1f}) sg {self.c.gs.get('sg')} " +
+                      " ".join(f"{k}={st.get(k)}" for k in ("tr", "cut", "live", "cut_by", "boost", "bar", "back", "wedged")
+                               if k in st), flush=True)
+        return each
+
+
+def press(g, key):
+    """A key press while the free camera holds the view (the game takes no controls then: Game.controls_enabled)."""
+    g.cam_free = False
+    try:
+        g.input(key)
+    finally:
+        g.cam_free = True
+
+
+def facing(x, z, tx, tz):
+    return math.degrees(math.atan2(tx - x, tz - z))
+
+
+def s_card_coop(d, clip, n):
+    card(d, clip, n, "Two cows. One escape.", "New: co-op. Four escapes, and every one takes both of you.")
+
+
+TROUGH_PRE = 0.8      # seconds of shoving before the shot, so the trough's already moving
+
+
+def s_coop_trough(d, clip, n):
+    """Level 2: both cows shove the trough out of the gap in the pasture fence, seen from the yard side."""
+    from breakowt import coop
+    k = Coop(d)
+    k.level(1)
+    pz = coop.L2_PUSH[1]
+
+    def lean(i=0):
+        # noses against the trough as it goes, as far as the shove spot reaches
+        x = min(coop.L2_PUSH[0] + coop.ACT_R["push"] - 0.1, coop.L2_TROUGH[0] + k.st["tr"] - 1.55)
+        k.place("me", x, pz - 0.75, yaw=90.0)
+        k.place("other", x, pz + 0.75, yaw=90.0)
+    lean()
+    for _ in range(int(TROUGH_PRE * FPS)):
+        lean()
+        k.run(DT)
+    k.cinematic()
+    tx = coop.L2_TROUGH[0]
+    cam = free_cam(d, [(0.0, (tx + 3.1, 3.3, pz + 2.3), (tx - 0.45, 0.4, pz - 0.2)),
+                       (n * DT, (tx + 2.7, 3.0, pz + 1.9), (tx - 0.2, 0.4, pz - 0.2))])
+    d.roll(clip, n, k.rolling(cam, lean))
+    k.cut()
+
+
+def s_coop_button(d, clip, n):
+    """Level 1: one cow on the breaker button in the dirt yard (the fence's power off while she's on it)..."""
+    from breakowt import coop
+    k = Coop(d)
+    k.level(0)
+    st = k.st
+    # out of the cowshed, out of the pasture, the cutters off the shed wall: as stepcheck does it
+    k.place("me", coop.CS_BAR[0], coop.CS_BAR[1] - 0.9)
+    k.place("other", coop.CS_BOLT[0] + 0.8, coop.CS_BOLT[1] - 0.6)
+    k.run(2.5)
+    (ax, az), (bx, bz) = coop.L1_LATCHES
+    k.place("me", ax + 0.9, az + 1.0)
+    k.place("other", bx - 1.0, bz + 0.8)
+    k.run(2.5)
+    k.place("me", coop.L1_SHED_PLATE[0] + 0.7, coop.L1_SHED_PLATE[1] + 0.5)
+    k.run(1.0)
+    k.place("other", coop.L1_CUTTERS[0] + 0.5, coop.L1_CUTTERS[1], yaw=-90.0)
+    k.tab()
+    d.g.input("e")
+    k.run(1.0)
+    assert st["cut_by"] == k.c.my_id(), "the cutters weren't taken"
+    bx, bz = coop.L1_BREAKER[0], coop.L1_BREAKER[1] + 1.4      # the button plate
+    k.place("other", bx + 0.3, bz + 0.25, yaw=180.0)       # on the plate, facing the breaker box
+    cx, cz = coop.L1_CUT
+    k.place("me", cx + 0.9, cz + 0.7, yaw=210.0)
+    k.run(0.8)
+    k.cinematic()
+    k.c.rings_t = 99.0      # the green rings (H): the button she's standing on, and where the other one cuts
+    brk_x, brk_z = coop.L1_BREAKER
+    cam = free_cam(d, [(0.0, (brk_x - 2.9, 1.7, brk_z + 3.5), (brk_x + 0.1, 0.9, brk_z + 0.4)),
+                       (n * DT, (brk_x - 2.6, 1.65, brk_z + 3.2), (brk_x + 0.1, 0.9, brk_z + 0.4))])
+    d.roll(clip, n, k.rolling(cam))
+    d._coop = k
+
+
+CUT_LEFT = 0.6     # seconds of cutting still to go when the shot ends
+
+
+def s_coop_cut(d, clip, n):
+    """...while the other, the wire cutters crosswise in her mouth, snips at the south fence by the red ribbon."""
+    from breakowt import coop
+    k = d._coop
+    st = k.st
+    cx, cz = coop.L1_CUT
+    k.place("me", cx - 0.1, cz + 1.15, yaw=180.0)
+    # the cut isn't finished in the shot: the wire doesn't visibly part in the game (only its collider opens),
+    # and the cutters drop to the ground when it's done, so the shot ends mid-snip
+    left = coop.L1_CUT_SECS - st["cut"] - (n * DT + CUT_LEFT)
+    if left > 0:
+        k.run(left)
+    k.c.rings_t = 0.0
+    # from outside the fence, face on: the cutters crosswise in her mouth, the red ribbon on the post beside her
+    cam = free_cam(d, [(0.0, (cx - 1.3, 1.25, cz - 2.8), (cx - 0.1, 0.9, cz + 0.4)),
+                       (n * DT, (cx - 1.1, 1.2, cz - 2.5), (cx - 0.1, 0.9, cz + 0.4))])
+
+    def hold(i):
+        k.place("me", cx - 0.1, cz + 1.15, yaw=180.0)
+    d.roll(clip, n, k.rolling(cam, hold))
+    k.cut()
+
+
+def s_coop_legup(d, clip, n):
+    """Level 3, penned in: one cow braces by the water butt, the other climbs over the fence on her back."""
+    from breakowt import coop
+    from ursina import held_keys
+    k = Coop(d)
+    k.level(2)
+    bx, bz = coop.L3_BOOST
+    k.place("me", bx, bz, yaw=90.0)
+    k.place("other", bx - 2.6, bz, yaw=90.0)
+    k.run(0.4)
+    k.tab()                     # into the climber; the braced cow stays put
+    k.place("me", bx - 2.4, bz, yaw=90.0)
+    k.run(0.2)
+    g = d.g
+    k.cinematic("dusk", NIGHT_LIGHT)
+    cam = free_cam(d, [(0.0, (bx + 7.0, 1.9, bz - 4.8), (bx + 0.6, 1.0, bz)),
+                       (n * DT, (bx + 6.5, 2.0, bz - 4.4), (bx + 1.2, 1.1, bz))])
+
+    def walk(i):
+        # she walks up into the braced cow (the camera has the controls, so she's moved for it) and stays
+        # against her until the game puts her up and over
+        if not k.st["boost"]:
+            x = min(bx - 1.35, bx - 2.4 + i * DT * 1.8)
+            k.place("me", x, bz, yaw=90.0)
+    d.roll(clip, n, k.rolling(cam, walk))
+    k.cut()
+    d._coop = k
+
+
+def s_coop_bar(d, clip, n):
+    """...and lifts the drop bar off the pasture gate from outside."""
+    from breakowt import coop
+    k = d._coop
+    g = d.g
+    k.run(0.8)
+    x, z = coop.L3_BAR
+    k.place("me", x + 0.5, z - 0.5, yaw=facing(x + 0.5, z - 0.5, -18.0, -35.0))
+    k.run(0.5)
+    k.cinematic("dusk", NIGHT_LIGHT)
+    cam = free_cam(d, [(0.0, (x + 3.6, 1.9, z + 4.0), (x - 1.0, 0.9, z - 0.4)),
+                       (n * DT, (x + 3.2, 1.8, z + 3.5), (x - 1.0, 0.9, z - 0.4))])
+
+    def lift(i):
+        if i == 8:
+            press(g, "e")
+    d.roll(clip, n, k.rolling(cam, lift))
+    k.cut()
+
+
+WEDGE_PRE = 0.9     # seconds on the wedge before the shot: it holds (3 s) just before the end
+
+
+def s_coop_door(d, clip, n):
+    """Level 4: one cow leans on the plant's back door push bar to hold it open while the other, outside, works the
+    wedge in."""
+    from breakowt import coop
+    k = Coop(d)
+    k.level(3)
+    px, pz = coop.L4_PUSH
+    k.place("me", 75.4, -37.0, yaw=60.0)         # leaning on the push bar, in the doorway
+    k.run(0.6)
+    k.place("other", 78.5, coop.PLANT_BACK)
+    k.run(0.6)
+    wx, wz = coop.L4_WEDGE
+    k.place("other", wx - 0.3, wz + 0.5, yaw=facing(wx - 0.3, wz + 0.5, wx + 1.3, wz))
+    k.run(WEDGE_PRE)
+    k.cinematic("dusk", NIGHT_LIGHT)
+    cam = free_cam(d, [(0.0, (79.8, 1.65, -31.6), (75.8, 1.0, -37.6)),
+                       (n * DT, (79.5, 1.6, -32.0), (75.8, 1.0, -37.6))])
+    d.roll(clip, n, k.rolling(cam))
+    k.cut()
+
+
+NIGHT_LIGHT = 1.5    # levels 3 and 4 are at night: dusk, and a little brighter, so the moment reads
+
+
+def s_card_coop_how(d, clip, n):
+    card(d, clip, n, "Bring a friend.", "Co-op for two to four cows online, or play both cows yourself.  Free on GitHub.")
+
+
+def s_end_card(d, clip, n):
+    card(d, clip, n, "BREAKOWT", "Seven Days to Steak  ·  Free on GitHub")
+
+
+ALL = [
+    (1, "title", 58), (2, "card_acres", 58), (3, "aerial", 116), (4, "moocrates", 116), (5, "oak_herd", 58),
+    (6, "archimoodes", 117), (7, "card_bbq", 58), (8, "moohole", 58), (9, "cluckydides", 116),
+    (10, "mail", 58), (11, "dusk_truck", 116), (12, "farmhouse", 116), (13, "fusebox", 116),
+    (14, "card_sunday", 87), (15, "dusk_walk", 85), (16, "gate", 85), (17, "boss", 172), (18, "charge", 171),
+    (19, "herd_out", 172),
+    # the co-op ad
+    (20, "card_coop", 60), (21, "coop_trough", 90), (22, "coop_button", 45), (23, "coop_cut", 66),
+    (24, "coop_legup", 90), (25, "coop_bar", 50), (26, "coop_door", 80), (27, "card_coop_how", 75),
+    (28, "end_card", 125),
+]
+COOP_FIRST = 20
+
+
+def audio_filter(audio_file, nclips, total):
+    """The soundtrack: the old trailer's own audio under the recreated shots (cut points unchanged, so the moos
+    and music land where they did), the game's pasture music (synth.py's, as generated on first run) under the
+    co-op ad, and the old end card's audio under the end card."""
+    from breakowt.engine.assets import AUDIO_DIR
+    music = AUDIO_DIR / "music_pasture.wav"
+    if not music.exists():
+        from breakowt.engine import assets
+        for _ in assets.generation_steps():
+            pass
+    old = sum(n for num, _, n in ALL if num < COOP_FIRST) / FPS
+    end = ALL[-1][2] / FPS
+    ad = total / FPS - old - end
+    a, m = nclips, nclips + 1
+    fmt = "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo"
+    f = (f"[{a}:a]atrim=0:{old:.4f},asetpts=PTS-STARTPTS,{fmt},afade=t=out:st={old - 0.35:.4f}:d=0.35[a0];"
+         f"[{m}:a]atrim=0:{ad:.4f},asetpts=PTS-STARTPTS,{fmt},volume=1.6,afade=t=in:st=0:d=0.35,"
+         f"afade=t=out:st={ad - 0.9:.4f}:d=0.9[a1];"
+         f"[{a}:a]atrim={old:.4f}:{old + end:.4f},asetpts=PTS-STARTPTS,{fmt},afade=t=in:st=0:d=0.15[a2];"
+         f"[a0][a1][a2]concat=n=3:v=0:a=1[a]")
+    return {"inputs": ["-i", str(audio_file), "-i", str(music)], "filter": f}
