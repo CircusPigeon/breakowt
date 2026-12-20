@@ -89,6 +89,34 @@ def texts_under(root, skip=()):
     return out
 
 
+YFONT = []
+
+
+def font_sig(f):
+    """A font by the widths of a few letters: the same face loaded twice is two objects (each Text and each
+    quality change loads its own), so identity can't tell them apart, but the widths can."""
+    return tuple(round(f.getGlyph(ord(ch)).getAdvance(), 4) for ch in "WimS")
+
+
+def yellow_font_check(where, roots, skip=()):
+    """Ethan: the yellow (brass) text stays yellow, but never in the sans fonts: every brass text on screen is in
+    the title's face."""
+    from breakowt import ui as U
+    if U.YELLOW_FONT is None:
+        return
+    if not YFONT:
+        from ursina import Text, destroy
+        probe = Text("x", font=U.YELLOW_FONT, enabled=False)
+        YFONT.append(font_sig(probe._font))
+        destroy(probe)
+    bad = []
+    for r in roots:
+        for t in texts_under(r, skip):
+            if U.is_yellow(t.color) and font_sig(t._font) != YFONT[0]:
+                bad.append(t.text.replace("\n", " / ")[:30])
+    check(not bad, f"{where}: every yellow text is in the title font" + (f" (not: {bad})" if bad else ""))
+
+
 def overlap(a, b, pad=0.002):
     return a[0] < b[2] - pad and b[0] < a[2] - pad and a[1] < b[3] - pad and b[1] < a[3] - pad
 
@@ -98,6 +126,7 @@ def layout_check(where, roots, extra=(), skip=()):
     from ursina import window
     A = window.aspect_ratio
     items = []
+    yellow_font_check(where, roots, skip)
     for r in roots:
         for t in texts_under(r, skip):
             bx = ui_box(t)
@@ -171,6 +200,30 @@ def main():
     del FAILS[before:]
     check(caught == 2, f"the layout check catches overlapping and off-screen text ({caught} of 2)")
     destroy(probe)
+    # the yellow-font check itself: a brass text in the sans must be caught
+    from ursina import Text
+    from breakowt.ui import BRASS
+    probe = Entity(parent=camera.ui)
+    Text("Yellow in the sans", parent=probe, color=BRASS, x=-0.3, y=-0.3)
+    steps(1)
+    before = len(FAILS)
+    QUIET[0] = True
+    yellow_font_check("(self-test: a yellow sans text must be caught)", [probe])
+    QUIET[0] = False
+    caught = len(FAILS) - before
+    del FAILS[before:]
+    check(caught == 1, f"the yellow-font check catches a yellow text in the sans ({caught} of 1)")
+    destroy(probe)
+    # the loading screen before the title ("SEVEN DAYS TO STEAK" under the name)
+    from breakowt.app import Loader
+    ld = Loader(ui.fonts, lambda: None)
+    ld.finished = True                  # (just its screen: no asset steps, no handing over)
+    steps(1)
+    yellow_font_check("loading screen", [ld.root])
+    check(any(t.text == "SEVEN DAYS TO STEAK" for t in texts_under(ld.root)), "loading screen: the yellow subtitle shows")
+    harness.shot(app, f"loading_{tag}") if hasattr(harness, "shot") else None
+    destroy(ld.root)
+    steps(1)
     print("title screen", flush=True)
     for mode in ("main", "coop", "coop_levels"):
         s.open_title(mode)

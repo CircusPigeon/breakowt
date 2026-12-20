@@ -187,6 +187,7 @@ only send their cow's position and how many times they've mooed.
 - `tools/standcues.py`: crouch per cow, the line for every stand-here spot, the shed hay, how far he hears.
 - `tools/chuckpaths.py`: Chuck's paths on every level steer round the level's own props (hay, fences) that the
   farm's nav graph doesn't know about, and he walks back to his round from the hay's corner.
+- `tools/bumpcheck.py`: walking into buckets and trash cans knocks them over (sneaking doesn't), both modes; no moving once a level's cleared.
 - `tools/stepcheck.py`: every level step by step: the checklist, H's rings, catches, the sent-back cow, Tab,
   Restart level, and that every block the host sends fits its packet with no words cut short.
 - `tools/coopjoin.py`: a real host and guest on every level, from the menus: the level, music, Chuck, items,

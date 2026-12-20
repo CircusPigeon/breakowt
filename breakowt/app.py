@@ -31,8 +31,11 @@ class Loader:
         t = Text("BREAKOWT", parent=self.root, origin=(0, 0), y=0.12, scale=5, color=color.rgba(0.98, 0.95, 0.86, 1))
         if fonts.get("title"):
             t.font = fonts["title"]
-        Text("Seven Days to Steak", parent=self.root, origin=(0, 0), y=0.03, scale=1.6,
-             color=color.rgba(0.98, 0.78, 0.25, 1))
+        # the yellow line in the title's face, as on the title screen (not the default sans)
+        sub = Text("SEVEN DAYS TO STEAK", parent=self.root, origin=(0, 0), y=0.03, scale=1.5,
+                   color=color.rgba(0.98, 0.78, 0.25, 1))
+        if fonts.get("title"):
+            sub.font = fonts["title"]
         self.bar_bg = Entity(parent=self.root, model="quad", color=color.rgba(1, 1, 1, 0.12), scale=(0.6, 0.012), y=-0.1)
         self.bar = Entity(parent=self.root, model="quad", color=color.rgba(0.98, 0.78, 0.25, 1), scale=(0, 0.012),
                           x=-0.3, y=-0.1, origin=(-0.5, 0))

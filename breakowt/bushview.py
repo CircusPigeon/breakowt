@@ -6,7 +6,7 @@ shrub's leaves:
 
 - that shrub's own leaves dissolve away (a dithered cut in its leaf batch's shader, only while you're in one,
   so it costs nothing the rest of the time and never touches any other bush or tree),
-- a frame of out-of-focus leaves sits round the edges of the screen, lit like the time of day,
+- a few out-of-focus leaves sit in the very corners of the screen, lit like the time of day,
 - and a small "HIDDEN" cue shows whenever the hiding rules say Chuck can't see you (in a bush, in the hay, or
   crouched in long grass), the same rules as before: Game.player_hidden in the story, coop.hidden_at in co-op.
 
@@ -31,6 +31,7 @@ TOP_K, TOP_PAD = 1.47, 0.25  # ... and below its top (1.47 radii up) plus this
 CUT_R = 1.75                # the leaves cut away: everything of that shrub, its side lobes too (radii, sideways)
 CUT_TOP = 0.3               # and up to this above its top
 FRAME_RATE, CUE_RATE, CUT_RATE = 6.0, 8.0, 5.0
+CORNER_REACH = 0.3           # the leaves reach this far in from each corner (a fraction of the screen's height)
 HIDE_CHECK = 0.1            # seconds between hiding-rule checks (they walk the zone list)
 
 # the leaf batch's own shader with one thing added at the top of main(): drop this shrub's fragments, dithered
@@ -56,26 +57,27 @@ def _cut_fragment(src):
 
 
 def leaf_frame_image(w=640, h=360, seed=7):
-    """Out-of-focus leaves crowding in from the screen's edges, clear in the middle. Its own random generator,
-    so it never touches the game's."""
+    """Out-of-focus leaves in the very corners of the screen only (Ethan: the whole-edge frame was too much),
+    clear everywhere else. Its own random generator, so it never touches the game's."""
     rng = random.Random(seed)
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     cx, cy = w / 2, h / 2
+    reach = CORNER_REACH * h            # how far in from a corner the leaves come
 
-    def edge(x, y):         # 0 in the middle, 1 at the screen's edge (an ellipse the shape of the screen)
-        return math.hypot((x - cx) / cx, (y - cy) / cy) / math.sqrt(2) * 1.25
-
+    def corner(x, y):       # 1 right in a corner, 0 at `reach` from the nearest one (and everywhere further in)
+        dc = min(math.hypot(x - kx, y - ky) for kx in (0, w) for ky in (0, h))
+        return max(0.0, 1.0 - dc / reach)
     placed = 0
     for _ in range(9000):
-        if placed >= 520:
+        if placed >= 150:
             break
-        x, y = rng.uniform(-30, w + 30), rng.uniform(-30, h + 30)
-        e = edge(x, y)
-        if rng.random() > (e - 0.66) * 3.0:
+        x, y = rng.uniform(-20, w + 20), rng.uniform(-20, h + 20)
+        q = corner(x, y)
+        if rng.random() > q * 1.6 - 0.1:
             continue
         placed += 1
-        size = rng.uniform(18, 40) * (0.6 + 0.5 * e)
+        size = rng.uniform(16, 32) * (0.7 + 0.4 * q)
         # leaves point roughly in towards the middle, give or take
         ang = math.atan2(cy - y, cx - x) + rng.uniform(-0.9, 0.9)
         L, W = size, size * rng.uniform(0.34, 0.5)
@@ -96,16 +98,16 @@ def leaf_frame_image(w=640, h=360, seed=7):
     img = img.filter(ImageFilter.GaussianBlur(2.6))     # this close to your eyes, leaves are out of focus
     a = np.asarray(img).astype(np.float32)
     yy, xx = np.mgrid[0:h, 0:w]
-    e = np.hypot((xx - cx) / cx, (yy - cy) / cy) / math.sqrt(2) * 1.25
-    # a soft green-black shade under the leaves at the edges, none in the middle
-    t = np.clip((e - 0.6) / 0.55, 0, 1)
-    under = t * t * (3 - 2 * t) * 0.45
+    dc = np.min(np.stack([np.hypot(xx - kx, yy - ky) for kx in (0, w) for ky in (0, h)]), axis=0)
+    q = np.clip(1.0 - dc / reach, 0, 1)
+    # a faint green-black shade under the leaves, in the corners only
+    under = q * q * (3 - 2 * q) * 0.3
     la = a[..., 3] / 255.0
     out = np.zeros_like(a)
     base = np.array([10, 24, 10], np.float32)
     for c in range(3):
         out[..., c] = a[..., c] * la + base[c] * (1 - la)
-    out[..., 3] = np.clip(la * np.clip((e - 0.6) / 0.25, 0, 1) + under * (1 - la), 0, 1) * 255
+    out[..., 3] = np.clip(la * np.clip(q * 3.0, 0, 1) + under * (1 - la), 0, 1) * 255
     return Image.fromarray(out.astype(np.uint8), "RGBA")
 
 

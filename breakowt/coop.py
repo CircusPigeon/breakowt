@@ -57,9 +57,8 @@ LEVELS = [
     dict(key="cutters", name="Wire Cutters", sub="Chuck has the only wire cutters",
          sky="morning", spawn=(-52.0, -5.0, 180.0),
          friend=(-41.0, -7.0, 240.0),
-         line=["The bar's on the inside. Lift it and slide the bolt at the same time.",
-               "Chuck's wire cutters are in the little tool shed by the yard. The south fence is weak where the red "
-               "ribbon is, past the far end of the dirt yard, and it's live."],
+         # (his opening line is the first step only, like H: the rest comes a step at a time)
+         line=["The bar's on the inside. Lift it and slide the bolt at the same time."],
          hints=[["The bar's at one end of the doors and the bolt's at the other.", "One of you on each, at the same time."],
                 ["The big wooden gate out of the pasture has a hook at each post.", "Lean on both at once, one cow at each."],
                 ["The tool shed's door stays open while someone stands on the spot outside it.",
@@ -73,7 +72,7 @@ LEVELS = [
          sky="noon", spawn=(-30.0, -58.0, 124.0),
          friend=(-31.5, -62.5, 60.0),
          line=["Chuck padlocked the gate after this morning. He only shoved his old trough into the gap in the fence.",
-               "Push it out together. Then the barn: stack hay against the broken bit of fence past the silo and climb over."],
+               "Push it out together."],
          hints=[["The trough's heavy. Both of you lean on it from this side.", "It scrapes, and Chuck can hear it. Be quick."],
                 ["In the barn, under the loft: one cow on the brace, the other walks into her.", "That's a leg up."],
                 ["Walk into a bale from behind and it slides. Push it off where the railing's missing.",
@@ -103,8 +102,7 @@ LEVEL4 = dict(
     key="truck", name="The Truck", sub="Shut in the processing plant. The truck comes at dawn",
     sky="night", spawn=(64.0, -41.0, 90.0),
     friend=(70.0, -46.5, 20.0),
-    line=["The truck comes for us at dawn. The back door opens while someone leans on its push bar.",
-          "Chuck has his torch tonight. Your hole in the south fence is still there, but there are cameras out back."],
+    line=["The truck comes for us at dawn. The back door opens while someone leans on its push bar."],
     hints=[["The back door opens while a cow leans on the push bar.", "One holds it, the other slips out."],
            ["Outside by the door there's a wedge on a lever.", "Hold it till it clunks and the door stays open. Chuck will hear it."],
            ["The hole's in the south fence by the red ribbon, past the end of the dirt yard. His torch sees far ahead, "
@@ -2546,8 +2544,8 @@ class Coop:
 
     def _show_spots(self, dt, gs, quiet):
         """H's rings for the step you're on (they fade after a while; the one you're standing in is brighter), and
-        no ring at all unless H was pressed. Then the marker over where the step happens, with an arrow at the edge of the screen
-        while it's out of view."""
+        no ring at all unless H was pressed. Then the marker over where the step happens (always: no arrows at the
+        screen's edge, which Ethan found confusing)."""
         from ursina import Mesh, camera
         from ursina.shaders import unlit_shader
         g = self.g
@@ -2565,7 +2563,10 @@ class Coop:
                 e.y = y + 0.06
                 self.spot_ents.append(e)
         if gs.get("sg", 0) != getattr(self, "hint_sg", None) and self.rings_t > 0:
-            self.hint_sg = gs.get("sg", 0)          # on to the next step: its rings, and his line's done with
+            # on to the next step: the hint was for the one just done. Its rings go and his line's done with; the
+            # next step's rings wait for the next H (or a word with Moocrates), so one hint is one step, not the level
+            self.hint_sg = gs.get("sg", 0)
+            self.rings_t = 0.0
             if getattr(self, "say_q", None) is not None:
                 self.say_q = []
         self.rings_t = max(0.0, self.rings_t - dt)
@@ -2582,17 +2583,14 @@ class Coop:
                 pl.ring.enabled = False
             if getattr(pl, "label", None) is not None:
                 pl.label.enabled = False
-        # the marker over the step's spot, and the arrow at the screen's edge
+        # the marker over the step's spot
         if getattr(self, "mark", None) is None:
             self.mark = Entity(model="diamond", color=color.rgba(0.98, 0.78, 0.25, 0.9), shader=unlit_shader,
                                scale=(0.45, 0.8, 0.45))
             self.mark.hide(SHADOW_MASK)
-            self.edge = Entity(parent=g.ui.hud, model=Mesh(vertices=[(0.5, 0, 0), (-0.4, 0.45, 0), (-0.4, -0.45, 0)],
-                                                          triangles=[(0, 1, 2)]),
-                               color=color.rgba(0.98, 0.78, 0.25, 0.85), scale=0.035, z=-0.1)
         tgt = self._target(gs) if sp and not quiet and g.controls_enabled() else None
         if tgt is None:
-            self.mark.enabled = self.edge.enabled = False
+            self.mark.enabled = False
             return
         d = math.hypot(tgt[0] - p.x, tgt[2] - p.z)
         self.mark.enabled = d > 8.0
@@ -2601,14 +2599,6 @@ class Coop:
             self.mark.scale = (0.45 * k, 0.8 * k, 0.45 * k)
             self.mark.position = (tgt[0], tgt[1] + 3.0 + 0.6 * k + 0.25 * math.sin(self.t * 2.5), tgt[2])
             self.mark.rotation_y = self.t * 60
-        bearing = math.degrees(math.atan2(tgt[0] - camera.world_position.x, tgt[2] - camera.world_position.z))
-        off = ang_diff(bearing, camera.world_rotation_y)
-        self.edge.enabled = abs(off) > 38.0 and d > 4.0
-        if self.edge.enabled:
-            right = off > 0
-            self.edge.x = (0.5 * g.ui.aspect - 0.06) * (1 if right else -1)
-            self.edge.y = 0.0
-            self.edge.rotation_z = 0 if right else 180
 
     def _next_box(self):
         g = self.g
@@ -2734,7 +2724,7 @@ class Coop:
                 return
             if g.clovers() < price:
                 g.audio.play("blip_lo", vol=0.5)
-                g.ui.toast("Not enough Golden Clovers. Find them lying about the farm, or earn Moo-dals.")
+                g.ui.shop_say(f"That's {price} Golden Clovers and you have {g.clovers()}. Find them on the farm, or earn Moo-dals.")
                 return
             if k in COOP_BOUGHT:
                 n = g.moodals.buy_item(price, k)
@@ -3241,8 +3231,8 @@ class Coop:
         g = self.g
         p = g.player
         for k in g.knockables:
-            if not k["down"] and p.speed > 2.6 and abs(p.y) < 0.4 and math.hypot(p.x - k["x"], p.z - k["z"]) < 1.2:
-                self._knock(k)          # galloped straight into it: sneak past if you'd rather it stayed up
+            if not k["down"] and p.walking_into(k["x"], k["z"], 0.45):
+                self._knock(k)          # walked into it: sneak past if you'd rather it stayed up
         if self.host:
             cows = [(p.x, p.z)] + [(r.x, r.z) for r in self.remotes.values()]
             for k in g.knockables:
@@ -3663,25 +3653,25 @@ class Coop:
         out = sum(1 for p in players.values() if p["z"] < L1_OUT_Z)
         got = st["got"]
         st["plate"] = st["plate"] + [int(on_brk)]
-        steps = [("Out of the cowshed: one cow lifts the bar, the other slides the bolt, together", bool(st["cs"])),
-                 ("Out of the pasture: one cow at each hook post of the big wooden gate, together", bool(st["gate"])),
-                 ("Get Chuck's wire cutters off the back wall of the little tool shed: one cow holds its door", bool(got)),
-                 (f"Cut the south fence by the red ribbon, past the far end of the dirt yard "
-                  f"({int(st['cut'])}/{int(L1_CUT_SECS)} s): it's electric, so one cow stands on the breaker button "
-                  f"in the middle of the dirt yard (power off) while the other cuts", bool(st["cut_done"])),
+        # (short, with the compass: the how-to is H's and Moocrates' job)
+        steps = [("Cowshed doors: bar and bolt, together", bool(st["cs"])),
+                 ("Pasture gate, east side: both hooks at once", bool(st["gate"])),
+                 ("Wire cutters: tool shed, yard's north-west", bool(got)),
+                 (f"Cut the south fence, red ribbon ({int(st['cut'])}/{int(L1_CUT_SECS)} s)",
+                  bool(st["cut_done"])),
                  (f"Everyone out through the hole ({out}/{n})", False)]
         notes, stage = {}, None
         if got and not st["cut_done"]:
-            notes[3] = ["Power's off: keep standing on the breaker button till the cut's done" if not st["live"] else
-                        "Power's on: the wire zaps you. Someone stands on the breaker button first"]
+            notes[3] = ["Power off: stay on the breaker" if not st["live"] else
+                        "Power on: someone on the breaker, mid-yard"]
         # Chuck shut the gate behind you and someone's still in the pasture: that's the step again, one cow's enough
         shut_in = st["gate"] and st["shut"] and any(PASTURE[0] < p["x"] < PASTURE[1] and PASTURE[2] < p["z"] < PASTURE[3]
                                                     for p in players.values())
         if shut_in and st["cs"]:
-            steps.insert(2, ("Chuck shut the pasture gate: lean on it, anywhere along it, and one cow lifts it", False))
+            steps.insert(2, ("Chuck shut the pasture gate: lean on it", False))
             notes = {k + 1 if k >= 2 else k: v for k, v in notes.items()}
             stage = 1
-        ob = self._objective("get off the farm through the south fence", steps, notes, stage=stage)
+        ob = self._objective("out through the south fence", steps, notes, stage=stage)
         return ob, bool(st["cut_done"]) and out == n
 
     def _level2(self, dt, players, n, need):
@@ -3758,22 +3748,19 @@ class Coop:
         usable = sum(1 for c in bl if c not in (-1, -4))
         about = any(c >= 0 or c == -2 for c in bl)          # one being carried, or lying about to be picked up
         pushing = st["tr_on"] == 1 and need >= 2 and st["tr"] < L2_TROUGH_OUT
-        steps = [("Out of the pasture: both cows shove the old trough out of the gap in the fence",
-                  st["tr"] >= L2_TROUGH_OUT),
-                 ("Up into the hayloft: in the barn, one cow on the brace under the loft, the other walks into her",
-                  bool(st["lift"])),
-                 (f"Push bales off the loft where the railing's missing ({min(usable, L2_NEED)}/{L2_NEED}, "
-                  f"and one spare)", usable >= L2_NEED or laid >= L2_NEED),
-                 (f"Carry them to the broken bit of fence past the silo: E picks up and puts down "
-                  f"({laid}/{L2_NEED})", laid >= L2_NEED),
-                 (f"Up the steps and over the fence, everyone ({out}/{n})", False)]
+        steps = [("Shove the trough out: east fence, south end", st["tr"] >= L2_TROUGH_OUT),
+                 ("Into the hayloft: one braces, one climbs", bool(st["lift"])),
+                 (f"Push bales off the loft ({min(usable, L2_NEED)}/{L2_NEED}, one spare)",
+                  usable >= L2_NEED or laid >= L2_NEED),
+                 (f"Carry bales east past the silo ({laid}/{L2_NEED})", laid >= L2_NEED),
+                 (f"Up the steps and over, everyone ({out}/{n})", False)]
         notes = {}
         if pushing:
-            notes[0] = ["It won't move for one cow: it takes both of you"]
+            notes[0] = ["It takes both of you"]
         if st["lost"] and laid < L2_NEED:          # (once the steps are built, the warning is old news)
-            notes[3] = [f"Chuck took {st['lost']} away: lose one more and it's back to the start"]
+            notes[3] = [f"Chuck took {st['lost']}: one more and you start over"]
         stage = 3 if (about and laid < L2_NEED and st["lift"]) else None
-        ob = self._objective("get over the broken bit of fence past the silo", steps, notes, stage=stage,
+        ob = self._objective("over the broken fence, east past the silo", steps, notes, stage=stage,
                              also={3} if usable or laid else set())
         if st["lost"] > len(L2_BALES) - L2_NEED and play:
             self.retry_note = "Chuck tidied away two bales. Back to the start of the level."
@@ -3788,9 +3775,12 @@ class Coop:
         cur = next((k for k, (_, d) in enumerate(steps) if not d), len(steps) - 1)
         # -1 marks the goal and the notes (no tick box): not None, which the network's packing drops
         ob = [[f"Goal: {goal}", -1]] + [["  " + t, -1] for t in info]
+        last_done = max((k for k, (_, d) in enumerate(steps) if d and k < cur), default=-1)
         for k, (t, d) in enumerate(steps):
             if k > cur and k not in also and not d:
                 continue
+            if d and k < cur and k != last_done and k not in also:
+                continue                # (just the last one ticked off: the list stays short)
             # a step that's done keeps just its name (the part before the colon): the how-to is behind you
             ob.append([t.split(":")[0] if d and ":" in t else t, bool(d)])
             for nt in (notes or {}).get(k, []):
@@ -3955,14 +3945,13 @@ class Coop:
         outside = any(p["x"] > 76.4 or p["z"] < -50.5 for p in players.values()) or st["wedged"]
         tr = max(0, int(st["truck"]))
         inside = any(56.0 < p["x"] < 76.0 and -50.0 < p["z"] < -32.0 for p in players.values())
-        steps = [("Out the plant's back door: one cow leans on the push bar inside, the other slips out", bool(outside)),
-                 (f"Wedge the back door open from outside: hold the wedge lever by the door "
+        steps = [("Out the back door: push bar, then slip out", bool(outside)),
+                 (f"Wedge the back door open, outside "
                   f"({min(int(st['wedge_t']), int(L4_WEDGE_SECS))}/{int(L4_WEDGE_SECS)} s)", bool(st["wedged"])),
-                 (f"Out through the hole in the south fence by the red ribbon, past the end of the yard ({outn}/{n})",
-                  False)]
-        notes = {1: ["The cow outside wedges it so the one inside can follow"]} if (outside and inside and not st["wedged"]) else {}
-        ob = self._objective("out through the hole in the south fence before the truck comes", steps, notes,
-                             info=[f"The truck comes at dawn: {tr // 60}:{tr % 60:02d}"])
+                 (f"Out the south fence by the red ribbon ({outn}/{n})", False)]
+        notes = {1: ["The cow outside wedges it for the other"]} if (outside and inside and not st["wedged"]) else {}
+        ob = self._objective("out the south fence before the truck", steps, notes,
+                             info=[f"Truck at dawn: {tr // 60}:{tr % 60:02d}"])
         return ob, bool(st["wedged"]) and outn == n
 
     def _level3(self, dt, players, n, need):
@@ -4061,20 +4050,16 @@ class Coop:
         outn = sum(1 for pid in players if pid in st["out"])
         gate_ok = bool(st["gate"]) or outn >= n
         lever = (f"The main gate's open for {int(st['open_t'])} s: go!" if st["gate"] else
-                 f"Hold the lever under the yard light, along the fence from the main gate, until it clunks ({min(int(st['lever_t']), int(L3_LEVER_SECS))}/"
+                 f"Hold the lever east of the gate ({min(int(st['lever_t']), int(L3_LEVER_SECS))}/"
                  f"{int(L3_LEVER_SECS)} s)")
         over = len(players) - len(inside)
-        steps = [("Over the pasture fence: by the water butt on the east side, one cow braces and the other climbs "
-                  "over on her back", bool(st["boost"]) or bool(st["bar"]) or over > 0),
-                 ("Lift the drop bar off the pasture gate from the yard side (E): the cow outside lets the other out",
-                  bool(out_of_pen)),
-                 ("Bridge the cattle grid at the main gate: carry the plank from beside the hay stack near it, it takes two",
-                  bool(st["laid"])),
-                 ("Cut the power: hold the fuse box on the farmhouse wall facing the silo (the yard light and gate camera)",
-                  not st["flood"]),
+        steps = [("Over the fence: water butt, east side", bool(st["boost"]) or bool(st["bar"]) or over > 0),
+                 ("Lift the gate's bar from outside (E)", bool(out_of_pen)),
+                 ("Bridge the cattle grid: plank's to the west", bool(st["laid"])),
+                 ("Cut the power: fuse box, farmhouse west wall", not st["flood"]),
                  (lever, gate_ok),
                  (f"Everyone out through the main gate ({outn}/{n})", False)]
-        ob = self._objective("out through the farm's main gate, under the big sign", steps,
+        ob = self._objective("out the main gate, north", steps,
                              also={2, 3} if out_of_pen else set())
         return ob, bool(st["laid"]) and outn == n
 
@@ -4326,6 +4311,15 @@ class Coop:
                 g.runner.start(self._cleared_card(f"in {_clock(gs.get('tm', 0))}"), name="coop_card")
             elif ph == "end":
                 g.runner.start(self._ending(gs.get("tt", 0), sum(gs.get("cg", {}).values())), name="coop_card")
+        # once the level's cleared you stay put till the next one (Ethan: walking on under "Level cleared!" took
+        # you through the long grass and the like); the cleared hop still plays out
+        hold = ph in ("clear", "end")
+        if hold:
+            g.player.frozen = True
+            self.held = True
+        elif getattr(self, "held", False):
+            self.held = False
+            g.player.frozen = False
         f = self.friend
         if f is not None and f.visible:
             f.update(dt)

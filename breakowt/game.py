@@ -238,9 +238,8 @@ class Game(Entity):
     def _update_knockables(self, dt):
         p = self.player
         for k in self.knockables:
-            if not k["down"] and p.speed > 2.6 and abs(p.y) < 0.4 and \
-                    math.hypot(p.x - k["x"], p.z - k["z"]) < 0.45 + 0.55 + 0.2:
-                # walked (or galloped) straight into it: sneak if you'd rather it stayed up
+            if not k["down"] and p.walking_into(k["x"], k["z"], 0.45):
+                # walked (or galloped) into it: sneak if you'd rather it stayed up
                 self.knock(k)
             if k["down"]:
                 k["t"] -= dt

@@ -422,6 +422,19 @@ class Player:
                 g.noise(self.pos, 6.0, source="footfall")
 
     # ------------------------------------------------------------------
+    def walking_into(self, x, z, r):
+        """Walking (not sneaking) into the round thing at x, z of radius r: touching it, and pushing towards it.
+        The speed you actually move at drops to nothing against it (its collider stops you), so this goes by the
+        speed you're trying to move at (vx, vz) and which way that points."""
+        if self.frozen or self.driving or abs(self.y) > 0.4:
+            return False
+        dx, dz = x - self.x, z - self.z
+        d = math.hypot(dx, dz)
+        v = math.hypot(self.vx, self.vz)
+        if d > RADIUS + r + 0.2 or v < 2.6 or d < 1e-6:
+            return False
+        return (self.vx * dx + self.vz * dz) / (v * d) > 0.5
+
     def hop(self):
         if self.hop_cd > 0 or self.y_vel != 0 or self.frozen:
             return

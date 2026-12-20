@@ -1107,7 +1107,7 @@ class Story(DayScripts):
                 return
             if g.clovers() < price:
                 g.audio.play("blip_lo", vol=0.5)
-                g.ui.toast("Not enough Golden Clovers. Earn Moo-dals.")
+                g.ui.shop_say(f"That's {price} Golden Clovers and you have {g.clovers()}. Find them on the farm, or earn Moo-dals.")
                 return
             if k in STOCK_ITEMS:
                 # into the stock you share with co-op, and into your mouth

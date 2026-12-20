@@ -65,7 +65,7 @@ Done on this branch (see the commits and the subsections below):
   text caching), visuals (barn windows, gables, interiors, crisp signs, Chuck's pickup 1.3x, indoor light on low,
   z-fight sweep), life (co-op birds fly off, no fireflies indoors, bush view with HIDDEN cue), UI (co-op-only
   compass, co-op key hints, pause menus with controls and no Quit Game, Moo-dals under Settings, black title
-  cards in co-op, one heading style instead of yellow).
+  cards in co-op; headings in the title's face, yellow kept).
 - Chuck no longer gets stuck on co-op props. The nav graph is built for the story farm, and some edges ran
   through things a co-op level adds (level 1's hay by the shed): Chuck walked into the hay, dropped the
   waypoint, was sent the same way again and stood there for good (the two-bot playthrough caught it, 300 s
@@ -86,8 +86,29 @@ reviewed; ready for Ethan to playtest. Trailer: tools/trailer.py (87 s, ends on 
 breakowt-coop of personal_website has the co-op section and the new trailer (not live; ask before publishing).
 Its first commit carries a GitHub bot email as author; fixing that needs a force push, held for Ethan's yes.
 
+Playtest round (Dec 20, Ethan's notes):
+- Yellow text: the yellow (brass) stays yellow everywhere it was (title subtitle, day and level cards, headings),
+  but always in the title's face, never the sans. The loading screen's "SEVEN DAYS TO STEAK" was still in the sans.
+  uicheck now fails any yellow text on screen that isn't in the title font (and checks the loading screen).
+- Hints (co-op): H or a word with Moocrates gives the step you're on only: its green rings go when that step's
+  done (they used to carry on to the next steps). Moocrates' opening line is the first step only. The yellow
+  marker over the step stays; the yellow arrows at the screen's edges are gone. stepcheck checks the rings go.
+- Top-left list (co-op): short lines with compass directions ("Cut the south fence by the red ribbon (3/10 s)");
+  only the last ticked step stays above the one you're on.
+- No moving once a co-op level's cleared, till the next one starts.
+- Shop: buying worked, but with too few clovers the reason went up as a toast behind the shop panel, so nothing
+  seemed to happen. Too-dear items say "Need N", greyed, and the reason shows on the panel (both modes).
+- Walking into buckets, trash cans, milk cans or the feed bin knocks them over (both modes); sneaking doesn't.
+  The old test went by the speed you actually moved, which is nothing once the collider stops you
+  (Player.walking_into goes by the speed you're trying to move at). tools/bumpcheck.py.
+- Bush view: a few blurred leaves in the very corners only (tools/test_bushframe.py).
+- Chuck's tractor chase (day 7): he aimed at the middle of the tractor and re-planned every half second between
+  two ways round the bales, running back and forth; now he picks a clear spot beside it and keeps it, and grabs
+  from any side once it stops. tools/chuckchase.py (fails on the old code). The site's charge clip is re-recorded
+  (tools/siteclips.py charge).
+
 Tests for this round: tools/stepcheck.py (every co-op step, rings, catches, restart, packet sizes, unasked
-Moocrates), chuckpaths.py, uicheck.py, coopshop.py, coopshopnet.py, lifecheck.py, perfcheck.py/perfunits.py, windowcheck.py,
+Moocrates), chuckpaths.py, chuckchase.py, bumpcheck.py, uicheck.py, coopshop.py, coopshopnet.py, lifecheck.py, perfcheck.py/perfunits.py, windowcheck.py,
 signcheck.py, indoorcheck.py, zfightcheck.py, plus the older solocheck, coopjoin, coopmenu, coopcheck, standcues,
 chuckgate, buildcheck, navcheck, movecheck, overlapcheck, walkthrough (--day 1 --to 7) and the unit tests
 (run `python -m unittest discover -p "test_*.py"` from inside tools/).

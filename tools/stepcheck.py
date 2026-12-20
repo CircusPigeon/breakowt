@@ -156,6 +156,8 @@ def main():
             from ursina import application
             application.base.win.getScreenshot().write(Filename.fromOsSpecific(os.path.join(OUT, name + ".png")))
 
+    HINTED = [False]
+
     def step_done(before, label, lv, sg_want=None):
         """After a step: the objectives moved on, the step just done is ticked, the goal's still the header."""
         run(0.6)
@@ -164,9 +166,17 @@ def main():
         check(hdr[1] is None and hdr[0].startswith("Goal: "), f"L{lv + 1} {label}: goal header kept ({hdr[0][:50]})")
         check(after != before, f"L{lv + 1} {label}: the objectives moved on")
         ticked = [t for t, d in after if d]
-        newly = [t for t, d in before if not d and any(t2 == t or t2.split(' (')[0] == t.split(' (')[0] for t2 in ticked)]
+        newly = [t for t, d in before if not d and any(t2 == t or t2.split(' (')[0] == t.split(' (')[0] or
+                                                       t2 == t.split(':')[0] for t2 in ticked)]
         check(bool(newly) or len(ticked) > len([1 for _, d in before if d]),
               f"L{lv + 1} {label}: the step just done is ticked")
+        wrapped = [t.text for t in g.ui.obj_texts if t.text and "\n" in t.text]
+        check(not wrapped, f"L{lv + 1} {label}: every line of the list fits on one line" + (f" {wrapped}" if wrapped else ""))
+        if HINTED[0]:
+            # one hint is one step (Ethan): H's rings for the step just done don't carry on to the next one
+            HINTED[0] = False
+            check(c.rings_t == 0 and not any(e.ring.enabled for e in getattr(c, "spot_ents", [])),
+                  f"L{lv + 1} {label}: the hint's rings went with the step (rings_t {c.rings_t:.1f})")
         if sg_want is not None:
             check(c.gs.get("sg") == sg_want, f"L{lv + 1} {label}: on step {sg_want} now (sg {c.gs.get('sg')})")
 
@@ -180,7 +190,7 @@ def main():
         line = getattr(g.ui, "popup", None)
         check(line is not None and "Moocrates" in (line.text or ""), f"L{lv + 1} {label}: Moocrates' line shows")
         shot(f"L{lv + 1}_{label}")
-        c.rings_t = 0.0
+        HINTED[0] = True        # (left on: step_done checks they go with the step)
 
     def catch(pid, lv, label):
         n0 = c.caught.get(pid, 0)
@@ -407,7 +417,7 @@ def main():
         check(len(st()["order"]) == laid_before + k + 1, f"L2 bale {k + 1} laid as a step")
     check(len(st()["order"]) >= coop.L2_NEED, "L2 three steps laid")
     run(0.6)
-    check(any(d for t, d in steps() if t.startswith("Carry them")), "L2 the carry step is ticked")
+    check(any(d for t, d in steps() if t.startswith("Carry bales")), "L2 the carry step is ticked")
     check(any(t.startswith("Up the steps") for t, d in steps()), "L2 the climb step shows")
     rings(lv, "steps", ["Up and over"])
     # both cows climb over, with the keys

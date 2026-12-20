@@ -1405,6 +1405,11 @@ class UI:
         Entity(parent=r, model=Quad(radius=0.02, aspect=1.2 / h), scale=(1.2, h), color=PANEL, z=0.05)
         txt(r, title, 0, h / 2 - 0.04, 1.7, HEAD, origin=(0, 0.5), font=self.fonts.get("title"), heading=True)
         txt(r, f"Your Golden Clovers: {clovers}", 0, h / 2 - 0.11, 1.0, CREAM, origin=(0, 0.5))
+        # why a Buy does nothing has to show here, on the panel: a toast went up behind it, dimmed, and the shop
+        # looked broken. Too dear: the button says so and is greyed; pressed anyway, this line says why.
+        cheapest = min((p for _, _, p, _, o in entries if not o), default=0)
+        self.shop_note = txt(r, "Find Golden Clovers lying about the farm, or earn Moo-dals." if clovers < cheapest
+                             else "", 0, -h / 2 + 0.105, 0.9, DIM, origin=(0, 0))
         for i, (key, label, price, desc, owned) in enumerate(entries):
             y = h / 2 - 0.19 - i * 0.085
             if tex("icon_" + key):
@@ -1414,15 +1419,28 @@ class UI:
             if owned:
                 txt(r, "SOLD", 0.46, y, 1.0, GREEN, origin=(0, 0))
             else:
-                b = Button(parent=r, z=-0.02, text=f"Buy  {price}", position=(0.45, y), scale=(0.15, 0.05),
-                           color=PANEL_LIGHT if clovers >= price else C(0.3, 0.1, 0.1, 0.9), radius=0.25)
+                dear = clovers < price
+                b = Button(parent=r, z=-0.02, text=f"{'Need' if dear else 'Buy'}  {price}", position=(0.45, y),
+                           scale=(0.15, 0.05), color=C(0.2, 0.19, 0.17, 0.9) if dear else PANEL_LIGHT, radius=0.25)
                 b.text_entity.x = -0.12
+                if dear:
+                    b.text_entity.color = DIM
+                    b.highlight_color = b.color
                 b.on_click = (lambda key=key: on_buy(key))
                 if tex("icon_clover"):
                     Entity(parent=r, model="quad", texture=tex("icon_clover"), scale=0.036, position=(0.495, y, -0.02))
         bb = Button(parent=r, z=-0.02, text="Leave", position=(0, -h / 2 + 0.05), scale=(0.25, 0.05), color=PANEL_LIGHT, radius=0.25)
         bb.on_click = on_close
         self._modal_state = {"back_cb": on_close}
+
+    def shop_say(self, text):
+        """A line on the shop's own panel (Not enough clovers...), in red; a toast if the shop isn't open."""
+        note = getattr(self, "shop_note", None)
+        if self.modal == "shop" and note is not None and note.enabled:
+            note.text = text
+            note.color = RED
+        else:
+            self.toast(text)
 
     CHAR_W = 0.0122         # average glyph width per unit of text scale, for wrapping to a column width
 
