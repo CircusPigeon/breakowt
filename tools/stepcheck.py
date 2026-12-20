@@ -536,7 +536,7 @@ def main():
     place("me", 70.0, -40.0)
     run(1.0)
     check(not st()["back"], "L4 the back door shut when nobody leaned on it")
-    check(any("follow" in t for t, d in obj()), "L4 the note says the outside cow wedges it for the one inside")
+    check(any("wedges it" in t for t, d in obj()), "L4 the note says the outside cow wedges it for the one inside")
     rings(lv, "wedge", ["Wedge", "Push bar"])
     catch(c.my_id(), lv, "the inside cow caught")
     b = steps()
