@@ -97,6 +97,7 @@ class Physics:
                 yield (i, j)
 
     def _insert(self, s, x0, x1, z0, z1):
+        self.rev = getattr(self, "rev", 0) + 1     # the static set changed (World's nav leg cache goes by this)
         for c in self._cells(x0, x1, z0, z1):
             self.grid.setdefault(c, []).append(s)
         self.shapes.append(s)
@@ -126,6 +127,7 @@ class Physics:
         if s in self.dynamic:
             self.dynamic.remove(s)
             return
+        self.rev = getattr(self, "rev", 0) + 1
         for lst in self.grid.values():
             if s in lst:
                 lst.remove(s)

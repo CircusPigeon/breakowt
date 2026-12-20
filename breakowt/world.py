@@ -2970,40 +2970,34 @@ class World:
                 best, bd = i, d
         return best
 
-    def find_path(self, start, goal, through=()):
+    def find_path(self, start, goal, through=(), check_legs=False):
         """A* on the nav graph; returns list of (x,y,z) waypoints ending at goal.
-        through: door keys the walker opens for himself, so a shut one doesn't block the route."""
+        through: door keys the walker opens for himself, so a shut one doesn't block the route.
+        check_legs: the nav graph is built for the story farm, and a co-op level adds things of its own (level 1's
+        hay stacked by the shed) that some of its edges now run through. A walker sent along one of those walked
+        into the hay, gave up on the waypoint, was sent the same way again, and stood there for good (Chuck, in
+        co-op). With this set, each leg between nodes is walked for collisions and a blocked edge is left out and
+        the search run again (a few times at most)."""
         if self._segment_clear(start, goal) and abs(start[1] - goal[1]) < 0.5:
             return [goal]
         s = self.nearest_node(start, start[1])
         t = self.nearest_node(goal, goal[1])
         if s is None or t is None:
             return [goal]
-        N = self.nav_nodes
-        openq = [(0, s)]
-        came = {s: None}
-        cost = {s: 0}
-        while openq:
-            _, cur = heapq.heappop(openq)
-            if cur == t:
+        banned = set()
+        for _ in range(8 if check_legs else 1):
+            path = self._astar(s, t, through, banned)
+            if path is None:
+                return [goal]
+            if not check_legs:
                 break
-            for nb in self.nav_edges[cur]:
-                blockers = self.edge_gates.get((cur, nb))
-                if blockers and any(b.enabled and b.tag not in through for b in blockers):
-                    continue
-                c = cost[cur] + math.dist(N[cur], N[nb])
-                if nb not in cost or c < cost[nb]:
-                    cost[nb] = c
-                    came[nb] = cur
-                    heapq.heappush(openq, (c + math.dist(N[nb], N[t]), nb))
-        if t not in came:
-            return [goal]
-        path = []
-        cur = t
-        while cur is not None:
-            path.append(N[cur])
-            cur = came[cur]
-        path.reverse()
+            bad = [(path[k], path[k + 1]) for k in range(len(path) - 1) if not self._leg_clear(path[k], path[k + 1])]
+            if not bad:
+                break
+            banned.update(bad)
+            banned.update((b, a) for a, b in bad)
+        N = self.nav_nodes
+        path = [N[i] for i in path]
         # already partway up (or down) the barn ramp: don't walk back to the ramp end behind you first. (Following
         # someone re-plans every couple of metres, and Archimoodes kept being sent back down to the bottom node.)
         if len(path) > 1 and 29.5 <= start[0] <= 33.4 and -6.0 <= start[2] <= 4.0 and \
@@ -3016,6 +3010,59 @@ class World:
             path = path[:-1]
         path.append(goal)
         return path
+
+    def _leg_clear(self, a, b):
+        """One nav edge (node indices) walked for collisions. A leg that crosses a door or gate is left to the gate
+        rule in _astar. A clear leg is remembered until a collider is added or removed (phys.rev), or
+        clear_leg_cache (something moved in place)."""
+        if (a, b) in self.edge_gates:
+            return True
+        rev = getattr(self.phys, "rev", 0)
+        if self.__dict__.get("_legs_rev") != rev:
+            self._legs_rev, self._legs_ok = rev, set()
+        ok_set = self._legs_ok
+        if (a, b) in ok_set:
+            return True
+        N = self.nav_nodes
+        ok = self._segment_clear(N[a], N[b], r=0.4)
+        if ok:
+            ok_set.add((a, b))
+        return ok
+
+    def clear_leg_cache(self):
+        self._legs_ok = set()
+
+    def _astar(self, s, t, through, banned):
+        """Node indices from s to t, or None. Skips an edge while a shut opening on it isn't one of through, and any
+        edge in banned."""
+        N = self.nav_nodes
+        openq = [(0, s)]
+        came = {s: None}
+        cost = {s: 0}
+        while openq:
+            _, cur = heapq.heappop(openq)
+            if cur == t:
+                break
+            for nb in self.nav_edges[cur]:
+                blockers = self.edge_gates.get((cur, nb))
+                if blockers and any(b.enabled and b.tag not in through for b in blockers):
+                    continue
+                if (cur, nb) in banned:
+                    continue
+                c = cost[cur] + math.dist(N[cur], N[nb])
+                if nb not in cost or c < cost[nb]:
+                    cost[nb] = c
+                    came[nb] = cur
+                    heapq.heappush(openq, (c + math.dist(N[nb], N[t]), nb))
+        if t not in came:
+            return None
+        out = []
+        cur = t
+        while cur is not None:
+            out.append(cur)
+            cur = came[cur]
+        out.reverse()
+        return out
 
     # ------------------------------------------------------------------
     def update(self, dt):

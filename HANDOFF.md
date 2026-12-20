@@ -66,6 +66,13 @@ Done on this branch (see the commits and the subsections below):
   z-fight sweep), life (co-op birds fly off, no fireflies indoors, bush view with HIDDEN cue), UI (co-op-only
   compass, co-op key hints, pause menus with controls and no Quit Game, Moo-dals under Settings, black title
   cards in co-op, one heading style instead of yellow).
+- Chuck no longer gets stuck on co-op props. The nav graph is built for the story farm, and some edges ran
+  through things a co-op level adds (level 1's hay by the shed): Chuck walked into the hay, dropped the
+  waypoint, was sent the same way again and stood there for good (the two-bot playthrough caught it, 300 s
+  stuck). World.find_path(check_legs=True) walks each leg for colliders and searches again without a blocked
+  edge; CoopChuck sets check_legs. Clear legs are cached until phys.rev changes. tools/chuckpaths.py checks
+  every path from a grid of spots to every point of his rounds on all 4 levels, and walks him out of the hay's
+  corner (CHUCKPATHS_OLD=1 runs it without the fix, to see it fail).
 
 Still to do (priority order): full test suite + solo/co-op/online playthroughs on the merged branch and a
 screenshot review of every mode; then the trailer (no trailer script existed: write tools/trailer.py that
@@ -73,7 +80,7 @@ recreates the current trailer's shots on the new build and ends on a co-op ad, t
 co-op section with screenshots at the bottom of personal_website's breakowt.html on a branch (ask before live).
 
 Tests for this round: tools/stepcheck.py (every co-op step, rings, catches, restart, packet sizes, unasked
-Moocrates), uicheck.py, coopshop.py, coopshopnet.py, lifecheck.py, perfcheck.py/perfunits.py, windowcheck.py,
+Moocrates), chuckpaths.py, uicheck.py, coopshop.py, coopshopnet.py, lifecheck.py, perfcheck.py/perfunits.py, windowcheck.py,
 signcheck.py, indoorcheck.py, zfightcheck.py, plus the older solocheck, coopjoin, coopmenu, coopcheck, standcues,
 chuckgate, buildcheck, navcheck, movecheck, overlapcheck, walkthrough (--day 1 --to 7) and the unit tests
 (run `python -m unittest discover -p "test_*.py"` from inside tools/).

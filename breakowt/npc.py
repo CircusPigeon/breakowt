@@ -110,11 +110,12 @@ class Walker:
         self.follow_dist = 3.0
         self.stuck_t = 0.0
         self.door_keys = ()     # doors this walker opens himself (Chuck: his own house and barn)
+        self.check_legs = False  # walk each nav leg for colliders the nav graph doesn't know (co-op levels' things)
 
     def goto(self, target, speed=2.0):
         tx, tz = target[0], target[2] if len(target) > 2 else target[1]
         ty = target[1] if len(target) > 2 else 0.0
-        self.path = self.g.world.find_path((self.x, self.y, self.z), (tx, ty, tz), self.door_keys)
+        self.path = self.g.world.find_path((self.x, self.y, self.z), (tx, ty, tz), self.door_keys, self.check_legs)
         self.walk_speed = speed
         self.trail_fn = None
         self.stuck_t = 0.0
@@ -137,7 +138,8 @@ class Walker:
             d = math.hypot(tx - self.x, tz - self.z)
             if d > self.follow_dist:
                 if not self.path or math.hypot(self.path[-1][0] - tx, self.path[-1][2] - tz) > 2.0:
-                    self.path = self.g.world.find_path((self.x, self.y, self.z), (tx, ty, tz))
+                    self.path = self.g.world.find_path((self.x, self.y, self.z), (tx, ty, tz),
+                                                       check_legs=self.check_legs)
                 spd_target = self.walk_speed * (1.4 if d > self.follow_dist * 2.5 else 1.0)
             else:
                 self.path = []

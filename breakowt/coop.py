@@ -327,6 +327,7 @@ class CoopChuck(Walker):
 
     def __init__(self, g):
         super().__init__(g, 0.0, 0.0, 0.0, 0.42)
+        self.check_legs = True      # the levels add hay, fences and props the farm's nav graph doesn't know about
         self.model = models.FarmerModel()
         self.col = g.phys.add_dynamic(0.0, 0.0, 0.42, 0, 1.9, owner=self)
         self.mark = _label(self.model, "", 2.5, scale=30)
