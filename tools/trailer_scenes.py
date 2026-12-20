@@ -649,7 +649,7 @@ def s_coop_button(d, clip, n):
     d._coop = k
 
 
-CUT_LEFT = 0.6     # seconds of cutting still to go when the shot ends
+CUT_LEFT = -1.2    # seconds of cutting still to go when the shot ends (negative: it's through that long before)
 
 
 def s_coop_cut(d, clip, n):
@@ -659,15 +659,17 @@ def s_coop_cut(d, clip, n):
     st = k.st
     cx, cz = coop.L1_CUT
     k.place("me", cx - 0.1, cz + 1.15, yaw=180.0)
-    # the cut isn't finished in the shot: the wire doesn't visibly part in the game (only its collider opens),
-    # and the cutters drop to the ground when it's done, so the shot ends mid-snip
+    # the cut finishes a second before the shot ends: the wire patch parts (the snipped ends spring back off the
+    # posts) and she drops the cutters by the fence
     left = coop.L1_CUT_SECS - st["cut"] - (n * DT + CUT_LEFT)
     if left > 0:
         k.run(left)
     k.c.rings_t = 0.0
     # from outside the fence, face on: the cutters crosswise in her mouth, the red ribbon on the post beside her
-    cam = free_cam(d, [(0.0, (cx - 1.3, 1.25, cz - 2.8), (cx - 0.1, 0.9, cz + 0.4)),
-                       (n * DT, (cx - 1.1, 1.2, cz - 2.5), (cx - 0.1, 0.9, cz + 0.4))])
+    # (back from the wire patch, square on, so both its posts are in the shot and the strands part in front of
+    # her rather than sweeping across the lens)
+    cam = free_cam(d, [(0.0, (cx + 0.5, 1.15, cz - 4.4), (cx - 0.1, 0.95, cz + 0.6)),
+                       (n * DT, (cx + 0.4, 1.1, cz - 3.9), (cx - 0.1, 0.95, cz + 0.6))])
 
     def hold(i):
         k.place("me", cx - 0.1, cz + 1.15, yaw=180.0)
