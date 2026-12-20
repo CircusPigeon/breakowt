@@ -81,10 +81,10 @@ Done on this branch (see the commits and the subsections below):
   where Chuck now stops to look at the gate), the breaker cow slips into a bush near the button, and the cutter
   starts only when Chuck's out of earshot of the snips (26 m).
 
-Still to do (priority order): full test suite + solo/co-op/online playthroughs on the merged branch and a
-screenshot review of every mode; then the trailer (no trailer script existed: write tools/trailer.py that
-recreates the current trailer's shots on the new build and ends on a co-op ad, then review its frames); then a
-co-op section with screenshots at the bottom of personal_website's breakowt.html on a branch (ask before live).
+Status (Dec 20): every check passes on the branch head, the two-bot playthrough clears all 4 levels, screenshots
+reviewed; ready for Ethan to playtest. Trailer: tools/trailer.py (87 s, ends on the co-op ad). Site: branch
+breakowt-coop of personal_website has the co-op section and the new trailer (not live; ask before publishing).
+Its first commit carries a GitHub bot email as author; fixing that needs a force push, held for Ethan's yes.
 
 Tests for this round: tools/stepcheck.py (every co-op step, rings, catches, restart, packet sizes, unasked
 Moocrates), chuckpaths.py, uicheck.py, coopshop.py, coopshopnet.py, lifecheck.py, perfcheck.py/perfunits.py, windowcheck.py,
