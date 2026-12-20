@@ -255,6 +255,10 @@ class Bot:
                 o = self.other()
                 self.shot("1_latches", face=(o["x"], o["z"]) if o else None)
         hide = (-13.5, -28.5)
+        # after the shed: the corner of the hay stacked by it. Chuck now stops at (-8.5, -34) to look at the
+        # pasture gate and walks to it to shut it, a few metres from the old spot west of the shed, and caught the
+        # cow coming back there with the cutters. The hay's corner is out of his sight from all of his round.
+        corner = (-0.6, -22.8)
         inside = lambda q: q is not None and -12 < q["x"] < -4 and -26 < q["z"] < -18
         p = self.g.player
         if host and inside({"x": p.x, "z": p.z}):
@@ -285,7 +289,7 @@ class Bot:
                     self.taken.add("l1_shed")
                     self.shot("1_shed_cutters", face=(-4.0, -22.0))
                 yield from self.walk(-2.6, -21.6, direct=True, route=[(-6.0, -22.0)])
-                yield from self.walk(*hide)
+                yield from self.walk(*corner, direct=True)
             else:
                 px, pz = coop.L1_SHED_PLATE
                 yield from self.walk(-3.0, -27.8, run=True, route=[(-13.0, -27.8)])
@@ -293,7 +297,7 @@ class Bot:
                 self.say("holding the shed door")
                 yield from self.wait_until(lambda: gs().get("cb", -1) >= 0 and self.other() and
                                            self.other()["x"] > -3.5, 30, "the host out of the shed")
-                yield from self.walk(*hide, route=[(-3.0, -27.8)])
+                yield from self.walk(*corner, direct=True)
         if not gs().get("cd"):
             if host:
                 yield from self._cutter()
@@ -325,7 +329,8 @@ class Bot:
         k = max(0.0, min(1.0, ((ch[0] - ax) * vx + (ch[1] - az) * vz) / (vx * vx + vz * vz)))
         d_run = math.hypot(ch[0] - (ax + k * vx), ch[1] - (az + k * vz))
         d_brk = math.hypot(ch[0] - coop.L1_BREAKER[0], ch[1] - coop.L1_BREAKER[1])
-        return math.hypot(ch[0] - bx, ch[1] - bz) > 22.0 and d_run > 19.0 and d_brk > 21.0
+        # (he hears the snips from 26 m and comes to look, so start well out of earshot)
+        return math.hypot(ch[0] - bx, ch[1] - bz) > 30.0 and d_run > 19.0 and d_brk > 21.0
 
     def _cutter(self):
         """Wait out of sight; cut only while the breaker's held and Chuck's far off; back off the wire the
@@ -351,8 +356,10 @@ class Bot:
             while not gs().get("cd") and self._brk_held() and t < 30.0:
                 self.g.player.crouch_toggle = True
                 ch = self.chuck()
-                if ch and math.hypot(ch[0] - cx, ch[1] - cz) < 19.0:
-                    break
+                dch = math.hypot(ch[0] - cx, ch[1] - cz) if ch else 99.0
+                if dch < 27.0 or (ch and ch[5] in ("?", "!") and dch < 45.0):
+                    break           # within earshot of the snips, or he's noticed something: back off
+                self._check_caught()
                 yield
                 t += DT
             if "l1_cut" not in self.taken:
@@ -370,7 +377,16 @@ class Bot:
         from breakowt import coop
         gs = self.gs
         bx, bz = coop.L1_BREAKER[0], coop.L1_BREAKER[1] + 1.4
-        hides = [(30.0, -30.0), (-2.0, -32.0)]
+        # where to slip off to when he comes past: a bush near the button (in a bush you're hidden, as a player
+        # would do), else the two open spots this used to use. His south round runs right past the button now
+        # that he also checks the pasture gate, and a cow running across open grass to (30, -30) got caught.
+        bushes = [(s[0], s[1]) for s in self.g.world.shrubs if math.hypot(s[0] - bx, s[1] - bz) < 20.0]
+        hides = bushes + [(30.0, -30.0), (-2.0, -32.0)]
+
+        def pick_hide(ch):
+            ok = [q for q in hides if math.hypot(q[0] - ch[0], q[1] - ch[1]) > 10.0]
+            return max(ok or hides, key=lambda q: math.hypot(q[0] - ch[0], q[1] - ch[1])
+                       - 0.6 * math.hypot(q[0] - bx, q[1] - bz) + (6.0 if q in bushes else 0.0))
         p = self.g.player
         yield from self.walk(-4.0, -34.0)
         yield from self.wait_until(lambda: self.chuck() and math.hypot(self.chuck()[0] - bx,
@@ -385,9 +401,10 @@ class Bot:
                 continue
             d_me = math.hypot(ch[0] - bx, ch[1] - bz)
             if (ch[5] == "!" and ch[7] == self.me()) or d_me < 19.0:
-                h = max(hides, key=lambda q: math.hypot(q[0] - ch[0], q[1] - ch[1]))
-                self.say("letting go of the breaker: Chuck's coming")
+                h = pick_hide(ch)
+                self.say("letting go of the breaker: Chuck's coming" + (" (into a bush)" if h in bushes else ""))
                 yield from self.walk(*h, run=d_me < 9.0)
+                p.crouch_toggle = True
                 yield from self.wait_until(lambda: self.chuck() and math.hypot(self.chuck()[0] - bx,
                                            self.chuck()[1] - bz) > 18.0 and self.chuck()[5] == "", 60,
                                            "Chuck back on his round")
@@ -880,7 +897,9 @@ def player(role, shots, size, fps):
                 p = g.player
                 bot.say(f"lv {gs.get('lv')} {gs.get('ph')} me ({p.x:.0f},{p.z:.0f}) chuck {gs.get('ch')} "
                         f"sg {gs.get('sg')} cb {gs.get('cb')} bl {gs.get('bl')} lk {gs.get('lk')} pk {gs.get('pk')} gt {gs.get('gt')} "
-                        f"t {gs.get('tm')}" + (f" chuck->{g.coop.chuck.mode} {[(round(q[0]), round(q[2])) for q in g.coop.chuck.path[-1:]]} ri {g.coop.chuck.ri}" if role == "host" else ""))
+                        f"t {gs.get('tm')} lv1 {gs.get('lv1')} sn {gs.get('sn')}"
+                        + (f" cut {g.coop.st.get('cut', 0):.1f}" if role == "host" and g.coop.level == 0 else "")
+                        + (f" chuck->{g.coop.chuck.mode} {[(round(q[0]), round(q[2])) for q in g.coop.chuck.path[-1:]]} ri {g.coop.chuck.ri}" if role == "host" else ""))
             try:
                 next(plan)
             except StopIteration:

@@ -70,9 +70,16 @@ Done on this branch (see the commits and the subsections below):
   through things a co-op level adds (level 1's hay by the shed): Chuck walked into the hay, dropped the
   waypoint, was sent the same way again and stood there for good (the two-bot playthrough caught it, 300 s
   stuck). World.find_path(check_legs=True) walks each leg for colliders and searches again without a blocked
-  edge; CoopChuck sets check_legs. Clear legs are cached until phys.rev changes. tools/chuckpaths.py checks
+  edge; CoopChuck sets check_legs. Clear and blocked legs are cached until phys.rev changes (a collider added
+  or removed), so blocked edges are skipped from the start of the next search. tools/chuckpaths.py checks
   every path from a grid of spots to every point of his rounds on all 4 levels, and walks him out of the hay's
   corner (CHUCKPATHS_OLD=1 runs it without the fix, to see it fail).
+- Level 1 shed hay: with Chuck's new look at the pasture gate he could see the cow on the tool shed button from
+  the west (walking back from the gate) and when turning at (3, -34). Two more stacks south-west of the button
+  and one more at the south end of the east wall; standcues' 2-minute test stays at 0 suspicion.
+- coopcheck bots taught the new route: hide in the hay's corner after the shed (the old spot west of the shed is
+  where Chuck now stops to look at the gate), the breaker cow slips into a bush near the button, and the cutter
+  starts only when Chuck's out of earshot of the snips (26 m).
 
 Still to do (priority order): full test suite + solo/co-op/online playthroughs on the merged branch and a
 screenshot review of every mode; then the trailer (no trailer script existed: write tools/trailer.py that

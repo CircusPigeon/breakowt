@@ -137,8 +137,10 @@ itself, and it rests for ten seconds after.
   open while you stand here"); stepping off one that only works while held says what that undid ("The shed
   door swung shut"), unless the other cow is still holding it.
 - Crouch (C) belongs to each cow: in single player, a cow you crouched stays down when you Tab away.
-- Level 1's shed button has hay stacked two high along two sides of it, so a cow holding the door is out of
-  Chuck's sight on his round past the shed; she's still open to the south, where he comes up from the fence.
+- Level 1's shed button has hay stacked two high round it (a wall to the east, a row across the north end and a
+  row to the south-west), so a cow holding the door is out of Chuck's sight on his round past the shed and when he
+  checks the pasture gate; the cows get in from the south or the west, and she can still be seen from the south,
+  where he comes up from the fence.
 - Chuck: by day he sees anything in his line of sight up to 55 m (barns, hay, sheds and walls block him); the
   farther off you are, the longer he takes to make you out. The wedge on the ground is bright out to 20 m, where
   he spots you fast, and fades out to his full range. At night he sees 8.5 m (16 m with a torch).
@@ -183,6 +185,8 @@ only send their cow's position and how many times they've mooed.
 - `breakowt/netfind.py`: join codes and asking the router to forward the port (tested against a fake router
   in `tools/test_netfind.py`).
 - `tools/standcues.py`: crouch per cow, the line for every stand-here spot, the shed hay, how far he hears.
+- `tools/chuckpaths.py`: Chuck's paths on every level steer round the level's own props (hay, fences) that the
+  farm's nav graph doesn't know about, and he walks back to his round from the hay's corner.
 - `tools/stepcheck.py`: every level step by step: the checklist, H's rings, catches, the sent-back cow, Tab,
   Restart level, and that every block the host sends fits its packet with no words cut short.
 - `tools/coopjoin.py`: a real host and guest on every level, from the menus: the level, music, Chuck, items,

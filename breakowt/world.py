@@ -2977,7 +2977,7 @@ class World:
         hay stacked by the shed) that some of its edges now run through. A walker sent along one of those walked
         into the hay, gave up on the waypoint, was sent the same way again, and stood there for good (Chuck, in
         co-op). With this set, each leg between nodes is walked for collisions and a blocked edge is left out and
-        the search run again (a few times at most)."""
+        the search run again; blocked and clear edges are remembered until a collider is added or removed."""
         if self._segment_clear(start, goal) and abs(start[1] - goal[1]) < 0.5:
             return [goal]
         s = self.nearest_node(start, start[1])
@@ -2985,7 +2985,10 @@ class World:
         if s is None or t is None:
             return [goal]
         banned = set()
-        for _ in range(8 if check_legs else 1):
+        if check_legs:
+            self._leg_cache()
+            banned = set(self._legs_bad)        # edges already found blocked since the last collider change
+        for _ in range(40 if check_legs else 1):
             path = self._astar(s, t, through, banned)
             if path is None:
                 return [goal]
@@ -3017,20 +3020,24 @@ class World:
         clear_leg_cache (something moved in place)."""
         if (a, b) in self.edge_gates:
             return True
-        rev = getattr(self.phys, "rev", 0)
-        if self.__dict__.get("_legs_rev") != rev:
-            self._legs_rev, self._legs_ok = rev, set()
-        ok_set = self._legs_ok
-        if (a, b) in ok_set:
+        self._leg_cache()
+        if (a, b) in self._legs_ok:
             return True
+        if (a, b) in self._legs_bad:
+            return False
         N = self.nav_nodes
         ok = self._segment_clear(N[a], N[b], r=0.4)
-        if ok:
-            ok_set.add((a, b))
+        (self._legs_ok if ok else self._legs_bad).update(((a, b), (b, a)))
         return ok
 
+    def _leg_cache(self):
+        rev = getattr(self.phys, "rev", 0)
+        if self.__dict__.get("_legs_rev") != rev:
+            self.clear_leg_cache()
+            self._legs_rev = rev
+
     def clear_leg_cache(self):
-        self._legs_ok = set()
+        self._legs_ok, self._legs_bad = set(), set()
 
     def _astar(self, s, t, through, banned):
         """Node indices from s to t, or None. Skips an edge while a shut opening on it isn't one of through, and any

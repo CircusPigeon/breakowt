@@ -149,9 +149,13 @@ CS_BOLT = (-48.5, -10.4)         # ... and the bolt slid at the east end, both a
 L1_LATCHES = [(-21.5, -26.0), (-21.5, -44.0)]
 L1_SHED_PLATE = (-1.9, -25.2)
 # hay by the shed button: a wall of bales east of it (his round runs north-south 5 m east) and a stack across the
-# north end (where he turns at the shed door); x, z, rotation
+# north end (where he turns at the shed door). Since he also checks the pasture gate (walking west along z -34 to
+# look at it, and over to it to shut it) the button needs cover from the west and south-west too: a row of two
+# south-west of it, and the east wall one bale longer to the south (he turns to face west at (3, -34) and looked
+# past its end). It's still open to the south and the west for the cows; x, z, rotation
 # (kept far enough off his lane and the yard's paths that nobody walking past snags a corner)
-SHED_HAY = [(1.1, -28.4, 0), (1.1, -26.2, 0), (1.1, -24.0, 0), (1.1, -21.8, 0), (-2.1, -20.1, 90), (0.1, -20.1, 90)]
+SHED_HAY = [(1.1, -30.6, 0), (1.1, -28.4, 0), (1.1, -26.2, 0), (1.1, -24.0, 0), (1.1, -21.8, 0),
+            (-2.1, -20.1, 90), (0.1, -20.1, 90), (-4.4, -29.2, 90), (-6.6, -29.2, 90)]
 # Chuck's wire cutters hang on a pegboard on the tool shed's back wall, north of the loose board, with their outline
 # painted round them. L1_CUTTERS is the floor spot in front of them (where E takes them from, and the ring);
 # L1_CUTTERS_WALL is where they hang. (They used to sit at the generator's spot, inside the generator: invisible.)
