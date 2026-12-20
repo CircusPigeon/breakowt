@@ -787,6 +787,48 @@ class DayScripts:
     # ------------------------------------------------------------------
     # common bits
     # ------------------------------------------------------------------
+    @staticmethod
+    def _by_tractor(tr, f, reach):
+        """Is Chuck within reach of the tractor's body (2.4 m wide, 4.4 m long)? (It was 2.4 m from its middle,
+        which he could only get to from the sides.)"""
+        yr = math.radians(tr.yaw)
+        fx, fz = math.sin(yr), math.cos(yr)
+        dx, dz = f.x - tr.x, f.z - tr.z
+        along, side = dx * fx + dz * fz, dx * fz - dz * fx
+        ex, ez = max(0.0, abs(side) - 1.2), max(0.0, abs(along) - 2.2)
+        return math.hypot(ex, ez) < reach
+
+    def _tractor_aim(self, tr, f):
+        """Where Chuck runs to on Sunday's tractor chase: where the tractor is about to be while it's moving. Once
+        it's slow or stopped, the clear spot beside it nearest him that he can run to in a straight line (its middle
+        is the cow on the seat, and the bales by the tool shed are often right next to it: aiming there sent him the
+        long way round, or back and forth between two ways round)."""
+        g = self.g
+        yr = math.radians(tr.yaw)
+        fx, fz = math.sin(yr), math.cos(yr)
+        lead = min(7.0, abs(tr.speed) * 0.8)
+        if lead > 2.0:
+            return (tr.x + fx * lead, tr.z + fz * lead)
+        w = g.world
+        best, bd = None, 1e9
+        for k in range(12):
+            a = k * math.pi / 6
+            # around the tractor's body, close enough to grab it (_by_tractor): 1.9 m off the sides, 2.8 m off the
+            # front and back
+            ox, oz = math.sin(a), math.cos(a)
+            r = 1.9 if abs(ox) > 0.7 else 2.8
+            lx, lz = ox * r, oz * r
+            x = tr.x + fz * lx + fx * lz
+            z = tr.z - fx * lx + fz * lz
+            if g.phys.blocked_at(x, z, 0.45, 0.0, 1.7):
+                continue
+            d = math.hypot(x - f.x, z - f.z)
+            if not w._segment_clear((f.x, 0.0, f.z), (x, 0.0, z)):
+                d += 40.0           # he'd have to go round something: only if no spot is in plain reach
+            if d < bd:
+                best, bd = (x, z), d
+        return best or (tr.x, tr.z)
+
     def base_update(self, dt):
         self.radio_tick(dt)
         if "rafter_key" in self.props:
@@ -3814,7 +3856,7 @@ class DayScripts:
                     return
                 if f.state != "scripted":
                     return
-                if d < 2.4 and abs(tr.speed) < 1.0:
+                if self._by_tractor(tr, f, 0.9) and abs(tr.speed) < 1.0:
                     ch["grab"] += dt
                     if ch["grab"] > 1.0:
                         ch["got"] = (tr.x, tr.z, f.x, f.z)
@@ -3823,10 +3865,14 @@ class DayScripts:
                 ch["t"] -= dt
                 if ch["t"] <= 0:
                     ch["t"] = 0.5
-                    # run for where the tractor is about to be
-                    yr = math.radians(tr.yaw)
-                    lead = min(7.0, abs(tr.speed) * 0.8)
-                    f.goto((tr.x + math.sin(yr) * lead, 0, tr.z + math.cos(yr) * lead), 4.3)
+                    aim = self._tractor_aim(tr, f)
+                    last = ch.get("aim")
+                    # a fresh path only when where he's going has moved: re-planning to the same spot every half
+                    # second flipped him between two ways round the bales, back and forth in front of a parked
+                    # tractor, for as long as you sat there
+                    if not f.path or last is None or math.hypot(aim[0] - last[0], aim[1] - last[1]) > 1.0:
+                        ch["aim"] = aim
+                        f.goto((aim[0], 0, aim[1]), 4.3)
             self.hook("update", chase)
             yield lambda: smashed["main"] or ch["got"]
             if smashed["main"]:

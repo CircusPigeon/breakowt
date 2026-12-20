@@ -93,7 +93,62 @@ def c_tractor(d, clip):
     destroy(cow)
 
 
-CLIPS = {"tractor": c_tractor}
+def c_charge(d, clip):
+    """Sunday: you've stopped the tractor on the drive and Chuck comes running at it with his pitchfork, seen from
+    the seat. (The old clip had him running back and forth in front of it: tools/chuckchase.py.)"""
+    from ursina import held_keys
+    g = d.g
+    scenes.on_day(d, 7, "d7_tractor")
+    d.drive(lambda: g.story.cur == "d7_tractor" and d.ready(), 600, "the tractor step")
+    # stopped halfway up the drive, facing the gate: he comes down the drive at you
+    d.drive(lambda: g.vehicle is not None and g.vehicle.z > 4.0 and abs(g.vehicle.x - 1.5) < 2.5, 600,
+            "the tractor halfway up the drive")
+    d.plan = None
+    for k in ("w", "a", "s", "d"):
+        held_keys[k] = 0
+    tr, f = g.vehicle, g.farmer
+    held_keys["s"] = 1                  # brake
+    d.idle(lambda: abs(tr.speed) < 0.3, 10, "the tractor stopped")
+    held_keys["s"] = 0
+    tr.speed = 0.0
+    d.idle(lambda: math.hypot(f.x - tr.x, f.z - tr.z) < 15.0, 60, "Chuck on his way")
+    from breakowt import models
+    from breakowt.game import aim_camera
+    from ursina import camera, destroy, scene
+    scenes.hide_ui(g)
+    # from off the tractor's flank, low, looking down Chuck's run at it: the tractor and the cow on the seat at one
+    # side of the frame, Chuck coming in (he comes up the yard behind it, out of the driver's own view)
+    camera.parent = scene
+    g.player.snout.enabled = False
+    if g.player.held:
+        g.player.held.enabled = False
+    cow = models.CowModel(hide="hide_brown", tag="tag_47", bell=True, pupils=[(0, 0), (0, 0)])   # as Player.body
+    sx, sy, sz = tr.seat.world_position
+    cow.position = (sx, sy - 1.3, sz)
+    cow.rotation_y = tr.yaw
+    dx, dz = f.x - tr.x, f.z - tr.z
+    dl = math.hypot(dx, dz) or 1.0
+    ux, uz = dx / dl, dz / dl
+    px, pz = -uz, ux
+    cam = (tr.x - ux * 3.5 + px * 6.5, 2.1, tr.z - uz * 3.5 + pz * 6.5)
+    sm = {"look": None}
+
+    def each(i):
+        for pf in tr.puffs:
+            pf.remove()
+        tr.puffs = []
+        cow.animate(DT, 0.0, None)
+        want = (tr.x + (f.x - tr.x) * 0.6, 1.3, tr.z + (f.z - tr.z) * 0.6)
+        lk = sm["look"]
+        lk = want if lk is None else tuple(lk[j] + (want[j] - lk[j]) * 0.12 for j in range(3))
+        sm["look"] = lk
+        camera.position = cam
+        aim_camera(lk)
+    d.roll(clip, N, each)
+    destroy(cow)
+
+
+CLIPS = {"tractor": c_tractor, "charge": c_charge}
 
 
 def main():
