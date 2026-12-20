@@ -345,6 +345,18 @@ class Bot:
         back = (cx, cz + 3.5)
         yield from self.walk(*stage)
         while not gs().get("cd") and gs().get("lv") == 0:
+            ca = gs().get("ca") or list(coop.L1_CUTTERS)
+            if gs().get("cb", -1) == -1 and math.hypot(ca[0] - coop.L1_CUTTERS[0], ca[1] - coop.L1_CUTTERS[1]) > 0.5:
+                # caught with them: they dropped where she was caught. Fetch them (E) once he's well away
+                yield from self.wait_until(lambda: self.chuck() and math.hypot(self.chuck()[0] - ca[0],
+                                           self.chuck()[1] - ca[1]) > 20.0 and self.chuck()[5] == "", 150,
+                                           "Chuck away from the dropped cutters")
+                yield from self.walk(ca[0], ca[1], tol=0.6, run=True)
+                self.g.input("e")
+                yield from self.wait_until(lambda: gs().get("cb") == self.me(), 4, "picking the cutters back up")
+                self.say("picked the dropped cutters back up")
+                yield from self.walk(*stage)
+                continue
             yield from self.wait_until(self._cut_ok, 150, "the breaker off and Chuck lured north")
             yield from self.walk(*back, run=True, tol=0.8)
             if not self._cut_ok():
