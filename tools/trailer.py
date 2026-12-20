@@ -275,13 +275,21 @@ def cut(work, out):
     import trailer_scenes as scenes
     clips = [work / f"{num:02d}_{name}.mkv" for num, name, _ in scenes.ALL]
     lens = [n for _, _, n in scenes.ALL]
+    nums = [num for num, _, _ in scenes.ALL]
+    k = nums.index(scenes.COOP_FIRST)       # the co-op ad's first shot: the story's last one dissolves into it
+    xf = scenes.COOP_XFADE
     inputs, filt = [], []
     for i, (c, n) in enumerate(zip(clips, lens)):
         inputs += ["-i", str(c)]
-        filt.append(f"[{i}:v]trim=end_frame={n},setpts=PTS-STARTPTS,fade=t=in:s=0:n={FADE},"
-                    f"fade=t=out:s={n - FADE + 1}:n={FADE - 1}[v{i}]")
-    filt.append("".join(f"[v{i}]" for i in range(len(clips))) + f"concat=n={len(clips)}:v=1:a=0[v]")
-    total = sum(lens)
+        fin = "" if i == k else f",fade=t=in:s=0:n={FADE}"
+        fout = "" if i == k - 1 else f",fade=t=out:s={n - FADE + 1}:n={FADE - 1}"
+        filt.append(f"[{i}:v]trim=end_frame={n},setpts=PTS-STARTPTS,settb=1/{FPS}{fin}{fout}[v{i}]")
+    filt.append("".join(f"[v{i}]" for i in range(k)) + f"concat=n={k}:v=1:a=0,settb=1/{FPS}[va]")
+    filt.append("".join(f"[v{i}]" for i in range(k, len(clips))) +
+                f"concat=n={len(clips) - k}:v=1:a=0,settb=1/{FPS}[vb]")
+    old = sum(lens[:k])
+    filt.append(f"[va][vb]xfade=transition=fade:duration={xf / FPS:.4f}:offset={(old - xf) / FPS:.4f}[v]")
+    total = sum(lens) - xf
     audio = scenes.audio_filter(AUDIO, len(clips), total)
     filt.append(audio["filter"])
     cmd = ["ffmpeg", "-loglevel", "error", "-y", *inputs, *audio["inputs"], "-filter_complex", ";".join(filt),

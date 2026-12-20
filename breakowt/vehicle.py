@@ -17,9 +17,20 @@ REVERSE_SPEED = 3.0
 RADIUS = 1.25
 
 
+PUFF_LIFE = 1.1
+
+
+def puff_scale(t):
+    """An exhaust puff's size at age t: grows to 2.6x by just over half its life, then shrinks away to nothing."""
+    k = t / PUFF_LIFE
+    return max(0.01, (1 + 1.6 * min(1.0, k / 0.55)) * (1.0 if k < 0.55 else max(0.0, (1 - k) / 0.45)))
+
+
 class Puff:
     def __init__(self, pos):
-        mb = MeshBuilder().sphere((0, 0, 0), 0.18, color=(0.25, 0.25, 0.27, 1), segs=6, rings=4)
+        # pale grey, and it grows then shrinks away: it was near-black and grew to a 0.7 m ball that vanished at
+        # full size, so any view from outside the cab (a cutscene, the site's clip) showed black blobs in the sky
+        mb = MeshBuilder().sphere((0, 0, 0), 0.18, color=(0.62, 0.62, 0.64, 1), segs=6, rings=4)
         self.e = Entity(model=mb.build(solid_rect=models.WHITE), texture=tex("atlas"), shader=FARM_SHADER,
                         position=pos)
         self.t = 0.0
@@ -28,8 +39,8 @@ class Puff:
     def update(self, dt):
         self.t += dt
         self.e.y += dt * 1.4
-        self.e.scale = 1 + self.t * 2.5
-        if self.t > 1.1:
+        self.e.scale = puff_scale(self.t)
+        if self.t > PUFF_LIFE:
             self.remove()
 
     def remove(self):

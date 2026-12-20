@@ -20,7 +20,7 @@ from .interact import Handler, Interactable
 from .items import ITEMS
 from .stock import STOCK_ITEMS
 from .npc import FRIENDS, HERD_NAMES
-from .ui import C, CREAM, BRASS, DIM, HEAD_SUB, PANEL, PANEL_LIGHT, gradient_quad, makeover_ui, txt
+from .ui import C, CREAM, BRASS, DIM, PANEL, PANEL_LIGHT, gradient_quad, makeover_ui, txt
 from . import models
 
 
@@ -500,8 +500,13 @@ class Story(DayScripts):
         if mk:
             Entity(parent=r, model="quad", color=C(0.99, 0.96, 0.9, 0.6), scale=(0.44, 0.003),
                    x=-A / 2 + 0.09 + 0.22, y=0.285)
-        # the subtitle in the headings' style (ui.HEAD_SUB with a shadow), not brass yellow
-        txt(r, "SEVEN DAYS TO STEAK", -A / 2 + 0.09, 0.25, 1.5, HEAD_SUB, origin=(-0.5, 0), heading=True)
+        # the subtitle in brass, in the title's own face (it was the body font; Ethan wanted another font, still yellow).
+        # A plain Text with its shadow copy drawn first, as BREAKOWT is: a heading's shadow child draws over this font
+        sub_sh = Text("SEVEN DAYS TO STEAK", parent=r, x=-A / 2 + 0.09 + 0.003, y=0.25 - 0.004, scale=1.45,
+                      color=C(0, 0, 0, 0.5), origin=(-0.5, 0), z=0.1)
+        sub = Text("SEVEN DAYS TO STEAK", parent=r, x=-A / 2 + 0.09, y=0.25, scale=1.45, color=BRASS, origin=(-0.5, 0))
+        if g.fonts.get("title"):
+            sub_sh.font = sub.font = g.fonts["title"]
         opts = []
         save = g.load_save()
         if not save_has_progress(save):

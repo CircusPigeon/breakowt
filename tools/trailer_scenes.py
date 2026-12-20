@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import math
 
-from ursina import Entity, camera, color
+from ursina import Entity, camera, color, destroy
 
 import os
 
@@ -33,21 +33,44 @@ def restore_ui(g, kept):
 
 
 def title_overlay(g):
-    """The title screen's BREAKOWT lettering, built the way Story.open_title builds it (a plain Text with a separate
-    shadow copy drawn first, the rule, the subtitle in the headings' style), but centred as the trailer has always
-    shown it, without the menu. (A heading Text's own shadow child drew over the title font's glyphs here.)"""
+    """BREAKOWT's title as the old hand-made trailer showed it, centred, without the menu: the big lettering (its
+    size and place measured off the old trailer's frames) with a separate shadow copy drawn first, the brass rule
+    under it, and the subtitle in brass. Ethan liked that title; only the subtitle's font changes, to the title's
+    own face, as on the title screen. (A heading Text's own shadow child drew over the title font's glyphs here,
+    hence the separate copies.)"""
     from ursina import Text
-    from breakowt.ui import C, HEAD_SUB, txt
+    from breakowt.ui import BRASS, C
     r = Entity(parent=camera.ui, z=-0.5)
     font = g.fonts.get("title")
-    sh = Text("BREAKOWT", parent=r, x=0.006, y=0.105 - 0.008, scale=5.2, color=C(0, 0, 0, 0.55), origin=(0, 0), z=0.1)
-    t = Text("BREAKOWT", parent=r, x=0, y=0.105, scale=5.2, color=C(0.98, 0.95, 0.86, 1), origin=(0, 0))
+    s, y = 6.75, 0.102
+    sh = Text("BREAKOWT", parent=r, x=0.008, y=y - 0.01, scale=s, color=C(0, 0, 0, 0.55), origin=(0, 0), z=0.1)
+    t = Text("BREAKOWT", parent=r, x=0, y=y, scale=s, color=C(0.98, 0.95, 0.86, 1), origin=(0, 0))
     if font:
         sh.font = font
         t.font = font
-    Entity(parent=r, model="quad", color=C(0.99, 0.96, 0.9, 0.6), scale=(1.16, 0.003), y=0.0)
-    txt(r, "SEVEN DAYS TO STEAK", 0, -0.055, 1.5, HEAD_SUB, origin=(0, 0), heading=True)
+    Entity(parent=r, model="quad", color=C(BRASS[0], BRASS[1], BRASS[2], 0.9), scale=(1.15, 0.0035), y=-0.004)
+    ssh = Text("SEVEN DAYS TO STEAK", parent=r, x=0.003, y=-0.059 - 0.004, scale=1.6, color=C(0, 0, 0, 0.5),
+               origin=(0, 0), z=0.1)
+    sub = Text("SEVEN DAYS TO STEAK", parent=r, x=0, y=-0.059, scale=1.6, color=BRASS, origin=(0, 0))
+    if font:
+        ssh.font = sub.font = font
     return r
+
+
+def coop_title(g):
+    """The co-op ad's opening words, over its first shot instead of on a black card (the story's last shot, the herd
+    on the road at sunset, dissolves into the leg up at dusk; a black card between them read as a hard stop). In the
+    card's own style, low in the frame. Returns (root, set_alpha)."""
+    from breakowt.ui import C, CREAM, HEAD_SUB, txt
+    r = Entity(parent=camera.ui, z=-0.5)
+    big = txt(r, "Co-op mode", 0, -0.27, 3.2, CREAM, origin=(0, 0), font=g.fonts.get("title"), heading=True)
+    small = txt(r, "Escape with your friends.", 0, -0.35, 1.5, HEAD_SUB, origin=(0, 0), heading=True)
+
+    def set_alpha(a):
+        big.color = C(CREAM[0], CREAM[1], CREAM[2], a)
+        small.color = C(HEAD_SUB[0], HEAD_SUB[1], HEAD_SUB[2], a)
+    set_alpha(0.0)
+    return r, set_alpha
 
 
 def card(d, clip, n, big, small):
@@ -526,11 +549,13 @@ class Coop:
         you're in. light: a brighter sky for the night levels, so the moment reads on a small screen."""
         from breakowt import models
         from breakowt.net import REMOTE_HIDES
+        from breakowt import coop
         g = self.g
         hide_ui(g)
         g.cam_detach()
-        if light:
-            g.env.set_preset(light, 0.0)
+        # the level's own sky at once when no light is asked for: a level start blends the sky over a few seconds,
+        # and the day levels' shots, coming straight after the night levels' ones, were still dusk-dark
+        g.env.set_preset(light or coop.SKY[coop.LEVELS[self.c.level]["sky"]], 0.0)
         g.env.brightness = bright
         me = self.c.my_id()
         self.stand_in = models.CowModel(hide=REMOTE_HIDES[me % len(REMOTE_HIDES)], tag="tag_blank", bell=True,
@@ -581,10 +606,6 @@ def press(g, key):
 
 def facing(x, z, tx, tz):
     return math.degrees(math.atan2(tx - x, tz - z))
-
-
-def s_card_coop(d, clip, n):
-    card(d, clip, n, "Two cows. One escape.", "New: co-op. Four escapes, and every one takes both of you.")
 
 
 TROUGH_PRE = 0.8      # seconds of shoving before the shot, so the trough's already moving
@@ -695,13 +716,18 @@ def s_coop_legup(d, clip, n):
     cam = free_cam(d, [(0.0, (bx + 7.0, 1.9, bz - 4.8), (bx + 0.6, 1.0, bz)),
                        (n * DT, (bx + 6.5, 2.0, bz - 4.4), (bx + 1.2, 1.1, bz))])
 
+    words, set_alpha = coop_title(g)
+
     def walk(i):
         # she walks up into the braced cow (the camera has the controls, so she's moved for it) and stays
         # against her until the game puts her up and over
         if not k.st["boost"]:
             x = min(bx - 1.35, bx - 2.4 + i * DT * 1.8)
             k.place("me", x, bz, yaw=90.0)
+        # the words come up once the dissolve from the herd is done, and stay to the end of the shot
+        set_alpha(ease(min(1.0, max(0.0, (i - COOP_XFADE) / 14.0))))
     d.roll(clip, n, k.rolling(cam, walk))
+    destroy(words)
     k.cut()
     d._coop = k
 
@@ -767,12 +793,13 @@ ALL = [
     (10, "mail", 58), (11, "dusk_truck", 116), (12, "farmhouse", 116), (13, "fusebox", 116),
     (14, "card_sunday", 87), (15, "dusk_walk", 85), (16, "gate", 85), (17, "boss", 172), (18, "charge", 171),
     (19, "herd_out", 172),
-    # the co-op ad
-    (20, "card_coop", 60), (21, "coop_trough", 90), (22, "coop_button", 45), (23, "coop_cut", 66),
-    (24, "coop_legup", 90), (25, "coop_bar", 50), (26, "coop_door", 80), (27, "card_coop_how", 75),
-    (28, "end_card", 125),
+    # the co-op ad: the herd on the road dissolves into the leg up at dusk (COOP_XFADE frames), with the ad's
+    # words over it, then the bar, and the other levels' escapes
+    (20, "coop_legup", 110), (21, "coop_bar", 50), (22, "coop_trough", 90), (23, "coop_button", 45),
+    (24, "coop_cut", 66), (25, "coop_door", 80), (26, "card_coop_how", 75), (27, "end_card", 125),
 ]
 COOP_FIRST = 20
+COOP_XFADE = 24      # frames the herd on the road takes to dissolve into the co-op ad
 
 
 def audio_filter(audio_file, nclips, total):
@@ -787,12 +814,15 @@ def audio_filter(audio_file, nclips, total):
             pass
     old = sum(n for num, _, n in ALL if num < COOP_FIRST) / FPS
     end = ALL[-1][2] / FPS
-    ad = total / FPS - old - end
+    xf = COOP_XFADE / FPS
+    # the ad starts xf before the old part ends (the picture dissolves); the music crossfades with it
+    ad = total / FPS - (old - xf) - end
     a, m = nclips, nclips + 1
     fmt = "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo"
-    f = (f"[{a}:a]atrim=0:{old:.4f},asetpts=PTS-STARTPTS,{fmt},afade=t=out:st={old - 0.35:.4f}:d=0.35[a0];"
-         f"[{m}:a]atrim=0:{ad:.4f},asetpts=PTS-STARTPTS,{fmt},volume=1.6,afade=t=in:st=0:d=0.35,"
+    f = (f"[{a}:a]atrim=0:{old:.4f},asetpts=PTS-STARTPTS,{fmt}[a0];"
+         f"[{m}:a]atrim=0:{ad:.4f},asetpts=PTS-STARTPTS,{fmt},volume=1.6,"
          f"afade=t=out:st={ad - 0.9:.4f}:d=0.9[a1];"
+         f"[a0][a1]acrossfade=d={xf:.4f}:c1=tri:c2=tri[a01];"
          f"[{a}:a]atrim={old:.4f}:{old + end:.4f},asetpts=PTS-STARTPTS,{fmt},afade=t=in:st=0:d=0.15[a2];"
-         f"[a0][a1][a2]concat=n=3:v=0:a=1[a]")
+         f"[a01][a2]concat=n=2:v=0:a=1[a]")
     return {"inputs": ["-i", str(audio_file), "-i", str(music)], "filter": f}

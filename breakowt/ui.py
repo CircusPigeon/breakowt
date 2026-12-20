@@ -18,11 +18,13 @@ BRASS = C(0.98, 0.78, 0.25, 1)
 DIM = C(0.75, 0.72, 0.65, 1)
 RED = C(0.95, 0.3, 0.25, 1)
 GREEN = C(0.5, 0.9, 0.45, 1)
-# Headings and titles (the HUD's level/day name, title cards, menu and screen titles, the goal line): warm white with
-# a soft dark drop shadow, and a pale stone for the line under a title. They used to be brass yellow (BRASS), which
-# the player didn't like; brass stays only on frames, highlights and values (a selected button, a Moo-dal's reward).
-HEAD = C(0.99, 0.96, 0.9, 1)
-HEAD_SUB = C(0.87, 0.82, 0.74, 1)
+# Headings and titles (the HUD's level/day name, title cards, menu and screen titles, the goal line, the counters
+# and captions): brass yellow with a soft dark drop shadow. Ethan likes them yellow; what he didn't like was the sans
+# font the small ones were set in (Candara/Arial), so every brass text is drawn in the title's face (YELLOW_FONT, set
+# by UI from the "title" font: Cooper Black on Windows), whatever font its call asked for: see txt().
+HEAD = BRASS
+HEAD_SUB = BRASS
+YELLOW_FONT = None
 HEAD_SHADOW = (0.04, 0.025, 0.015, 0.8)
 HEAD_SHADOW_OFF = 0.075     # a fraction of a line of the text, so the shadow scales with it
 
@@ -183,14 +185,18 @@ class HText(WText):
                 return              # still in Text.__init__
             sh = self._shadow = WText("", parent=self, use_tags=False, add_to_scene_entities=False)
             sh.position = (HEAD_SHADOW_OFF * Text.size, -HEAD_SHADOW_OFF * Text.size, 0.002)
-        if getattr(self, "_font", None) is not None and sh.font != self.font:
-            sh.font = self.font
+        new_font = False
+        if getattr(self, "_font", None) is not None and getattr(sh, "_font", None) is not self._font:
+            # the loaded font itself (Text's font setter takes a file name, and self.font is the loaded font):
+            # a heading whose font changes after it has text (the HUD's goal line) used to crash here
+            sh._font = self._font
+            new_font = True
         if sh.origin != self.origin:
             sh.origin = self.origin
         a = self.color[3] if self.color is not None else 1.0
         r, g, b, sa = HEAD_SHADOW
         sh.color = C(r, g, b, sa * a)
-        if sh.text != self.text:
+        if new_font or sh.text != self.text:
             Text.text_setter(sh, self.text)
 
     def _set_wrapped(self, value):
@@ -220,8 +226,18 @@ class HText(WText):
     font = property(Text.font_getter, _set_font)
 
 
+def is_yellow(col):
+    """Is this colour the brass yellow of the headings class (any alpha)?"""
+    try:
+        return abs(col[0] - BRASS[0]) < 0.02 and abs(col[1] - BRASS[1]) < 0.02 and abs(col[2] - BRASS[2]) < 0.02
+    except (TypeError, IndexError):
+        return False
+
+
 def txt(parent, s, x, y, scale=1.0, col=CREAM, origin=(-0.5, 0.5), wrap=None, font=None, z=-0.01, tags=False,
         heading=False):
+    if YELLOW_FONT is not None and is_yellow(col):
+        font = YELLOW_FONT          # the yellow class is never in the sans fonts
     t = (HText if heading else WText)("", parent=parent, position=(x, y, z), scale=scale, color=col, origin=origin,
                                       use_tags=tags)
     if font:
@@ -234,8 +250,10 @@ def txt(parent, s, x, y, scale=1.0, col=CREAM, origin=(-0.5, 0.5), wrap=None, fo
 
 class UI:
     def __init__(self, g, fonts):
+        global YELLOW_FONT
         self.g = g
         self.fonts = fonts
+        YELLOW_FONT = fonts.get("title")
         self.reading_scale = 1.0
         self.aspect = window.aspect_ratio
         A = self.aspect
@@ -256,7 +274,7 @@ class UI:
 
         # --- day header + objectives (top-left)
         self.day_text = txt(self.hud, "", self.L + 0.03, 0.47, 1.35, HEAD, font=fonts.get("title"), heading=True)
-        self.day_sub = txt(self.hud, "", self.L + 0.03, 0.425, 0.85, HEAD_SUB, heading=True)
+        self.day_sub = txt(self.hud, "", self.L + 0.03, 0.425, 0.85, DIM, heading=True)     # as it always was
         self.obj_texts = [txt(self.hud, "", self.L + 0.03, 0.38 - i * 0.034, 0.95, CREAM, heading=True)
                           for i in range(9)]
         self.mk = makeover_ui()
@@ -347,7 +365,8 @@ class UI:
             )
         self.dlg_bg = Entity(parent=self.dlg, model=Quad(radius=0.02, aspect=1.25 / 0.2), scale=(1.25, 0.2), position=(0, -0.36),
                              color=C(0.12, 0.09, 0.07, 0.9) if self.mk else PANEL)
-        self.dlg_name = txt(self.dlg, "", -0.6, -0.27, 1.25, BRASS, font=fonts.get("ui"))
+        # the speaker's name takes the speaker's colour (dlg_show), in the ui font: not one of the yellow class
+        self.dlg_name = txt(self.dlg, "", -0.6, -0.27, 1.25, CREAM, font=fonts.get("ui"))
         self.dlg_text = txt(self.dlg, "", -0.6, -0.31, 1.18, CREAM, font=fonts.get("body"))
         self.dlg_hint = txt(self.dlg, "[Space]", 0.6, -0.44, 0.8, DIM, origin=(0.5, 0))
         self.dlg_top = -0.26
@@ -372,7 +391,7 @@ class UI:
         self.fader = Entity(parent=self.root, model="quad", color=C(0, 0, 0, 0), scale=(A + 0.2, 1.2), z=-0.8)
         self.fade_alpha = 0.0
         self.fade_col = (0, 0, 0)
-        self.card_big = txt(self.root, "", 0, 0.04, 4.0, HEAD, origin=(0, 0), font=fonts.get("title"), z=-0.9,
+        self.card_big = txt(self.root, "", 0, 0.04, 4.0, CREAM, origin=(0, 0), font=fonts.get("title"), z=-0.9,
                             heading=True)
         self.card_small = txt(self.root, "", 0, -0.06, 1.5, HEAD_SUB, origin=(0, 0), z=-0.9, heading=True)
         self.card_alpha = 0.0
@@ -455,7 +474,11 @@ class UI:
                 mark = "" if done is None else ("[x] " if done else "- ")
                 body = wrap_to(mark + text.strip(), self.OBJ_W - indent, 0.95)
                 t.text = body
-                t.color = (HEAD if not indent else DIM) if done is None else (DIM if done else CREAM)
+                head = done is None and not indent
+                t.color = HEAD if head else (DIM if done is None else (DIM if done else CREAM))
+                want = YELLOW_FONT if head and YELLOW_FONT is not None else Text.default_font
+                if t.font != want:
+                    t.font = want
                 t.x, t.y = self.L + 0.03 + indent, y
                 y -= 0.034 * (body.count("\n") + 1)
             else:
@@ -656,7 +679,7 @@ class UI:
         self.card_big.text = big
         self.card_small.text = small
         self.card_alpha = alpha
-        self.card_big.color = C(HEAD[0], HEAD[1], HEAD[2], alpha)
+        self.card_big.color = C(CREAM[0], CREAM[1], CREAM[2], alpha)        # the card's title cream, its line brass
         self.card_small.color = C(HEAD_SUB[0], HEAD_SUB[1], HEAD_SUB[2], alpha)
 
     def set_center_text(self, s, alpha=1.0, col=(0.98, 0.95, 0.86)):
