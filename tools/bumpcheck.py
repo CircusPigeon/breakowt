@@ -7,7 +7,7 @@ Single player and co-op (solo test mode):
     old check went by the speed you actually moved at, which is nothing once its collider has stopped you);
   * sneaking into one leaves it standing (sneak past if you'd rather it stayed up);
   * walking past one, not into it, leaves it standing.
-Co-op: once a level's cleared you can't move until the next one starts (walking on under "Level cleared!" took
+Co-op: the first cow out waits there (can't walk off) while the level's still on; once a level's cleared you can't move until the next one starts (walking on under "Level cleared!" took
 you through the long grass), and you can again once it has.
 Prints ok/FAIL per check and BUMPCHECK OK / FAILED.
 """
@@ -102,8 +102,26 @@ def main():
     c.chuck.set_on(False)
     steps(10)
     mode_checks("co-op")
-    # cleared: no moving
+    # the first cow out waits outside (Ethan: she ran off into the hills while the other was still getting out)
     p = g.player
+    gx, gz = coop.L1_CUT
+    p.teleport(gx, 0.0, coop.L1_OUT_Z - 3.5, 180.0)
+    steps(5)
+    x0, z0 = p.x, p.z
+    held_keys["w"] = 1
+    steps(45)
+    held_keys["w"] = 0
+    check(p.stay_put and math.hypot(p.x - x0, p.z - z0) < 0.05, f"co-op: the first cow out can't walk off "
+                                                           f"(held {p.stay_put}, moved {math.hypot(p.x - x0, p.z - z0):.2f} m)")
+    check(c.gs.get("ph") == "play", "co-op: one cow out doesn't end the level")
+    p.teleport(gx, 0.0, coop.L1_OUT_Z + 6.0, 0.0)
+    steps(5)
+    x0, z0 = p.x, p.z
+    held_keys["w"] = 1
+    steps(30)
+    held_keys["w"] = 0
+    check(not p.stay_put and math.hypot(p.x - x0, p.z - z0) > 1.0, "co-op: back inside, she moves again")
+    # cleared: no moving
     p.teleport(-30.0, 0.0, -40.0, 0.0)
     steps(5)
     c._set_phase("clear")

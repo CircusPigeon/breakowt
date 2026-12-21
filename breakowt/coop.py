@@ -50,13 +50,16 @@ GATE_NOTICE = 30.0              # how far off he notices it standing open
 RUN_RING = 1.6
 RUN_REACH = [28.0, 22.0, 36.0, 18.0]
 
+# Moocrates waits by the Old Oak in the pasture, not right beside the cows at the start (Ethan)
+_BY_OAK = (-47.6, -36.6, 300.0)
+
 LEVELS = [
     # Each level starts inside: the cowshed or the pasture. How you get out is the level's first trick, and no two
     # are alike: level 1 is timing (two latches at once), level 2 is weight (both cows shove one trough), level 3
     # is noise (kicks Chuck hears from anywhere, then scatter), level 4 is the one door of a building you're shut in.
     dict(key="cutters", name="Wire Cutters", sub="Chuck has the only wire cutters",
          sky="morning", spawn=(-52.0, -5.0, 180.0),
-         friend=(-41.0, -7.0, 240.0),
+         friend=_BY_OAK,
          # (his opening line is the first step only, like H: the rest comes a step at a time)
          line=["The bar's on the inside. Lift it and slide the bolt at the same time."],
          hints=[["The bar's at one end of the doors and the bolt's at the other.", "One of you on each, at the same time."],
@@ -70,7 +73,7 @@ LEVELS = [
                     "One cow's enough now it's been opened once."]}),
     dict(key="loft", name="Hay Loft", sub="One bit of fence past the silo has given way. With something to stand on...",
          sky="noon", spawn=(-30.0, -58.0, 124.0),
-         friend=(-31.5, -62.5, 60.0),
+         friend=_BY_OAK,
          line=["Chuck padlocked the gate after this morning. He only shoved his old trough into the gap in the fence.",
                "Push it out together."],
          hints=[["The trough's heavy. Both of you lean on it from this side.", "It scrapes, and Chuck can hear it. Be quick."],
@@ -82,7 +85,7 @@ LEVELS = [
                 "Three bales make the steps. Up and over, everyone."]),
     dict(key="dark", name="Lights Out", sub="Penned in for the night. Chuck's out there, listening",
          sky="night", spawn=(-31.0, -50.0, 90.0),
-         friend=(-26.0, -44.0, 250.0),
+         friend=_BY_OAK,
          line=["He's barred the gate tonight, from the yard side. We can't reach it from in here.",
                "But one of you could get over the fence on the other's back, by the water butt on the east side."],
          hints=[["By the water butt on the east fence: one of you braces against the fence, the other walks into her "
@@ -101,7 +104,7 @@ LEVELS = [
 LEVEL4 = dict(
     key="truck", name="The Truck", sub="Shut in the processing plant. The truck comes at dawn",
     sky="night", spawn=(64.0, -41.0, 90.0),
-    friend=(70.0, -46.5, 20.0),
+    friend=(57.6, -48.4, 50.0),      # (the plant's far end: not right by you)
     line=["The truck comes for us at dawn. The back door opens while someone leans on its push bar."],
     hints=[["The back door opens while a cow leans on the push bar.", "One holds it, the other slips out."],
            ["Outside by the door there's a wedge on a lever.", "Hold it till it clunks and the door stays open. Chuck will hear it."],
@@ -881,8 +884,10 @@ CLOVER_R = 1.1              # how close a cow walks to one to pick it up
 # Epicowrus stands somewhere safe at each level's start (inside, where the level starts: Chuck doesn't come in),
 # with his shelf of things the story sells that do something in co-op. Each player buys with their own clovers,
 # into their own stock: the same stock single player uses (stock.py). x, z, facing.
-SHOP_SPOT = {"cutters": (-59.0, -6.0, 90.0), "loft": (-36.0, -61.0, 63.0), "dark": (-40.0, -44.0, 120.0),
-             "truck": (58.5, -45.5, 50.0)}
+# Epicowrus in his hay bale hideout at the west end of the pasture, where he is in the story (Ethan: co-op
+# follows single player), on every level
+_HIDEOUT = (-71.8, -27.5, 90.0)          # (Story.FRIEND_SPOTS["mooriarty"])
+SHOP_SPOT = {"cutters": _HIDEOUT, "loft": _HIDEOUT, "dark": _HIDEOUT, "truck": _HIDEOUT}
 SHOP_COW = "mooriarty"      # Epicowrus
 COOP_SHOP = ("rock_pouch", "rubber_chicken", "tincan", "coffee")
 COOP_SHOP_DESC = {"coffee": "Gallop twice as long for the rest of this level. Drink it here."}
@@ -1461,6 +1466,7 @@ class Coop:
             h.path = []
         g.player.body.enabled = True
         g.player.frozen = False
+        g.player.stay_put = False
         g.player.has_bell = False       # bells would give everyone away; co-op cows go without
         # co-op cows start with an empty mouth: rocks from the piles, nothing from the story
         self.inv_saved = g.inv.to_dict()
@@ -1516,6 +1522,11 @@ class Coop:
         self.end_ents = []
         self.ending = False
         destroy(self.danger)
+        g.player.stay_put = False
+        for name in ("mark",):                  # the step's marker: co-op's, not the story's
+            if getattr(self, name, None) is not None:
+                destroy(getattr(self, name))
+                setattr(self, name, None)
         if getattr(self, "stand_text", None) is not None:
             destroy(self.stand_text)
             destroy(self.stand_bg)
@@ -2445,6 +2456,18 @@ class Coop:
         self.say_q = [f"{who}: {t}" for t in ([text] if isinstance(text, str) else list(text))]
         self._next_box()
 
+    @staticmethod
+    def _past_exit(lv, x, z):
+        """A cow well past the level's way out (a couple of metres beyond where the host counts her out, so she
+        isn't stopped in the gap the others need)."""
+        if lv in (0, 3):
+            return z < L1_OUT_Z - 2.5 and x < 40.0
+        if lv == 1:
+            return x > L2_OUT_X + 2.0
+        if lv == 2:
+            return z > L3_OUT_Z + 2.5
+        return False
+
     def _friend_far(self):
         f = self.friend
         p = self.g.player
@@ -2800,8 +2823,8 @@ class Coop:
             self.att_open = False
         if ph == "play" and not getattr(self, "shop_told", False) and g.ui.card_alpha < 0.02:
             self.shop_told = True           # once a co-op game: where the shop is, and that clovers are about
-            g.ui.toast("Epicowrus sells his things at the start of every level. Golden Clovers lie about the "
-                       "farm: walk into one to pick it up.", "clover")
+            g.ui.toast("Epicowrus sells his things from his hay bale hideout, as in the story. Golden Clovers lie "
+                       "about the farm: walk into one to pick it up.", "clover")
         self._clovers_show(lv, gs)
 
     def _clover_spots(self, lv):
@@ -3653,17 +3676,17 @@ class Coop:
         out = sum(1 for p in players.values() if p["z"] < L1_OUT_Z)
         got = st["got"]
         st["plate"] = st["plate"] + [int(on_brk)]
-        # (short, with the compass: the how-to is H's and Moocrates' job)
+        # (short: the how-to is H's and Moocrates' job; compass words only for the way out, as Ethan asked)
         steps = [("Cowshed doors: bar and bolt, together", bool(st["cs"])),
-                 ("Pasture gate, east side: both hooks at once", bool(st["gate"])),
-                 ("Wire cutters: tool shed, yard's north-west", bool(got)),
+                 ("Pasture gate: both hooks at once", bool(st["gate"])),
+                 ("Wire cutters: from the little tool shed", bool(got)),
                  (f"Cut the south fence, red ribbon ({int(st['cut'])}/{int(L1_CUT_SECS)} s)",
                   bool(st["cut_done"])),
                  (f"Everyone out through the hole ({out}/{n})", False)]
         notes, stage = {}, None
         if got and not st["cut_done"]:
             notes[3] = ["Power off: stay on the breaker" if not st["live"] else
-                        "Power on: someone on the breaker, mid-yard"]
+                        "Power on: someone stands on the breaker"]
         # Chuck shut the gate behind you and someone's still in the pasture: that's the step again, one cow's enough
         shut_in = st["gate"] and st["shut"] and any(PASTURE[0] < p["x"] < PASTURE[1] and PASTURE[2] < p["z"] < PASTURE[3]
                                                     for p in players.values())
@@ -3748,11 +3771,11 @@ class Coop:
         usable = sum(1 for c in bl if c not in (-1, -4))
         about = any(c >= 0 or c == -2 for c in bl)          # one being carried, or lying about to be picked up
         pushing = st["tr_on"] == 1 and need >= 2 and st["tr"] < L2_TROUGH_OUT
-        steps = [("Shove the trough out: east fence, south end", st["tr"] >= L2_TROUGH_OUT),
+        steps = [("Shove the trough out of the fence gap", st["tr"] >= L2_TROUGH_OUT),
                  ("Into the hayloft: one braces, one climbs", bool(st["lift"])),
                  (f"Push bales off the loft ({min(usable, L2_NEED)}/{L2_NEED}, one spare)",
                   usable >= L2_NEED or laid >= L2_NEED),
-                 (f"Carry bales east past the silo ({laid}/{L2_NEED})", laid >= L2_NEED),
+                 (f"Carry bales to the broken fence ({laid}/{L2_NEED})", laid >= L2_NEED),
                  (f"Up the steps and over, everyone ({out}/{n})", False)]
         notes = {}
         if pushing:
@@ -4050,13 +4073,13 @@ class Coop:
         outn = sum(1 for pid in players if pid in st["out"])
         gate_ok = bool(st["gate"]) or outn >= n
         lever = (f"The main gate's open for {int(st['open_t'])} s: go!" if st["gate"] else
-                 f"Hold the lever east of the gate ({min(int(st['lever_t']), int(L3_LEVER_SECS))}/"
+                 f"Hold the lever by the yard light ({min(int(st['lever_t']), int(L3_LEVER_SECS))}/"
                  f"{int(L3_LEVER_SECS)} s)")
         over = len(players) - len(inside)
-        steps = [("Over the fence: water butt, east side", bool(st["boost"]) or bool(st["bar"]) or over > 0),
+        steps = [("Over the fence by the water butt", bool(st["boost"]) or bool(st["bar"]) or over > 0),
                  ("Lift the gate's bar from outside (E)", bool(out_of_pen)),
-                 ("Bridge the cattle grid: plank's to the west", bool(st["laid"])),
-                 ("Cut the power: fuse box, farmhouse west wall", not st["flood"]),
+                 ("Plank over the cattle grid (by the hay stack)", bool(st["laid"])),
+                 ("Cut the power: the farmhouse fuse box", not st["flood"]),
                  (lever, gate_ok),
                  (f"Everyone out through the main gate ({outn}/{n})", False)]
         ob = self._objective("out the main gate, north", steps,
@@ -4311,15 +4334,17 @@ class Coop:
                 g.runner.start(self._cleared_card(f"in {_clock(gs.get('tm', 0))}"), name="coop_card")
             elif ph == "end":
                 g.runner.start(self._ending(gs.get("tt", 0), sum(gs.get("cg", {}).values())), name="coop_card")
-        # once the level's cleared you stay put till the next one (Ethan: walking on under "Level cleared!" took
-        # you through the long grass and the like); the cleared hop still plays out
-        hold = ph in ("clear", "end")
-        if hold:
-            g.player.frozen = True
-            self.held = True
-        elif getattr(self, "held", False):
-            self.held = False
-            g.player.frozen = False
+        # once you're out, and once the level's cleared, you stay put (you can still look round) till the next
+        # level: Ethan's first cow out ran off into the hills while the other was still getting out
+        p_ = g.player
+        out_now = ph == "play" and not self.ending and self._past_exit(lv, p_.x, p_.z)
+        hold = ph in ("clear", "end") or out_now
+        if out_now and not getattr(self, "out_note", False):
+            self.out_note = True
+            g.ui.toast("You're out! Wait here for the others.")
+        elif not out_now and ph == "play":
+            self.out_note = False
+        p_.stay_put = hold
         f = self.friend
         if f is not None and f.visible:
             f.update(dt)

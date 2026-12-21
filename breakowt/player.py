@@ -108,6 +108,7 @@ class Player:
         self.stamina = 1.0
         self.stamina_lock = 0.0
         self.frozen = False
+        self.stay_put = False       # can look round but not move or hop (co-op: out of the level, or it's cleared)
         self.look_frozen = False
         self.has_bell = True
         self.speed = 0.0
@@ -294,6 +295,9 @@ class Player:
             ix = max(-1, min(1, ix))
             iz = max(-1, min(1, iz))
             want_gallop = (held_keys["shift"] or held_keys["left shift"]) and iz > 0
+            if self.stay_put:
+                ix = iz = 0.0
+                want_gallop = False
             self.crouching = bool(held_keys["control"] or held_keys["left control"] or self.crouch_toggle)
         else:
             self.crouching = self.crouch_toggle and not self.frozen
@@ -436,7 +440,7 @@ class Player:
         return (self.vx * dx + self.vz * dz) / (v * d) > 0.5
 
     def hop(self):
-        if self.hop_cd > 0 or self.y_vel != 0 or self.frozen:
+        if self.hop_cd > 0 or self.y_vel != 0 or self.frozen or self.stay_put:
             return
         self.y_vel = HOP_VEL
         self.hop_cd = 0.5

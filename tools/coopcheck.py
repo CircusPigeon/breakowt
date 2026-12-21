@@ -150,6 +150,8 @@ class Bot:
                 for i, (px, pz) in enumerate(path):
                     final = i == len(path) - 1
                     while math.hypot(p.x - px, p.z - pz) > (tol if final else 1.4):
+                        if getattr(p, "stay_put", False):
+                            return          # out of the level (or it's cleared): the cow waits there now
                         p.yaw = math.degrees(math.atan2(px - p.x, pz - p.z))
                         p.pitch = 0
                         held_keys["w"] = 1
@@ -622,6 +624,8 @@ class Bot:
         self.last_pos = None
         try:
             while p.x < x_end:
+                if getattr(p, "stay_put", False):
+                    break           # over and out: the cow waits there now
                 p.yaw = 90.0 - max(-30, min(30, (z - p.z) * 20))
                 held_keys["w"] = 1
                 if int(t * FPS) % 12 == 0:
