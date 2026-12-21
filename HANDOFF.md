@@ -81,10 +81,20 @@ Done on this branch (see the commits and the subsections below):
   where Chuck now stops to look at the gate), the breaker cow slips into a bush near the button, and the cutter
   starts only when Chuck's out of earshot of the snips (26 m).
 
-Status (Dec 20): every check passes on the branch head, the two-bot playthrough clears all 4 levels, screenshots
-reviewed; ready for Ethan to playtest. Trailer: tools/trailer.py (87 s, ends on the co-op ad). Site: branch
-breakowt-coop of personal_website has the co-op section and the new trailer (not live; ask before publishing).
-Its first commit carries a GitHub bot email as author; fixing that needs a force push, held for Ethan's yes.
+Status (Dec 21): Ethan's Dec 20 playtest notes are all in (below) and merged to main. Every check passes: stepcheck,
+coopcheck (two bots clear all 4 levels), coopjoin 120/120, walkthrough days 1-7, uicheck, lifecheck, coopshop,
+coopshopnet, coopmenu, standcues, chuckgate, chuckchase, bumpcheck, solocheck and the unit tests. The site
+(ethan-mader.com/breakowt.html, personal_website main) has the co-op section, the re-cut trailer and the new
+tractor and charge clips.
+
+What's left:
+- Ethan's own playtest of the Dec 20 round.
+- The shed: Ethan wants the little tool shed moved onto the grass across from the barn, but said to leave it for
+  now and come back to it ("leave the shed for now. We'll touch back on this later"). Nothing built yet.
+- The trailer (tools/trailer.py) and the site's clips were recorded before the Dec 20 round, so its co-op shots
+  show the old longer top-left list and the arrows at the screen's edge. Re-record if he wants them current.
+- Online co-op is tested on one machine (real host and guest over loopback, coopjoin, coopshopnet); joining
+  across the internet (join codes, the router port forward in netfind.py) is tested only against a fake router.
 
 Playtest round (Dec 20, Ethan's notes):
 - Yellow text: the yellow (brass) stays yellow everywhere it was (title subtitle, day and level cards, headings),

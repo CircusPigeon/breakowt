@@ -40,13 +40,16 @@ def main():
         if not ok:
             fails.append(what)
 
-    def run(gen, limit=4000):
+    def run(gen, limit=4000, stop=None):
         n = 0
         for _ in gen:
             app.step()
             n += 1
             if n > limit:
                 raise TimeoutError("too long")
+            if stop is not None and stop():
+                gen.close()         # (the level's done: the cow stands still now, so the walk ends here)
+                return
 
     def steps(n):
         for _ in range(n):
@@ -222,7 +225,7 @@ def main():
         steps(3)
         run(bot.walk(78.0, -52.0, tol=0.7, direct=True))
         run(bot.walk(gx, gz + 0.8, tol=0.8, timeout=120))
-        run(bot.walk(gx, gz - 5.0, direct=True))
+        run(bot.walk(gx, gz - 5.0, direct=True), stop=lambda: c().gs.get("ph") != "play")
         check(until(lambda: c().phase != "play" or c().gs.get("ph") != "play", 300), "both through the hole: level 4 done")
     print("SOLOCHECK " + ("OK" if not fails else "FAILED: " + "; ".join(fails)), flush=True)
     os._exit(0 if not fails else 1)
