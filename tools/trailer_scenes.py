@@ -57,22 +57,6 @@ def title_overlay(g):
     return r
 
 
-def coop_title(g):
-    """The co-op ad's opening words, over its first shot instead of on a black card (the story's last shot, the herd
-    on the road at sunset, dissolves into the leg up at dusk; a black card between them read as a hard stop). In the
-    card's own style, low in the frame. Returns (root, set_alpha)."""
-    from breakowt.ui import C, CREAM, HEAD_SUB, txt
-    r = Entity(parent=camera.ui, z=-0.5)
-    big = txt(r, "Co-op mode", 0, -0.27, 3.2, CREAM, origin=(0, 0), font=g.fonts.get("title"), heading=True)
-    small = txt(r, "Escape with your friends.", 0, -0.35, 1.5, HEAD_SUB, origin=(0, 0), heading=True)
-
-    def set_alpha(a):
-        big.color = C(CREAM[0], CREAM[1], CREAM[2], a)
-        small.color = C(HEAD_SUB[0], HEAD_SUB[1], HEAD_SUB[2], a)
-    set_alpha(0.0)
-    return r, set_alpha
-
-
 def card(d, clip, n, big, small):
     """One of the game's black title cards (UI.title_card on the black fader), held for n frames."""
     g = d.g
@@ -532,6 +516,8 @@ class Coop:
             p.teleport(x, y, z, p.yaw if yaw is None else yaw)
         else:
             o = self.other()
+            step = math.hypot(x - o.get("x", x), z - o.get("z", z))
+            o["spd"] = step / DT if step < 0.3 else 0.0      # her legs go as fast as she's slid along (a jump: none)
             o["x"], o["z"], o["y"] = x, z, y
             if yaw is not None:
                 o["yaw"] = yaw
@@ -560,14 +546,24 @@ class Coop:
         me = self.c.my_id()
         self.stand_in = models.CowModel(hide=REMOTE_HIDES[me % len(REMOTE_HIDES)], tag="tag_blank", bell=True,
                                         horns=me % 2 == 1)
+        self._last_xz, self._spd = None, 0.0
         self.sync_me()
 
     def sync_me(self):
+        """The stand-in where the cow is, her legs going at the speed she actually moves on screen. (p.speed is
+        the game's last walking speed, and the cow doesn't walk while the free camera has the controls: a shot
+        that slides her along, like the trough push, left her legs going at whatever it last was, 21 m/s.)"""
         p = self.g.player
         m = self.stand_in
+        last = getattr(self, "_last_xz", None)
+        moved = math.hypot(p.x - last[0], p.z - last[1]) / DT if last is not None else 0.0
+        self._last_xz = (p.x, p.z)
+        if moved > 9.0:
+            moved = 0.0             # a cut to a new spot, not a step
+        self._spd = getattr(self, "_spd", 0.0) + (moved - getattr(self, "_spd", 0.0)) * 0.35
         m.position = (p.x, p.y, p.z)
         m.rotation_y = p.yaw
-        m.animate(DT, p.speed if not p.frozen else 0.0, None)
+        m.animate(DT, self._spd if not p.frozen else 0.0, None)
 
     def cut(self):
         """End of a cinematic: the stand-in goes, the camera's the cow's again."""
@@ -716,18 +712,13 @@ def s_coop_legup(d, clip, n):
     cam = free_cam(d, [(0.0, (bx + 7.0, 1.9, bz - 4.8), (bx + 0.6, 1.0, bz)),
                        (n * DT, (bx + 6.5, 2.0, bz - 4.4), (bx + 1.2, 1.1, bz))])
 
-    words, set_alpha = coop_title(g)
-
     def walk(i):
         # she walks up into the braced cow (the camera has the controls, so she's moved for it) and stays
         # against her until the game puts her up and over
         if not k.st["boost"]:
             x = min(bx - 1.35, bx - 2.4 + i * DT * 1.8)
             k.place("me", x, bz, yaw=90.0)
-        # the words come up once the dissolve from the herd is done, and stay to the end of the shot
-        set_alpha(ease(min(1.0, max(0.0, (i - COOP_XFADE) / 14.0))))
     d.roll(clip, n, k.rolling(cam, walk))
-    destroy(words)
     k.cut()
     d._coop = k
 
@@ -779,6 +770,28 @@ def s_coop_door(d, clip, n):
 NIGHT_LIGHT = 1.5    # levels 3 and 4 are at night: dusk, and a little brighter, so the moment reads
 
 
+COOP_GAP = 40       # frames of plain black after the story's last shot, before the co-op card (Ethan: "all black and
+                    # then a few seconds before the co-op stuff")
+
+
+def s_card_coop(d, clip, n):
+    """Black for a moment, then the co-op card fades up on the black: the trailer's second half starts here, with
+    its own music."""
+    g = d.g
+    g.runner.stop_all()
+    d.frozen = True
+    hide_ui(g)
+    g.ui.letterbox(False)
+    g.ui.set_fade(1.0, (0, 0, 0))
+    g.ui.title_card("", "", 0)
+
+    def each(i):
+        a = ease(min(1.0, max(0.0, (i - COOP_GAP) / 12.0)))
+        g.ui.title_card("Co-op mode" if a > 0 else "", "Escape with your friends." if a > 0 else "", a)
+    d.roll(clip, n, each)
+    g.ui.title_card("", "", 0)
+
+
 def s_card_coop_how(d, clip, n):
     card(d, clip, n, "Bring a friend.", "Co-op for two to four cows online, or play both cows yourself.  Free on GitHub.")
 
@@ -793,36 +806,36 @@ ALL = [
     (10, "mail", 58), (11, "dusk_truck", 116), (12, "farmhouse", 116), (13, "fusebox", 116),
     (14, "card_sunday", 87), (15, "dusk_walk", 85), (16, "gate", 85), (17, "boss", 172), (18, "charge", 171),
     (19, "herd_out", 172),
-    # the co-op ad: the herd on the road dissolves into the leg up at dusk (COOP_XFADE frames), with the ad's
-    # words over it, then the bar, and the other levels' escapes
-    (20, "coop_legup", 110), (21, "coop_bar", 50), (22, "coop_trough", 90), (23, "coop_button", 45),
-    (24, "coop_cut", 66), (25, "coop_door", 80), (26, "card_coop_how", 75), (27, "end_card", 125),
+    # the co-op half: black, its card, then a leg up over the fence and the levels' other escapes, to its own music
+    (20, "card_coop", 100), (21, "coop_legup", 85), (22, "coop_bar", 50), (23, "coop_trough", 75),
+    (24, "coop_button", 45), (25, "coop_cut", 66), (26, "coop_door", 80), (27, "card_coop_how", 75),
+    (28, "end_card", 125),
 ]
 COOP_FIRST = 20
-COOP_XFADE = 24      # frames the herd on the road takes to dissolve into the co-op ad
+COOP_MUSIC = "music_stealth"     # the co-op half's own music (the story half keeps the old trailer's audio)
 
 
 def audio_filter(audio_file, nclips, total):
-    """The soundtrack: the old trailer's own audio under the recreated shots (cut points unchanged, so the moos
-    and music land where they did), the game's pasture music (synth.py's, as generated on first run) under the
-    co-op ad, and the old end card's audio under the end card."""
+    """The soundtrack: the old trailer's own audio under the story half (cut points unchanged, so the moos and music
+    land where they did), fading out into the black; quiet through the black; the game's stealth music (synth.py's,
+    as generated on first run) from the co-op card to the end card; and the old end card's audio under the end
+    card."""
     from breakowt.engine.assets import AUDIO_DIR
-    music = AUDIO_DIR / "music_pasture.wav"
+    music = AUDIO_DIR / f"{COOP_MUSIC}.wav"
     if not music.exists():
         from breakowt.engine import assets
         for _ in assets.generation_steps():
             pass
     old = sum(n for num, _, n in ALL if num < COOP_FIRST) / FPS
     end = ALL[-1][2] / FPS
-    xf = COOP_XFADE / FPS
-    # the ad starts xf before the old part ends (the picture dissolves); the music crossfades with it
-    ad = total / FPS - (old - xf) - end
+    gap = COOP_GAP / FPS
+    coop = total / FPS - old - end             # the co-op half, card and black included
     a, m = nclips, nclips + 1
     fmt = "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo"
-    f = (f"[{a}:a]atrim=0:{old:.4f},asetpts=PTS-STARTPTS,{fmt}[a0];"
-         f"[{m}:a]atrim=0:{ad:.4f},asetpts=PTS-STARTPTS,{fmt},volume=1.6,"
-         f"afade=t=out:st={ad - 0.9:.4f}:d=0.9[a1];"
-         f"[a0][a1]acrossfade=d={xf:.4f}:c1=tri:c2=tri[a01];"
+    f = (f"[{a}:a]atrim=0:{old:.4f},asetpts=PTS-STARTPTS,{fmt},afade=t=out:st={old - 1.2:.4f}:d=1.2[a0];"
+         f"anullsrc=r=44100:cl=stereo,atrim=0:{gap:.4f},{fmt}[g0];"
+         f"[{m}:a]atrim=0:{coop - gap:.4f},asetpts=PTS-STARTPTS,{fmt},volume=1.5,"
+         f"afade=t=in:st=0:d=0.6,afade=t=out:st={coop - gap - 0.9:.4f}:d=0.9[a1];"
          f"[{a}:a]atrim={old:.4f}:{old + end:.4f},asetpts=PTS-STARTPTS,{fmt},afade=t=in:st=0:d=0.15[a2];"
-         f"[a01][a2]concat=n=2:v=0:a=1[a]")
+         f"[a0][g0][a1][a2]concat=n=4:v=0:a=1[a]")
     return {"inputs": ["-i", str(audio_file), "-i", str(music)], "filter": f}

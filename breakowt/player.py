@@ -250,6 +250,7 @@ class Player:
         self.x, self.y, self.z = float(x), float(y or 0.0), float(z)
         self.vx = self.vz = 0.0
         self.y_vel = 0.0
+        self.speed = 0.0            # a teleport isn't walking (the legs, and the speed sent to the other players)
         if yaw is not None:
             self.yaw = float(yaw)
         self.pitch = 0.0

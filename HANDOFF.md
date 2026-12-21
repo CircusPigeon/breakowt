@@ -96,6 +96,19 @@ What's left:
 - Online co-op is tested on one machine (real host and guest over loopback, coopjoin, coopshopnet); joining
   across the internet (join codes, the router port forward in netfind.py) is tested only against a fake router.
 
+Round of Dec 21 (branch coop-trailer-2, Ethan's notes after the wrap-up):
+- Epicowrus in co-op stands in his hay bale hideout at the west end of the pasture, where he is in the story, on
+  every level (coop.SHOP_SPOT). He was at each level's start, behind where you begin, and Ethan couldn't find him.
+- Moocrates waits by the Old Oak (levels 1-3) or at the plant's far end (level 4), not beside the starting cows.
+  tools/shopspot.py checks both, with screenshots.
+- The first cow out waits outside (Player.stay_put: she can look round but not walk or hop) until the level's
+  done; she used to run off into the hills. Same hold once the level's cleared. tools/bumpcheck.py.
+- Objectives: compass words only for the way out (the goal line and the exit step).
+- Player.teleport zeroes speed (a teleport isn't walking).
+- Trailer: the story half, then black (trailer_scenes.COOP_GAP), a "Co-op mode" card, the co-op shots to the
+  game's stealth music, the end card. The trough shot's legs ran at a stale 21 m/s: the stand-in's legs now go
+  by how far she moves each frame (Coop.sync_me), and the other cow's by how far she's slid.
+
 Playtest round (Dec 20, Ethan's notes):
 - Yellow text: the yellow (brass) stays yellow everywhere it was (title subtitle, day and level cards, headings),
   but always in the title's face, never the sans. The loading screen's "SEVEN DAYS TO STEAK" was still in the sans.
@@ -118,7 +131,7 @@ Playtest round (Dec 20, Ethan's notes):
   (tools/siteclips.py charge).
 
 Tests for this round: tools/stepcheck.py (every co-op step, rings, catches, restart, packet sizes, unasked
-Moocrates), chuckpaths.py, chuckchase.py, bumpcheck.py, uicheck.py, coopshop.py, coopshopnet.py, lifecheck.py, perfcheck.py/perfunits.py, windowcheck.py,
+Moocrates), chuckpaths.py, chuckchase.py, bumpcheck.py, shopspot.py, uicheck.py, coopshop.py, coopshopnet.py, lifecheck.py, perfcheck.py/perfunits.py, windowcheck.py,
 signcheck.py, indoorcheck.py, zfightcheck.py, plus the older solocheck, coopjoin, coopmenu, coopcheck, standcues,
 chuckgate, buildcheck, navcheck, movecheck, overlapcheck, walkthrough (--day 1 --to 7) and the unit tests
 (run `python -m unittest discover -p "test_*.py"` from inside tools/).
