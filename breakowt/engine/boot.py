@@ -78,6 +78,10 @@ def create_app(windowed=False, offscreen=False, size=None, msaa=True):
         # macOS only gives a GLSL 1.40+ context when asked for a 3.2 core profile; without it every
         # #version 140 shader fails and the farm draws black (Windows/Linux drivers hand one out anyway)
         loadPrcFileData("", "gl-version 3 2")
+    import os
+    if os.environ.get("BREAKOWT_GL_SOFTWARE") == "1":
+        # a computer with no graphics card (GitHub's Macs): the system's own software renderer, very slowly
+        loadPrcFileData("", "framebuffer-hardware #f")
     from ursina import Ursina, application, window
     application.development_mode = False
     sw, sh = screen_size()
@@ -92,7 +96,6 @@ def create_app(windowed=False, offscreen=False, size=None, msaa=True):
     else:
         app = Ursina(title="BREAKOWT", icon=icon, borderless=True, fullscreen=True, development_mode=False,
                      editor_ui_enabled=False)
-    import os
     if os.environ.get("BREAKOWT_FASTLOOP", "1") != "0":
         from . import fastloop
         fastloop.install(app)       # Ursina's update task without the walk over every static mesh

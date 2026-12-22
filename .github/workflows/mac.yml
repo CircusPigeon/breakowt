@@ -14,10 +14,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: apple-silicon, os: macos-15 }
+          - { name: apple-silicon, os: macos-26 }
           - { name: intel, os: macos-15-intel }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      BREAKOWT_GL_SOFTWARE: "1"        # these Macs have no graphics card, only Apple's software renderer
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
