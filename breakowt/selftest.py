@@ -73,8 +73,18 @@ def _steps(out, say):
     say(f"farm built; {gsg.getDriverRenderer()}, OpenGL {gsg.getDriverVersion()}, "
         f"shadows {gpuprobe.cached('shadows')}, post effects {gpuprobe.cached('postfx')}")
 
-    def frames(count):
+    # with no graphics card a frame takes a good part of a second, and there are thousands: draw one a (game) second
+    # and the pictures, and play the rest undrawn
+    no_card = os.environ.get("BREAKOWT_GL_SOFTWARE") == "1" or "software" in gsg.getDriverRenderer().lower()
+    engine, played = application.base.graphicsEngine, 0
+
+    def frames(count, draw=False):
+        nonlocal played
         for _ in range(count):
+            played += 1
+            if no_card:
+                for i in range(engine.getNumWindows()):         # (the shadows' and the post effects' too)
+                    engine.getWindow(i).setActive(draw or played % 30 == 0)
             if g.in_dialogue and not g.ui.choice_items:
                 g.input("space") if g.ui.dlg_page_revealed() else g.ui.dlg_complete()
             if g.cutscene and not g.in_dialogue:
@@ -84,7 +94,7 @@ def _steps(out, say):
                 raise RuntimeError(errors[0])
 
     def picture(name):
-        frames(2)
+        frames(3, draw=True)
         screenshot(str(out / f"{name}.png"))
         say(name)
 
