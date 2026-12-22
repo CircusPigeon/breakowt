@@ -16,7 +16,7 @@ relies on behave differently in a core profile, and each one blanks the screen o
 4. Ursina's full-screen camera.overlay quad (colour "clear", for its own fades; BREAKOWT never uses
    it) is drawn opaque and covers everything. It's switched off.
 
-Reproduced and checked on Linux with BREAKOWT_GL_CORE=1 (Mesa core profile). Not yet run on a Mac.
+Reproduced and checked on Linux with BREAKOWT_GL_CORE=1 (Mesa core profile), and on GitHub's Macs (.github/workflows/mac.yml).
 """
 from __future__ import annotations
 

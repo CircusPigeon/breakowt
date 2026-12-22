@@ -10,7 +10,8 @@ time you run it. There are no asset downloads.
 ## What you need
 
 - **Windows 11** is where it's made and tested, including on a Windows-on-ARM laptop. Windows 10 should be
-  fine. The automated tests also run on Linux. macOS hasn't been tried.
+  fine. The automated tests also run on Linux. On a **Mac**
+  it starts and plays in automated tests (Apple Silicon and Intel), but nobody has sat down and played it on one yet.
 - **Python 3.12 or newer** (tested on 3.13), unless you use the Windows download below. Get it from
   [python.org](https://www.python.org/downloads/) or the Microsoft Store. On python.org's installer, tick
   **"Add python.exe to PATH"**.
@@ -158,7 +159,7 @@ python tools/build_app.py
 That makes `dist/BREAKOWT` with `BREAKOWT.exe` in it, about 260 MB. Zip the folder to share it. It isn't signed, so
 the first time, Windows may say it protected your PC: click **More info**, then **Run anyway**.
 `BREAKOWT.exe --selftest some-folder` checks that the copy works on a computer and writes down what happened. A Mac
-app has to be built on a Mac (see `MAC.md`), and nobody has tried that yet.
+app has to be built on a Mac, or on GitHub's (see `MAC.md`).
 
 ## For developers
 

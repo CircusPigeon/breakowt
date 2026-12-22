@@ -38,7 +38,22 @@ rounds below, newest first). This file tracks what the game is now.
 - [x] Ending + epilogue cards (the player asked for no credits roll)
 - [x] Automated walkthrough test: every day passes (`tools/walkthrough.py`)
 
-### Round of Dec 22 (branch `trailer-less-ending`): the trailer stops before the ending, signs with backs
+### Round of Dec 22, later (branch `mac-build`, merged to main): it runs on a Mac
+Ethan: "if you can test it for mac thatd be great". `.github/workflows/mac.yml` builds the app on GitHub's Macs (Apple
+Silicon and Intel) and runs the self-test there, from the code and from the zipped app. It publishes nothing; no Mac
+download is up, and one needs his yes.
+- **The menu was missing** on the Intel Mac (macOS 15; Apple Silicon on macOS 26 was fine): Ursina only sizes the
+  interface's lens on Panda's "aspectRatioChanged", which never came, so it was all 20 times too big. boot.py sizes it. To see it here: BREAKOWT_GL_CORE=1 with
+  Ursina's `window.update_aspect_ratio` replaced by nothing.
+- **The self-test said OK to that.** It checks the title's buttons now (same frame with and without the interface). Still
+  look at its pictures.
+- Those Macs have no graphics card: BREAKOWT_GL_SOFTWARE=1 lets the window open, and the self-test then draws one frame
+  a second. Use `macos-26` for Apple Silicon: `macos-15` never got a machine.
+- **Open: a hole in the cowshed roof on Apple Silicon** (and Sunday's floor): one triangle of a big flat piece isn't
+  drawn, before and after these fixes. Intel draws it. Maybe only Apple's software renderer: a real Mac would settle it.
+- Not known: speed, sound, Retina full screen and mouse look on a real Mac.
+
+### Round of Dec 22 (branch `trailer-less-ending`, merged to main): the trailer stops before the ending, signs with backs
 - **Trailer** (Ethan: it gave away a little too much of the ending): the story half ends on Chuck's "I LOST, but I
   WRESTLED!" and the bucket. His last charge and the herd on the road (old shots 18 and 19) are gone; the boss shot is
   recorded whole and used in part (`trailer_scenes.PART`), with two bars of the old audio skipped to match, so the beat

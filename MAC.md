@@ -1,8 +1,8 @@
 # BREAKOWT on a Mac
 
-This copy has the changes a Mac needs (see "What changed" below). They were checked on Linux by forcing
-the same kind of graphics context a Mac uses; nobody has run it on a real Mac yet, so the first run is
-the real test.
+The game starts, plays, saves and loads on Apple Silicon and Intel Macs, from the code and as an app. That was
+checked on GitHub's Macs (December 2026), which have no graphics card, no speakers and nobody at the mouse. So how
+fast it runs on a real Mac, how the mouse feels and how it sounds still need a person: see "Check these first" below.
 
 ## Play from source (simplest)
 
@@ -17,7 +17,10 @@ the real test.
 
 ## Make an app you can send to people (no Python needed to play)
 
-On the Mac, in this folder:
+GitHub's Macs can do it for you: on the repo's page, Actions, **Mac build**, Run workflow. It builds both kinds, runs
+the self-test on each, and leaves the zips and the test's pictures on the run's page (about 15 minutes).
+
+Or on a Mac, in this folder:
 ```
 python3 -m pip install pyinstaller
 python3 tools/build_app.py
@@ -36,6 +39,9 @@ ditto -c -k --keepParent dist/BREAKOWT.app BREAKOWT-mac.zip
 
 ## Check these first on the Mac
 
+- **The cowshed roof, on Apple Silicon.** In the self-test's pictures a big triangle of it is missing (you wake up under
+  open sky), and on Sunday part of the floor. Not on Intel. It may only be the software renderer GitHub's Macs draw
+  with: look up when the game starts.
 - **Mouse look.** Ursina locks the mouse differently on macOS; if turning feels stuck or jumpy, that's
   the thing to fix.
 - **Retina fullscreen**, and that the text is sharp.
@@ -48,6 +54,11 @@ ditto -c -k --keepParent dist/BREAKOWT.app BREAKOWT-mac.zip
 - `engine/boot.py`: asks macOS for an OpenGL 3.2 core profile. Without it, macOS only offers an old
   OpenGL that can't run the game's shaders. `BREAKOWT_GL_CORE=1` forces the same mode on Windows or Linux
   for testing.
+- `engine/boot.py`: sizes the interface itself. Ursina waits for Panda to say the window changed shape, and on
+  the Intel Mac (macOS 15) it didn't: the menu was 20 times too big, so nearly all of it was off the screen. (The Apple
+  Silicon one, macOS 26, was fine.) The self-test looks for the menu now.
+- `tools/pyinstaller/hook-panda3d.py`: leaves out Panda3D's few Intel-only libraries on Apple Silicon (they stop the
+  build, and the game never uses them).
 - `engine/coreprofile.py` (new): four fixes for things Ursina draws wrong in that mode (untextured
   objects, text drawn as solid boxes, invisible fade cards covering the screen, Ursina's own overlay).
   Before these, the whole screen was white; after, it matches the normal build.

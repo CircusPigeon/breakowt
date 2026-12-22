@@ -96,8 +96,8 @@ def create_app(windowed=False, offscreen=False, size=None, msaa=True):
     else:
         app = Ursina(title="BREAKOWT", icon=icon, borderless=True, fullscreen=True, development_mode=False,
                      editor_ui_enabled=False)
-    # Ursina sizes the interface's lens when Panda reports that the window has changed shape, and on a Mac that report
-    # doesn't come: the menu and everything written on the screen were 20 times too big, so nearly all of it was off it
+    # Ursina sizes the interface's lens when Panda reports that the window has changed shape, and on an Intel Mac that
+    # report didn't come: the menu and all the writing were 20 times too big, so nearly all of it was off the screen
     from ursina import camera
     camera.ui_lens.set_film_size(camera._ui_size * 0.5 * window.aspect_ratio, camera._ui_size * 0.5)
     if os.environ.get("BREAKOWT_FASTLOOP", "1") != "0":
