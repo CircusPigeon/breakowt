@@ -38,7 +38,7 @@ rounds below, newest first). This file tracks what the game is now.
 - [x] Ending + epilogue cards (the player asked for no credits roll)
 - [x] Automated walkthrough test: every day passes (`tools/walkthrough.py`)
 
-### Round of Dec 21, late (branch `dale-telephone-download`): Saturday's telephone, Dale, playtest notes, a Windows build
+### Round of Dec 21, late (branch `dale-telephone-download`, merged to main): Saturday's telephone, Dale, playtest notes, a Windows build
 Ethan asked what I'd change, then "Do all of it", then "You can merge once its done, just check to make sure no bugs".
 - **Saturday: telephone** (`telephone.py`; it was "talk to five cows"). Nobody believes you, so the plan goes from
   Hermes to Zeno through whichever cows you pick. Hermes tells the opposite; the herd believes the opposite of
@@ -60,7 +60,14 @@ Ethan asked what I'd change, then "Do all of it", then "You can merge once its d
   (`TRACTOR_REACH`; chuckchase checks every side now); an effect a script had removed got one more update and could
   crash the day (`Story.update`); the graphics check goes by an exit code, not printed text (`gpuprobe.PASSED`).
 - Tests: tools/weekendcheck.py (wrong, right, argue, angry, hungry: pictures of every new scene), test_telephone.py,
-  test_playtest.py; `walkthrough.py --dale reply|leave`.
+  test_playtest.py; `walkthrough.py --dale reply|leave`. All passed on this round's code: the week with Chuck's eyes
+  on, both Dales with all three endings, Saturday resumed from every checkpoint, weekendcheck, persistencecheck,
+  narrativecheck, uicheck (both sizes), stepcheck, philocheck, solocheck, coopmenu, coopjoin, coopshopnet, coopcheck,
+  lifecheck, chuckchase, the unit tests, and the packaged game's self-test.
+- coopcheck's two copies now keep their clocks together (`Pace`): with the guest running at twice the host's speed they
+  never got level 3's plank down, on the old code as well as the new.
+- Still to do, each only on Ethan's yes: publish the Windows zip as a GitHub release, and put a Download button on the
+  site's page (which says "Windows & Mac": the Mac half has never been tried).
 
 ### Final round, December 19 (branch `l1-cutters-compass`, NOT merged to main)
 Ethan's rules: ask him before merging to `main`; fix causes intentionally, never find-and-replace; every

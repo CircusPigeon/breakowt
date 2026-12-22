@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -849,6 +850,38 @@ class Bot:
         yield from self.wait_until(lambda: gs().get("ph") != "play" or gs().get("lv") != 3, 30, "the level to end")
 
 
+class Pace:
+    """Keeps the two copies' clocks together. Each runs as fast as it can, and how fast that is depends on whose window
+    is in front: a guest running at twice the host's speed can't carry a plank with it (or get anywhere near a real
+    game's timing). Whoever's ahead waits. The clocks are shared in a small file in the shots folder."""
+    GONE = 1e12
+
+    def __init__(self, shots, role):
+        import mmap
+        from panda3d.core import ClockObject
+        path = Path(shots) / "pace.bin"
+        if role == "host" or not path.exists():
+            path.write_bytes(struct.pack("dd", 0.0, 0.0))
+        self.file = open(path, "r+b")
+        self.mem = mmap.mmap(self.file.fileno(), 16)
+        self.i = 0 if role == "host" else 1
+        self.clock = ClockObject.getGlobalClock()
+        self.base = self.clock.getFrameTime() - self.other()    # the guest starts at the host's time
+
+    def other(self):
+        return struct.unpack_from("d", self.mem, 8 * (1 - self.i))[0]
+
+    def step(self):
+        now = self.clock.getFrameTime() - self.base
+        struct.pack_into("d", self.mem, 8 * self.i, now)
+        t = time.monotonic()
+        while 0.0 < self.other() < now - 2.5 * DT and time.monotonic() - t < 5.0:
+            time.sleep(0.001)
+
+    def done(self):
+        struct.pack_into("d", self.mem, 8 * self.i, self.GONE)
+
+
 def player(role, shots, size, fps):
     global FPS, DT
     FPS, DT = fps, 1.0 / fps
@@ -877,10 +910,12 @@ def player(role, shots, size, fps):
     said = ""
     ok = False
     lobby_shot = False
+    pace = Pace(shots, role)
     t0 = time.monotonic()
     try:
         while time.monotonic() - t0 < float(os.environ.get("COOPCHECK_LIMIT", "3000")):
             app.step()
+            pace.step()
             time.sleep(0.003)
             if role == "host" and not lobby_shot and g.coop is not None and g.coop.gs.get("ph") == "wait" \
                     and g.coop.t > 2.0:
@@ -924,6 +959,7 @@ def player(role, shots, size, fps):
     except Exception:
         import traceback
         traceback.print_exc()
+    pace.done()
     from ursina import held_keys
     held_keys["w"] = 0
     print(f"COOPCHECK {role}: {'OK' if ok else 'FAILED'}", flush=True)
