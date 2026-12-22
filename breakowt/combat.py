@@ -316,7 +316,13 @@ BOSS_STUCK = ["Dang it!", "C'mon, come OUT!", "Stupid... fork...", "Gimme a seco
               "Time out! TIME OUT! Cows don't respect time outs!"]
 BOSS_HURT = ["OW!", "Hey!", "That's my KIDNEY!", "Oof!", "Ow, my back!", "That's my GOOD knee!",
              "You tenderized me! That's MY move!"]
-BOSS_THROW = ["Catch!", "Here, have a BUCKET!", "Milk can! Fresh!", "Incoming!", "Have a feed bin! You love feed!"]
+# what he throws, and what he yells with it (by the thing: he used to offer you a feed bin and throw the radio)
+BOSS_THROW = {
+    "bucket": ["Here, have a BUCKET!", "Catch!"],
+    "rock": ["Have a ROCK! I got a whole FIELD of 'em!", "Incoming!"],
+    "radio": ["Want some MUSIC with that?", "I LOVED that radio!"],
+    "boot": ["That's my GOOD boot!", "Take a BOOT!"],
+}
 
 
 class ChuckBoss(Enemy):
@@ -533,14 +539,14 @@ class ChuckBoss(Enemy):
             self._face(p.x, p.z, dt, 10)
             f.pose = "throw"
             if self.t <= 0:
-                kind = random.choice(["bucket", "rock", "radio", "boot"])
+                kind = random.choice(list(BOSS_THROW))
                 # lead the target a little
                 tx = p.x + p.vx * 0.5 + random.uniform(-0.6, 0.6)
                 tz = p.z + p.vz * 0.5 + random.uniform(-0.6, 0.6)
                 self.thrown.append(Thrown(g, kind, (f.x, 1.8, f.z), (tx, 0, tz), flight=max(0.8, dist / 9)))
                 g.audio.play("whoosh", vol=0.7, pos=self.center(), rng=30)
                 if random.random() < 0.5:
-                    f.say(random.choice(BOSS_THROW), force=True)
+                    f.say(random.choice(BOSS_THROW[kind]), force=True)
                 self.throws += 1
                 if self.throws % 2 == 0:
                     self.state = "winded"

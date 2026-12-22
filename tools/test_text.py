@@ -1,0 +1,65 @@
+"""Every character the game's words use can be drawn in the fonts it picks, or is swapped for one that can. (Cooper
+Black, the titles' face on Windows, has no middle dot, so each day's card had an empty box in the middle of it.)"""
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+DAY = "Moo-nday  \u00b7  6 days until steak"
+
+
+class Face:
+    """A font with only these characters."""
+
+    def __init__(self, chars):
+        self.chars = chars
+
+    def getGlyph(self, code):
+        class Glyph:
+            @staticmethod
+            def getCharacter():
+                return code if chr(code) in self.chars else 0x25a1
+        return Glyph()
+
+
+class TextTest(unittest.TestCase):
+    def test_swaps_only_what_the_font_lacks(self):
+        from breakowt.ui import drawable
+        plain, dotted = Face("\u2022"), Face("\u00b7\u2022")
+        self.assertEqual(drawable(DAY, plain), "Moo-nday  \u2022  6 days until steak")
+        self.assertEqual(drawable(DAY, dotted), DAY)
+        self.assertEqual(drawable("plain words", plain), "plain words")
+        self.assertEqual(drawable("", plain), "")
+
+    def test_the_games_words_in_this_computers_fonts(self):
+        from panda3d.core import DynamicTextFont, Filename
+        from breakowt.engine.assets import FONT_CHOICES, FONT_SEARCH
+        from breakowt.ui import STAND_INS, drawable, font_has
+        used = set()
+        for f in (ROOT / "breakowt").glob("*.py"):
+            if f.name != "texgen.py":           # (signs are painted by PIL, in fonts of their own)
+                used |= {c for c in f.read_text(encoding="utf-8") if ord(c) > 126}
+        self.assertIn("\u00b7", used)
+        for role, names in FONT_CHOICES.items():
+            path = next((Path(d) / n for n in names for d in FONT_SEARCH if (Path(d) / n).exists()), None)
+            if path is None:
+                continue
+            font = DynamicTextFont(Filename.fromOsSpecific(str(path)), 0)
+            for c in used | set("".join(STAND_INS.values())):
+                bad = [x for x in drawable(c, font) if not font_has(font, x)]
+                self.assertFalse(bad, f"{path.name} ({role}) can't draw {c!r}")
+
+    def test_chuck_yells_about_what_he_throws(self):
+        from breakowt.combat import BOSS_THROW
+        for kind, lines in BOSS_THROW.items():
+            self.assertTrue(lines, kind)
+            for line in lines:
+                others = [k for k in (*BOSS_THROW, "milk can", "feed bin") if k != kind and k in line.lower()]
+                self.assertFalse(others, f"he throws a {kind} and yells {line!r}")
+
+
+
+if __name__ == "__main__":
+    unittest.main()

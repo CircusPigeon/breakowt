@@ -56,6 +56,11 @@ DIVE_LINES = ["WHOA!", "Not the TRACTOR!", "AAH! She's got no BRAKES!", "Who tau
               "That's MY tractor! I'm ON the payments!"]
 SUNDAY_CAUGHT = ["HEY! Was it YOU? Did YOU kill my freezer?!", "Back in the pasture! And STAY there! It's your BIG DAY!",
                  "Forty-seven! Of COURSE it's forty-seven!"]
+# the last charge: how far Chuck runs before he's on the cowbell, and how far past it she stands. He's 2.6 m long lying
+# down and her nose is 1.8 m in front of her, so anything under 4.4 has him land on her
+CHARGE_RUN = 2.2
+CHARGE_FALL = 4.7
+
 # Sunday, after the fuse: house (the freezer), the shed (the generator), then round the yard
 SUNDAY_PATROL = [
     ("go", (56, HOUSE_Y, 32.0), 2.6), ("go", (40, 0, 18), 2.6), ("go", (14, 0, -14), 2.6),
@@ -4062,13 +4067,17 @@ class DayScripts:
         g.ui.set_health(0, 0, False)
         f.boss = None
         f.scripted()
-        f.teleport((f.x, 0, f.z), f.yaw)
+        # room for all of him between the bell and her nose: he goes down his full length past it
+        cz = min(79.0, f.z + CHARGE_RUN + CHARGE_FALL)
+        f.teleport((max(-1.0, min(1.0, f.x)), 0, cz - CHARGE_RUN - CHARGE_FALL), 0)
         f.pose = "windup"
-        p.teleport(0, 0, min(79, f.z + 5.5), 180)
+        p.teleport(0, 0, cz, 180)
         p.look_at_point((f.x, 1.2, f.z))
-        g.cam_set((f.x + 4.5, 1.6, (f.z + p.z) / 2), ((f.x + p.x) / 2, 1.0, (f.z + p.z) / 2))
+        mid = (f.z + p.z) / 2 + 0.4         # (she's longer behind than he is)
+        g.cam_set((f.x + 6.4, 1.6, mid), ((f.x + p.x) / 2, 1.2, mid))
         yield from g.talk([("chuck", "RRRRAAAAAGH!")])
-        bx, bz = (f.x + p.x) / 2, (f.z + p.z) / 2
+        k = CHARGE_RUN / (CHARGE_RUN + CHARGE_FALL)
+        bx, bz = f.x + (p.x - f.x) * k, f.z + (p.z - f.z) * k
         bell = self.prop("bell", models.item_model("cowbell", position=(bx - 3, 0.9, bz), scale=1.4))
         if g.inv.has("cowbell"):
             g.inv.remove("cowbell")
@@ -4093,12 +4102,12 @@ class DayScripts:
         self.unlock_music()
         self.lock_hud_music(None, 0, 1.0)
         yield 1.5
-        p.teleport(f.x + 0.2, 0, f.z + 2.4, 180)
-        p.look_at_point((f.x, 0.4, f.z))
+        # she stays where she is, his hat at her nose
+        p.look_at_point((f.x, 0.4, f.z + 1.6))
         g.inv.select_key("shotgun")
         g.refresh_hotbar()
         p.hold("shotgun")
-        g.cam_set((f.x - 2.5, 0.9, f.z + 2.5), (f.x + 0.3, 0.5, f.z + 0.6))
+        g.cam_set((f.x + 2.5, 0.95, f.z - 1.3), (f.x + 0.3, 1.0, f.z + 2.9))       # past him, up at her
         yield from g.talk([
             ("chuck", "Okay. Okay. Easy, now. You're... you're just a cow."),
             ("chuck", "Cows don't know how to work a shotgun. Right? Cows don't THINK. That's the whole... that's "
@@ -4109,7 +4118,7 @@ class DayScripts:
         g.cutscene_end_now()
         g.cutscene_start(letterbox=True)
         g.player.frozen = True
-        p.look_at_point((f.x, 0.5, f.z))
+        p.look_at_point((f.x, 0.4, f.z + 1.6))
         yield from self.chuck_verdict()
         f.set_visible(False)
         g.player.frozen = False

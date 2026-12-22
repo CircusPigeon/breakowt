@@ -35,6 +35,7 @@ class Bot:
         self.g = g
         self.args = args
         self.frame = 0
+        self.last_charge = False
         self.plan = None
         self.plan_key = None
         self.errors = []
@@ -124,6 +125,21 @@ class Bot:
             g._advance = True
         self.app.step()
         self.frame += 1
+        if g.story.cur == "d7_boss" and g.farmer.pose == "fallen" and g.farmer.boss is None and g.farmer.visible:
+            self.check_last_charge()
+
+    def check_last_charge(self):
+        """Chuck's gone down for good on the cowbell: he's in front of the cow, not inside her, and when he talks she
+        looks down at his face, not out over the farm."""
+        g = self.g
+        a, b = g.farmer.model.getTightBounds(self.base.render)
+        c, d = g.player.body.getTightBounds(self.base.render)
+        if all(min(b[i], d[i]) - max(a[i], c[i]) > 0.02 for i in range(3)):
+            raise Stuck(f"Chuck's lying inside the cow: he reaches z {b[2]:.2f}, her nose is at {c[2]:.2f}")
+        goal = g._look_goal
+        if goal is not None and g.in_dialogue and g.ui.dlg_name.text == "Chuck" and goal[1] < 10:
+            raise Stuck(f"Chuck's on the ground and she's looking over him (pitch {goal[1]:.0f})")
+        self.last_charge = True
 
     # ------------------------------------------------------------------
     # actions (generators)
@@ -933,6 +949,8 @@ class Bot:
                 if last_key is not None:
                     secs = step_frames / FPS
                     print(f"  done {last_key:<12} {secs:6.1f}s game time", flush=True)
+                    if last_key == "d7_boss" and not self.last_charge:
+                        raise Stuck("Chuck's last fall never happened where it could be checked")
                 last_key = key
                 step_frames = 0
                 self.plan = self.plan_for(key) if key else None

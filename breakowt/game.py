@@ -980,6 +980,8 @@ class Game(Entity):
             hx = ent.x
             hz = ent.z
             hy = (ent.y if hasattr(ent, "y") else 0) + (1.6 if who == "chuck" else 1.35)
+            if getattr(ent, "pose", None) == "fallen":
+                hx, hy, hz = ent.model.head.world_position      # flat on the ground: down at his face, not over him
             dx, dz = hx - p.x, hz - p.z
             want_yaw = math.degrees(math.atan2(dx, dz))
             want_pitch = -math.degrees(math.atan2(hy - (p.y + p.cam_y), max(0.5, math.hypot(dx, dz))))

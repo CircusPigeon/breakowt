@@ -91,10 +91,25 @@ What's left:
 - Ethan's own playtest of the Dec 20 round.
 - The shed: Ethan wants the little tool shed moved onto the grass across from the barn, but said to leave it for
   now and come back to it ("leave the shed for now. We'll touch back on this later"). Nothing built yet.
-- The trailer (tools/trailer.py) and the site's clips were recorded before the Dec 20 round, so its co-op shots
-  show the old longer top-left list and the arrows at the screen's edge. Re-record if he wants them current.
 - Online co-op is tested on one machine (real host and guest over loopback, coopjoin, coopshopnet); joining
   across the internet (join codes, the router port forward in netfind.py) is tested only against a fake router.
+
+Round of Dec 21, night (branch trailer-real-fonts; NOT merged yet, ask him): the trailer and the page's pictures redone
+- **Record on Windows or a Mac, not in the cloud**: the last trailer was made on Linux, so every word was in DejaVu
+  (Chuck's handwriting too). tools/film.py does the video through PyAV (`pip install av`; no ffmpeg program needed).
+- Trailer: one text box at a time (his ask; the fuse box had two); the cow seen at the wheel and going through the gate
+  (his ask in October, lost since: shots `tractor` and `gate`, a stand-in on the seat); Moogenes and his lamp instead
+  of the drop bar; the plant's door from inside, under the EXIT sign; co-op nights under the real night sky. Cut points
+  of the story half are unchanged, so tools/trailer_audio.m4a still fits.
+- tools/siteclips.py makes the page's clips, stills and posters from the trailer's own shots (shots/plant.jpg aside).
+- Recording it showed four things wrong in the game, all fixed:
+  - Each day's card had an empty box in it on Windows: Cooper Black has no "·". ui.drawable swaps any character the
+    font hasn't got (STAND_INS). tools/test_text.py goes through every character in the source.
+  - Sunday's last charge: Chuck fell into the cow, and she stood inside him, her head out of the picture, for the talk
+    after. He has room now (days.CHARGE_RUN, CHARGE_FALL), and the talk looks up past him at her, under the sign.
+  - His lines from the ground had her looking out over the farm, at where his face would be if he stood (Game.say).
+  - He yelled "Have a feed bin!" and threw the radio. BOSS_THROW goes by the thing now. walkthrough checks the last
+    charge and where she looks (it fails on the old scene).
 
 Round of Dec 21, evening (branch coop-net-and-philosophers, merged to main Dec 21 on his "merge it into main once the checks pass"): network fixes, level 4's light, philosophers in co-op, stars
 - **The router's port** (netfind.PortOpener) could be left open: quitting the game while hosting never closed it

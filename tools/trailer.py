@@ -8,7 +8,7 @@ audio track, tools/trailer_audio.m4a, still lines up); then a moment of black, t
 
 How it works: the game runs on its fixed test clock (harness.boot: 30 frames a second, not wall time), so every
 run is the same. For each shot the walkthrough bot plays the story up to the scene with rendering switched off
-(fast), then rendering comes on and every frame goes straight into ffmpeg as raw pixels. Shots are cut together
+(fast), then rendering comes on and every frame goes straight into the encoder (film.py). Shots are cut together
 with the old trailer's fades (8 frames to and from black). Title cards are the game's own (UI.title_card).
 
     --only 4,5      record just these shots (by number, see trailer_scenes.ALL) into the work folder, no final cut
@@ -20,16 +20,15 @@ with the old trailer's fades (8 frames to and from black). Title cards are the g
 from __future__ import annotations
 
 import argparse
-import math
 import os
 import shutil
-import subprocess
 import sys
 import time as _time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import film  # noqa: E402
 import harness  # noqa: E402
 import walkthrough  # noqa: E402
 
@@ -81,16 +80,11 @@ class Director(walkthrough.Bot):
             k = max(2, int(os.environ.get("TRAILER_PREVIEW_FRAMES", "5")))
             self.prev_at = {round(j * (n - 1) / (k - 1)) for j in range(k)}
             return
-        path = self.out_dir / f"{name}.mkv"
-        self.enc = subprocess.Popen(
-            ["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}",
-             "-r", str(FPS), "-i", "-", "-vf", "vflip", "-c:v", "libx264", "-preset", "veryfast", "-crf", "12",
-             "-pix_fmt", "yuv420p", str(path)], stdin=subprocess.PIPE)
+        self.enc = film.Writer(self.out_dir / f"{name}.mkv", W, H, FPS)
 
     def end_clip(self):
         if self.enc is not None:
-            self.enc.stdin.close()
-            self.enc.wait()
+            self.enc.close()
             self.enc = None
         assert self.nframes == self.clip_len, (self.clip_name, self.nframes, self.clip_len)
         self.screen(False)
@@ -108,7 +102,7 @@ class Director(walkthrough.Bot):
         else:
             data = tex.getRamImageAs("RGBA")
             assert tex.getXSize() == W and tex.getYSize() == H, (tex.getXSize(), tex.getYSize())
-            self.enc.stdin.write(bytes(data))
+            self.enc.add(bytes(data))
         self.nframes += 1
 
     # ------------------------------------------------------------------ ticking
@@ -276,19 +270,7 @@ def cut(work, out):
     import trailer_scenes as scenes
     clips = [work / f"{num:02d}_{name}.mkv" for num, name, _ in scenes.ALL]
     lens = [n for _, _, n in scenes.ALL]
-    inputs, filt = [], []
-    for i, (c, n) in enumerate(zip(clips, lens)):
-        inputs += ["-i", str(c)]
-        filt.append(f"[{i}:v]trim=end_frame={n},setpts=PTS-STARTPTS,settb=1/{FPS},fade=t=in:s=0:n={FADE},"
-                    f"fade=t=out:s={n - FADE + 1}:n={FADE - 1}[v{i}]")
-    filt.append("".join(f"[v{i}]" for i in range(len(clips))) + f"concat=n={len(clips)}:v=1:a=0,settb=1/{FPS}[v]")
-    total = sum(lens)
-    audio = scenes.audio_filter(AUDIO, len(clips), total)
-    filt.append(audio["filter"])
-    cmd = ["ffmpeg", "-loglevel", "error", "-y", *inputs, *audio["inputs"], "-filter_complex", ";".join(filt),
-           "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "slow", "-crf", "22", "-pix_fmt", "yuv420p",
-           "-r", str(FPS), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)]
-    subprocess.run(cmd, check=True)
+    total = film.cut(list(zip(clips, lens)), scenes.soundtrack(AUDIO, sum(lens)), out, FADE)
     print(f"wrote {out} ({total / FPS:.2f} s)", flush=True)
 
 

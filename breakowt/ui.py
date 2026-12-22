@@ -152,6 +152,28 @@ def wrap_str(s, width):
     return "\n".join(out)
 
 
+# what to draw instead when a font hasn't got a character. Each stand-in is in every face in assets.FONT_CHOICES
+STAND_INS = {"\u00b7": "\u2022", "\u2014": "-", "\u2026": "...", "\u00b0": " deg"}
+_has_glyph: dict = {}
+
+
+def font_has(font, ch):
+    """Whether this loaded font can draw the character (Panda draws an empty box for one it can't)."""
+    key = (id(font), ch)
+    if key not in _has_glyph:
+        glyph = font.getGlyph(ord(ch))
+        _has_glyph[key] = glyph is not None and glyph.getCharacter() == ord(ch)
+    return _has_glyph[key]
+
+
+def drawable(s, font):
+    """The text with any character the font hasn't got swapped for its stand-in: Cooper Black, the titles' face on
+    Windows, has no middle dot, and every day's card has one ("Moo-nday  \u00b7  6 days until steak")."""
+    if font is None or not isinstance(s, str) or s.isascii():
+        return s
+    return "".join(c if ord(c) < 127 or c not in STAND_INS or font_has(font, c) else STAND_INS[c] for c in s)
+
+
 class WText(Text):
     """Text that re-wraps every time it is set (Ursina's wordwrap only applies once).
 
@@ -166,7 +188,8 @@ class WText(Text):
                getattr(self, "_line_height", 1), self.use_tags)
         if sig == getattr(self, "_wt_sig", None) and getattr(self, "raw_text", None) is getattr(self, "_wt_raw", 0):
             return
-        Text.text_setter(self, wrap_str(value, self._wrap_chars) if self._wrap_chars else value)
+        shown = drawable(value, getattr(self, "_font", None))
+        Text.text_setter(self, wrap_str(shown, self._wrap_chars) if self._wrap_chars else shown)
         self._wt_sig, self._wt_raw = sig, self.raw_text
 
     text = property(Text.text_getter, _set_wrapped)

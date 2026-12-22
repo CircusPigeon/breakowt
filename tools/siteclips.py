@@ -1,28 +1,28 @@
-"""Record the short looping clips for the Breakowt page on Ethan's site (projects/breakowt/clips/), from the game
-itself, with the trailer's machinery (tools/trailer.py's Director: the walkthrough bot plays with the screen off,
-then every frame goes to ffmpeg).
+"""The clips and stills on the Breakowt page of Ethan's site (projects/breakowt/clips and shots), from the game itself.
 
-    xvfb-run -a -s "-screen 0 1600x900x24" python -B tools/siteclips.py OUT_DIR [tractor ...]
+    python -B tools/trailer.py OUT.mp4 --work WORK          first: most of them are cut from the trailer's shots
+    python -B tools/siteclips.py OUT_DIR --trailer WORK     clips/NAME.mp4 and .jpg, shots/NAME.jpg, the posters
+    python -B tools/siteclips.py OUT_DIR tractor note       just these (they're recorded here, not cut)
 
-Each clip comes out as OUT_DIR/NAME.mp4 (960x540, 30 fps, 4 s, muted, made to loop) and OUT_DIR/NAME.jpg, the
-poster the page shows before it plays (a frame from the middle of the clip, so it shows what the clip is of).
+Clips are 960x540 at 30 fps (the hero's 1280x720), silent, made to loop; the .jpg is the poster the page shows before
+one plays, a frame from its middle. Record on a machine with the game's own fonts (Windows or a Mac): in the cloud the
+words come out in DejaVu, and Chuck's handwriting isn't handwriting.
 
-Clips:
-    tractor   Sunday before sunrise: the cow at the wheel of Chuck's tractor, up the drive past the barn toward
-              the gate, from a camera following behind and to one side, so the tractor is in the picture. (The
-              old clip was the driver's own view: on its poster you saw only the drive and the grass, and it was
-              recorded on a build that flickered from frame to frame.)
+Recorded here:
+    tractor   Sunday before sunrise: the cow at the wheel of Chuck's tractor, up the drive past the barn
+    charge    Chuck running at the stopped tractor with his pitchfork
+    note      Chuck's planner; planner: COWS.XLS on his computer; email: the reply to Dale (documents, close up)
 """
 from __future__ import annotations
 
 import math
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import film  # noqa: E402
 import harness  # noqa: E402
 import trailer  # noqa: E402
 import trailer_scenes as scenes  # noqa: E402
@@ -31,66 +31,19 @@ FPS = trailer.FPS
 DT = 1.0 / FPS
 N = 120             # 4 s
 
+# name: (the trailer's shot, first frame, frames); a few frames in from the shot's ends, clear of its cuts
+CUTS = {"aerial": ("aerial", 3, 111), "rooster": ("cluckydides", 3, 111), "herd": ("archimoodes", 3, 111),
+        "grass": ("moohole", 2, 54), "chuck": ("boss", 62, 46), "dive": ("charge", 104, 66),
+        "pickup": ("herd_out", 3, 165), "truck": ("dusk_truck", 3, 111)}
+BIG = {"aerial": (1280, 720)}
+# name: (the trailer's shot, the frame)
+STILLS = {"coop-trough": ("coop_trough", 40), "coop-breaker": ("coop_button", 25), "coop-cut": ("coop_cut", 6),
+          "coop-legup": ("coop_legup", 58), "coop-lamp": ("coop_lamp", 60), "coop-door": ("coop_door", 60),
+          "fight": ("boss", 155)}
+
 
 def c_tractor(d, clip):
-    from breakowt.game import aim_camera
-    from ursina import camera
-    g = d.g
-    scenes.on_day(d, 7, "d7_tractor")
-    d.drive(lambda: g.story.cur == "d7_tractor" and d.ready(), 600, "the tractor step")
-    # the bot climbs into the loft, drops into the tractor and drives out (one drive() call: a second one would
-    # start the bot's plan for the step over). Chuck runs for the tractor, dives out of its way and hauls you off
-    # if it stalls by him: the moment the cow's in the seat he's parked out of sight behind the farmhouse, lying
-    # down (the tractor step leaves a fallen Chuck alone). Roll once it's on the drive heading north, at speed.
-    f = g.farmer
-    parked = []
-
-    def on_drive():
-        v = g.vehicle
-        if v is not None and not parked:
-            parked.append(1)
-            f.teleport((70.0, 0.0, 48.0))
-            f.path, f.path_saved = [], []
-            f.state, f.fall_timer = "fallen", 1e9
-            f.set_visible(False)
-        return v is not None and v.z > -12.0 and abs(v.x - 1.5) < 2.5 and v.speed > 3.0
-    d.drive(on_drive, 600, "the tractor on the drive")
-    from breakowt import models
-    from ursina import destroy
-    from ursina import scene
-    scenes.hide_ui(g)
-    # the camera comes off the seat by hand: Game.cam_detach would also take the controls away from the bot
-    camera.parent = scene
-    g.player.snout.enabled = False
-    if g.player.held:
-        g.player.held.enabled = False
-    tr = g.vehicle
-    sm = {"p": None}
-    # the game never shows the driver (you're in first person, the camera on the seat): a stand-in cow on the seat
-    cow = models.CowModel(hide="hide_brown", tag="tag_47", bell=True, pupils=[(0, 0), (0, 0)])   # as Player.body
-
-    def each(i):
-        # no exhaust puffs: from just behind and above the stack they fill the top of the frame
-        for pf in tr.puffs:
-            pf.remove()
-        tr.puffs = []
-        sx, sy, sz = tr.seat.world_position
-        cow.position = (sx, sy - 1.3, sz)
-        cow.rotation_y = tr.yaw
-        cow.animate(DT, 0.0, None)
-        if i % 30 == 0:
-            print(f"   [{i}] tractor ({tr.x:.1f},{tr.z:.1f}) yaw {tr.yaw:.0f} speed {tr.speed:.1f}", flush=True)
-        yaw = math.radians(tr.yaw)
-        fx, fz = math.sin(yaw), math.cos(yaw)
-        rx, rz = fz, -fx                                    # to the tractor's right
-        want = (tr.x - fx * 8.0 + rx * 2.2, 2.9, tr.z - fz * 8.0 + rz * 2.2)
-        p = sm["p"]
-        p = want if p is None else tuple(p[j] + (want[j] - p[j]) * 0.18 for j in range(3))
-        sm["p"] = p
-        camera.position = p
-        aim_camera((tr.x + fx * 5.0, 1.3, tr.z + fz * 5.0))
-    d.roll(clip, N, each, bot=True)
-    destroy(cow)
+    scenes.s_tractor(d, clip, N)
 
 
 def c_charge(d, clip):
@@ -148,14 +101,75 @@ def c_charge(d, clip):
     destroy(cow)
 
 
+def document(d, day, title, out, crop=None):
+    """One of the game's documents, open on screen. crop: (x, y, width, height, the picture's size), of the window."""
+    g = d.g
+    got = []
+    orig = g.ui.show_document
+
+    def show(t, *a, **k):
+        got.append(t)
+        return orig(t, *a, **k)
+    g.ui.show_document = show
+    d.start_day(day)
+    d.drive(lambda: g.ui.modal == "document" and got and title in got[-1], 1200, title)
+    scenes.hide_ui(g)
+    d.screen(True)
+    for _ in range(12):
+        d.rec_tick()
+    import numpy as np
+    from PIL import Image
+    tex = d.app.win.getScreenshot()
+    a = np.frombuffer(bytes(tex.getRamImageAs("RGB")), np.uint8).reshape(tex.getYSize(), tex.getXSize(), 3)[::-1]
+    im = Image.fromarray(a)
+    im.save(d.out_dir / f"{Path(out).stem}.png")
+    d.screen(False)
+    g.ui.show_document = orig
+    size = (960, 540)
+    if crop:
+        x, y, w, h, size = crop
+        im = im.crop((x, y, x + w, y + h))
+    film.picture(im, out, size)
+
+
 CLIPS = {"tractor": c_tractor, "charge": c_charge}
+# Chuck's screen: the window's whole width, down to a little past its words
+SCREEN = (306, 44, 988, 556, (960, 540))
+DOCS = {"note": (1, "Chuck's planner", (372, 66, 650, 772, (630, 748))), "planner": (5, "COWS.XLS", SCREEN),
+        "email": (5, "Mail - Reply", SCREEN)}
+
+
+def from_trailer(work, out):
+    num = {name: f"{n:02d}_{name}.mkv" for n, name, _ in scenes.ALL}
+    for name, (shot, at, n) in CUTS.items():
+        film.small(work / num[shot], out / "clips" / f"{name}.mp4", at, n, BIG.get(name, (960, 540)))
+        print(f"   clips/{name}.mp4", flush=True)
+    # the trailer's poster (nothing in the middle, where the play button goes), and the picture links to the page show
+    film.picture(next(film.frames(work / num["gate"], 82, 1)), out / "trailer.jpg", (1600, 900))
+    im = next(film.frames(work / num["tractor"], 62, 1)).to_image()
+    film.picture(im.crop((0, 30, im.width, 30 + im.width * 630 // 1200)), out / "og.jpg", (1200, 630))
+    print("   trailer.jpg, og.jpg", flush=True)
+    for name, (shot, at) in STILLS.items():
+        film.picture(next(film.frames(work / num[shot], at, 1)), out / "shots" / f"{name}.jpg")
+        print(f"   shots/{name}.jpg", flush=True)
 
 
 def main():
-    out = Path(sys.argv[1]).resolve()
-    names = sys.argv[2:] or list(CLIPS)
+    args = sys.argv[1:]
+    cutting = None
+    if "--trailer" in args:
+        i = args.index("--trailer")
+        cutting = Path(args[i + 1]).resolve()
+        del args[i:i + 2]
+    out = Path(args[0]).resolve()
+    names = args[1:] or ([] if cutting else list(CLIPS) + list(DOCS))
+    for sub in ("clips", "shots", "work"):
+        (out / sub).mkdir(parents=True, exist_ok=True)
+    if cutting:
+        from_trailer(cutting, out)
+    if not names:
+        return 0
     work = out / "work"
-    work.mkdir(parents=True, exist_ok=True)
     saves = work / "saves"
     shutil.rmtree(saves, ignore_errors=True)
     import os
@@ -171,17 +185,15 @@ def main():
     g.story.apply_world_flags = no_eyes
     g.farmer.detect = False
     for name in names:
-        print(f"clip {name}", flush=True)
+        print(f"{name}", flush=True)
         scenes.seed_all(100)
+        if name in DOCS:
+            day, title, crop = DOCS[name]
+            document(d, day, title, out / "shots" / f"{name}.jpg", crop)
+            continue
         CLIPS[name](d, name)
-        src = work / f"{name}.mkv"
-        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(src), "-vf", "scale=960:540:flags=lanczos",
-                        "-an", "-c:v", "libx264", "-preset", "slow", "-crf", "23", "-pix_fmt", "yuv420p",
-                        "-movflags", "+faststart", str(out / f"{name}.mp4")], check=True)
-        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", f"{N / 2 / FPS:.3f}", "-i", str(src),
-                        "-frames:v", "1", "-vf", "scale=960:540:flags=lanczos", "-q:v", "3",
-                        str(out / f"{name}.jpg")], check=True)
-        print(f"   wrote {out / (name + '.mp4')}", flush=True)
+        film.small(work / f"{name}.mkv", out / "clips" / f"{name}.mp4")
+    print("done", flush=True)
     return 0
 
 
