@@ -95,14 +95,42 @@ def fade(a, into=0.0, out=0.0):
     return a
 
 
+def splice(a, start, end, over=0.02):
+    """The sound without the stretch from start to end (seconds), the two sides crossfaded over a moment."""
+    i, j, k = round(start * RATE), round(end * RATE), round(over * RATE)
+    up = np.sqrt(np.linspace(0, 1, k, dtype=np.float32))
+    return np.concatenate([a[:, :i], a[:, i:i + k] * up[::-1] + a[:, j:j + k] * up, a[:, j + k:]], axis=1)
+
+
+BLINK = 3.0
+
+
+def blinks(path, start=0, n=None):
+    """Frames that are unlike the one before and the one after, when the frames round them hardly change: [(frame, how
+    many times more than those)]. One in a shot is a flicker to whoever's watching."""
+    d, last = [], None
+    for f in frames(path, start, n):
+        g = f.reformat(320, 180, format="gray").to_ndarray().astype(np.int16)
+        if last is not None:
+            d.append(float(np.abs(g - last).mean()))
+        last = g
+    out = []
+    for i in range(1, len(d)):
+        near = d[max(0, i - 9):i - 1] + d[i + 1:i + 9]
+        k = min(d[i - 1], d[i]) / max(0.3, float(np.median(near)))
+        if k >= BLINK:
+            out.append((start + i, round(k, 1)))
+    return out
+
+
 def cut(clips, audio, path, fade_n, crf=22, preset="slow", fps=FPS):
-    """clips: [(file, frames)], each fading in from black and out to it over fade_n frames; audio: samples."""
+    """clips: [(file, first frame, frames)], each fading in from black and out to it over fade_n frames; audio: samples."""
     with av.open(str(path), "w", options={"movflags": "+faststart"}) as out:
         vs = au = None
         at = 0
-        for src, n in clips:
+        for src, first, n in clips:
             got = 0
-            for i, f in enumerate(frames(src, 0, n)):
+            for i, f in enumerate(frames(src, first, n)):
                 if vs is None:
                     vs = _video(out, f.width, f.height, crf, preset, fps)
                     au = out.add_stream("aac", rate=RATE, layout="stereo")

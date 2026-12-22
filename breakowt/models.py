@@ -94,6 +94,13 @@ def part(parent, mb: MeshBuilder, texture="atlas", **kw):
 # cows
 # --------------------------------------------------------------------------
 
+def talk_nod(left):
+    """A talking cow's nod, in degrees, with `left` seconds of talking to go. It dies away over the last of them and
+    ends level (it used to run one frame past the end and jump back)."""
+    left = max(0.0, left)
+    return math.sin(left * 18) * 8 * min(1.0, left / 0.3)
+
+
 class CowModel(Entity):
     def __init__(self, hide="hide_bw", bull=False, horns=False, tag="tag_blank", acc=(), scale_=1.0,
                  bell=False, pupils=None, parent=None, **kw):
@@ -470,7 +477,7 @@ class CowModel(Entity):
         nod = 0.0
         if self.talk_t > 0:
             self.talk_t -= dt
-            nod = math.sin(self.talk_t * 18) * 8
+            nod = talk_nod(self.talk_t)
         rx = self.graze * 45 + nod + self.head_pitch_extra + math.sin(self.t * 1.3) * 2
         if getattr(self, "ears", None):
             rx += math.cos(self.phase * 2) * 4.5 * walk_k   # head bobs with each step

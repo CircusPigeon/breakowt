@@ -2,8 +2,8 @@
 
     xvfb-run -a -s "-screen 0 1600x900x24" python -B tools/trailer.py OUT.mp4
 
-The first part recreates the old hand-made trailer shot for shot (same scenes, same order, same cut points, so its
-audio track, tools/trailer_audio.m4a, still lines up); then a moment of black, the co-op half to its own music
+The first part recreates the old hand-made trailer shot for shot as far as the boss (same scenes, same order, same cut
+points, so its audio track, tools/trailer_audio.m4a, still lines up), and stops there, before the ending; then a moment of black, the co-op half to its own music
 (trailer_scenes.COOP_MUSIC), and the end card.
 
 How it works: the game runs on its fixed test clock (harness.boot: 30 frames a second, not wall time), so every
@@ -37,7 +37,7 @@ FPS = 30
 DT = 1.0 / FPS
 FADE = 8                       # frames to and from black at each cut, as in the old trailer
 AUDIO = HERE / "trailer_audio.m4a"
-OLD_LEN = 1933                 # the old trailer's last frame before its end card (64.43 s)
+OLD_BOSS = 1418                # the frame the old trailer's boss fight started on (47.27 s)
 END_CARD = 125                 # the end card's frames (4.17 s), as long as the old one
 
 
@@ -239,8 +239,8 @@ def main():
 
 def record(work, only, preview):
     import trailer_scenes as scenes
-    old = sum(n for num, _, n in scenes.ALL if num < scenes.COOP_FIRST)
-    assert old == OLD_LEN and scenes.ALL[-1][2] == END_CARD, "the recreated part must keep the old cut points"
+    old = sum(n for num, _, n in scenes.ALL if num < 17)
+    assert old == OLD_BOSS and scenes.ALL[-1][2] == END_CARD, "the recreated part must keep the old cut points"
     t0 = _time.time()
     # a save folder of its own, empty every run: the same Moo-dals, clovers and stock each time
     saves = work / "saves"
@@ -270,9 +270,10 @@ def record(work, only, preview):
 
 def cut(work, out):
     import trailer_scenes as scenes
-    clips = [work / f"{num:02d}_{name}.mkv" for num, name, _ in scenes.ALL]
-    lens = [n for _, _, n in scenes.ALL]
-    total = film.cut(list(zip(clips, lens)), scenes.soundtrack(AUDIO, sum(lens)), out, FADE)
+    clips = [(work / f"{num:02d}_{name}.mkv", at, n) for num, name, at, n in scenes.used()]
+    odd = [(c.stem, i, k) for c, at, n in clips for i, k in film.blinks(c, at, n)]
+    assert not odd, f"frames unlike the ones on both sides (a flicker): {odd}"
+    total = film.cut(clips, scenes.soundtrack(AUDIO, sum(n for _, _, n in clips)), out, FADE)
     print(f"wrote {out} ({total / FPS:.2f} s)", flush=True)
 
 

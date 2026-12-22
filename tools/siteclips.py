@@ -11,6 +11,7 @@ words come out in DejaVu, and Chuck's handwriting isn't handwriting.
 Recorded here:
     tractor   Sunday before sunrise: the cow at the wheel of Chuck's tractor, up the drive past the barn
     charge    Chuck running at the stopped tractor with his pitchfork
+    telephone the herd lying down to wait for a rooster
     note      Chuck's planner; planner: COWS.XLS on his computer; email: the reply to Dale (documents, close up)
 """
 from __future__ import annotations
@@ -33,8 +34,8 @@ N = 120             # 4 s
 
 # name: (the trailer's shot, first frame, frames); a few frames in from the shot's ends, clear of its cuts
 CUTS = {"aerial": ("aerial", 3, 111), "rooster": ("cluckydides", 3, 111), "herd": ("archimoodes", 3, 111),
-        "grass": ("moohole", 2, 54), "chuck": ("boss", 62, 46), "dive": ("charge", 104, 66),
-        "pickup": ("herd_out", 3, 165), "truck": ("dusk_truck", 3, 111)}
+        "grass": ("moohole", 2, 54), "chuck": ("boss", 62, 46), "wake": ("moocrates", 3, 111),
+        "truck": ("dusk_truck", 3, 111)}
 BIG = {"aerial": (1280, 720)}
 # name: (the trailer's shot, the frame)
 STILLS = {"coop-trough": ("coop_trough", 40), "coop-breaker": ("coop_button", 25), "coop-cut": ("coop_cut", 6),
@@ -101,6 +102,23 @@ def c_charge(d, clip):
     destroy(cow)
 
 
+def c_telephone(d, clip):
+    """Saturday: the herd's heard half a message ("Sunday, at dawn. Wait for the rooster."), and lies down to wait."""
+    g = d.g
+    scenes.on_day(d, 6, "d6_prep")
+    d.drive(lambda: g.story.cur == "d6_prep" and d.ready(), 300, "Saturday morning")
+    d.plan = None
+    for _ in d.telephone(("Cassandra",)):
+        d.tick()
+        if scenes.says(d, "we've waited for the rooster"):
+            break
+    scenes.hide_ui(g)
+    d.adv_after = 0.9
+    d.idle_frames(30)       # the last moos over their heads have faded
+    d.roll(clip, 105)
+    d.adv_after = None
+
+
 def document(d, day, title, out, crop=None):
     """One of the game's documents, open on screen. crop: (x, y, width, height, the picture's size), of the window."""
     g = d.g
@@ -132,7 +150,7 @@ def document(d, day, title, out, crop=None):
     film.picture(im, out, size)
 
 
-CLIPS = {"tractor": c_tractor, "charge": c_charge}
+CLIPS = {"tractor": c_tractor, "charge": c_charge, "telephone": c_telephone}
 # Chuck's screen: the window's whole width, down to a little past its words
 SCREEN = (306, 44, 988, 556, (960, 540))
 DOCS = {"note": (1, "Chuck's planner", (372, 66, 650, 772, (630, 748))), "planner": (5, "COWS.XLS", SCREEN),

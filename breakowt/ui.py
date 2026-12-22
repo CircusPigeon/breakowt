@@ -272,6 +272,15 @@ def txt(parent, s, x, y, scale=1.0, col=CREAM, origin=(-0.5, 0.5), wrap=None, fo
     return t
 
 
+BANNER_T = 4.2      # seconds a Moo-dal's banner is up
+
+
+def banner_y(left):
+    """Where a Moo-dal's banner is with `left` seconds to go: it drops into place over the first 0.3. (It used to be
+    made in place, so it showed there for one frame before it dropped in.)"""
+    return 0.2 + max(0.0, left - (BANNER_T - 0.3)) * 0.4
+
+
 class UI:
     def __init__(self, g, fonts):
         global YELLOW_FONT
@@ -1260,7 +1269,7 @@ class UI:
             self._banner = None
             return
         name, desc, reward = q.pop(0)
-        e = Entity(parent=self.root, position=(0, 0.2, -0.05))
+        e = Entity(parent=self.root, position=(0, banner_y(BANNER_T), -0.05))
         w = 0.78
         Entity(parent=e, model=Quad(radius=0.02, aspect=w / 0.13), scale=(w, 0.13), color=C(0.1, 0.08, 0.05, 0.9))
         Entity(parent=e, model=Quad(radius=0.02, aspect=w / 0.13), scale=(w + 0.008, 0.138), color=BRASS, z=0.01)
@@ -1269,7 +1278,7 @@ class UI:
         txt(e, desc, 0, -0.025, 0.78, DIM, origin=(0, 0), wrap=90)
         if reward:
             txt(e, f"+{reward} Golden Clover{'s' if reward > 1 else ''}", 0, -0.052, 0.8, BRASS, origin=(0, 0))
-        self._banner = [e, 4.2]
+        self._banner = [e, BANNER_T]
 
     def _update_banner(self, dt):
         b = getattr(self, "_banner", None)
@@ -1277,7 +1286,7 @@ class UI:
             return
         b[1] -= dt
         e = b[0]
-        e.y = 0.2 + max(0.0, b[1] - 3.9) * 0.4
+        e.y = banner_y(b[1])
         e.enabled = self.modal is None
         if b[1] <= 0:
             destroy(e)
