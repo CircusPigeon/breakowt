@@ -1437,7 +1437,7 @@ class Game(Entity):
             if self.log:
                 self.log.hint(getattr(self.story, "hint_level", 1), h)
             self.audio.play(f"moo_cowleen_short_{random.randrange(2)}", vol=0.5, group="voice")
-            self.ui.popup_sub("Moocrates' voice in your head: " + h, 7)
+            self.ui.popup_sub("Moocrates' voice in your head: " + h, max(7, 1.5 + len(h) * 0.055))
 
     def _modal_input(self, key):
         ui = self.ui

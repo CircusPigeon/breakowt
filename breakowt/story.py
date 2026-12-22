@@ -905,11 +905,7 @@ class Story(DayScripts):
 
     def hint(self):
         fn = self._hook("hint")
-        if fn:
-            h = fn()
-            if h:
-                return h
-        h = self.hint_text
+        h = (fn() if fn else None) or self.hint_text
         if isinstance(h, (tuple, list)):
             # tiered: a nudge first, then (asked again) more of the answer
             lvl = min(getattr(self, "hint_level", 0), len(h) - 1)

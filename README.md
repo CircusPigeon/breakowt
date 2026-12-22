@@ -109,6 +109,17 @@ In the tractor: W/S throttle, A/D steer.
 - **Shop purchases survive restarting a checkpoint.** Shells and coffee belong to the current playthrough;
   coffee lasts until the next day. Equipment still carries into later playthroughs.
 
+## Watching someone else play
+
+```
+python main.py --playtest
+```
+
+The game keeps notes while they play: how long each part took, when they asked for a hint, where Chuck caught
+them, and what they were doing when they stopped. It's one text file per sitting, in
+**Documents\My Games\BREAKOWT\playtests**. The notes stay on that computer and nothing is sent anywhere. The title
+screen says when it's on.
+
 ## Where your data lives
 
 Saves, settings, Moo-dals, screenshots and the generated sounds and textures all live outside the game
@@ -129,6 +140,18 @@ folder, in **Documents\My Games\BREAKOWT** (on Linux or macOS without a Document
   runs again, and try `python main.py --windowed`. Updating your graphics driver can also help.
 - **Choppy:** Settings, then Graphics, then Low.
 - **The mouse doesn't turn the camera:** click inside the game window once so it has focus.
+
+## Making a copy that needs no Python
+
+```
+python -m pip install pyinstaller
+python tools/build_app.py
+```
+
+That makes `dist/BREAKOWT` with `BREAKOWT.exe` in it, about 260 MB. Zip the folder to share it. It isn't signed, so
+the first time, Windows may say it protected your PC: click **More info**, then **Run anyway**.
+`BREAKOWT.exe --selftest some-folder` checks that the copy works on a computer and writes down what happened. A Mac
+app has to be built on a Mac (see `MAC.md`), and nobody has tried that yet.
 
 ## For developers
 

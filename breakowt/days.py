@@ -3333,14 +3333,7 @@ class DayScripts:
 
     def day6(self):
         yield from self.step("d6_wake", self.d6_wake)
-        yield from self.step("d6_prep", self.d6_prep, hint=(
-            "What's the tractor still missing? What makes a floor across bars? And the herd: each of those cows gets "
-            "the message wrong in her own way. Whose mistake would undo whose?",
-            "Spark plug: in the tractor, in the barn. Planks: two from the lumber pile south of the shed, and the "
-            "board you knocked out of the shed wall on Tuesday (it's still on the shed floor). Carry them to the "
-            "cattle grid at the main gate. Herd: Hermes lies, so send it through Cassandra too: whatever she says, they "
-            "believe the opposite. Zeno stops halfway, so send it through Sisyphus as well, who says it all twice. "
-            "Leave Narcissus out of it."))
+        yield from self.step("d6_prep", self.d6_prep)      # (its hint is about whatever's still to do)
         yield from self.step("d6_night", self.d6_night, hint=(
             "Where does a man who never gets out of bed keep a key? And what wakes a sleeping farmer?",
             "The cabinet key's in the nightstand by Chuck's bed; the gun cabinet is in the office. Sneak (C) the "
@@ -3395,6 +3388,23 @@ class DayScripts:
             self.mark((22, 1, "Tractor"), (0, 82.5, "Cattle grid"), None if phone.done else phone.holder_spot())
         phone = self.phone = telephone.Telephone(self, refresh)
         refresh()
+
+        def hint():
+            left = []
+            if not self.done("sparkplug_in"):
+                left.append(("What's the tractor still missing?", "The spark plug goes in the tractor, in the barn."))
+            if planks["n"] < 3:
+                left.append(("What makes a floor across bars?",
+                             "Two planks from the lumber pile south of the shed, and the board you knocked out of the "
+                             "shed wall on Tuesday (it's still on the shed floor). Carry them to the cattle grid at "
+                             "the main gate."))
+            if not phone.done:
+                left.append(("Those cows each get the message wrong in their own way. Whose mistake would undo whose?",
+                             "Hermes lies, so send it through Cassandra as well: whatever she says, they believe the "
+                             "opposite. Zeno stops halfway, so send it through Sisyphus too, who says it all twice. "
+                             "Leave Narcissus out of it."))
+            return [" ".join(q for q, _ in left)] + [a for _, a in left] if left else None
+        self.hook("hint", hint)
 
         def plug(gg):
             gg.inv.remove("sparkplug")
@@ -3933,6 +3943,8 @@ class DayScripts:
             f.set_tool(None)
             f.set_routine(SUNDAY_PATROL)
             g.stats["caught"] = g.stats.get("caught", 0) + 1
+            if g.log:
+                g.log.caught("on the tractor")
             yield from g.fade_in(0.8)
             g.cutscene_end_now()
             g.examine("Chuck dragged you off the seat by the ear and marched you back to the pasture. He's still out "

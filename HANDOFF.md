@@ -38,6 +38,30 @@ rounds below, newest first). This file tracks what the game is now.
 - [x] Ending + epilogue cards (the player asked for no credits roll)
 - [x] Automated walkthrough test: every day passes (`tools/walkthrough.py`)
 
+### Round of Dec 21, late (branch `dale-telephone-download`): Saturday's telephone, Dale, playtest notes, a Windows build
+Ethan asked what I'd change, then "Do all of it", then "You can merge once its done, just check to make sure no bugs".
+- **Saturday: telephone** (`telephone.py`; it was "talk to five cows"). Nobody believes you, so the plan goes from
+  Hermes to Zeno through whichever cows you pick. Hermes tells the opposite; the herd believes the opposite of
+  Cassandra; Sisyphus says it all twice; Narcissus puts himself where the tractor was; Zeno only passes on the first
+  half. Two of the 16 routes work (Cassandra and Sisyphus, either order). Every wrong one has its own scene, then
+  back to Hermes. State: `flags["phone"]`; old saves with five cows told count as done. The rules are pure functions.
+- **Dale's email** (Friday, `dale_cancelled`) now decides Sunday (`dale.py`). Answered: Dale turns up at six, furious
+  about the raisins, and has Chuck pinned in the yard until the tractor starts; he throws the potato salad in the
+  fight. Left alone: he's early, hungry, and parked across the gate: ram the truck flat out, back up, ram it again
+  (a slow nudge only dents it; how far it's moved survives Chuck pulling you off). The epilogue's line about him
+  follows. trailer.py and siteclips.py play Sunday with the email answered.
+- **`--playtest`** (`playtest.py`): notes on where a player gets stuck, a text file in `playtests/` next to `saves/`.
+  Off unless asked for, and local only. `g.log` is None otherwise.
+- **Windows build**: `tools/build_app.py --out DIR` (PyInstaller, a folder, unsigned) with an icon and the commit in
+  `build_id.txt`. `--selftest DIR` (`selftest.py`) proves a copy works: run it with a new home folder and nothing but
+  Windows on the PATH. The first launch took about 90 s here making the sounds. With no console, what the game prints
+  goes to `log.txt` next to `saves/`. Not on a Mac yet.
+- Fixed on the way: Chuck could stop just short of a parked tractor he'd run at head on and stand there for good
+  (`TRACTOR_REACH`; chuckchase checks every side now); an effect a script had removed got one more update and could
+  crash the day (`Story.update`); the graphics check goes by an exit code, not printed text (`gpuprobe.PASSED`).
+- Tests: tools/weekendcheck.py (wrong, right, argue, angry, hungry: pictures of every new scene), test_telephone.py,
+  test_playtest.py; `walkthrough.py --dale reply|leave`.
+
 ### Final round, December 19 (branch `l1-cutters-compass`, NOT merged to main)
 Ethan's rules: ask him before merging to `main`; fix causes intentionally, never find-and-replace; every
 change gets an automated check; look at your own screenshots for visual errors before reporting (bots alone

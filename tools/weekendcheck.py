@@ -38,12 +38,21 @@ class Check:
         self.out.mkdir(parents=True, exist_ok=True)
         os.environ.setdefault("BREAKOWT_SAVE_DIR", str(self.out / "saves"))
         self.app, self.g = harness.boot(size=(960, 540))
+        from breakowt.playtest import Log
+        self.g.log = Log(self.out / "playtests")        # the --playtest notes, on a real run
         a = Args()
         a.dale = dale
         self.bot = Bot(self.app, self.g, a)
         self.n = 0
         self.seen = set()
         self.last_line = None
+
+    def noted(self, *what):
+        self.g.log.write()
+        text = self.g.log.path.read_text(encoding="utf-8")
+        for w in what:
+            if w not in text:
+                raise Stuck(f"the playtest notes don't say {w!r}: {self.g.log.path}")
 
     def picture(self, name):
         from breakowt.engine.boot import screenshot
@@ -150,6 +159,12 @@ def wrong(c):
         for h in g.herd:
             if h.name in tel.SPOTS and h.name != tel.LAST and h.lie:
                 raise Stuck(f"{h.name} was left lying down")
+    for n in range(4):
+        g.show_hint()
+        c.drive(bot.wait(0.3))
+        c.picture(f"hint{n + 1}")
+    c.noted("starts d6_prep", "telephone: Hermes, Cassandra, Zeno: wait", "telephone: Hermes, Zeno: fence",
+            "hint (1): What's the tractor", "hint (2): The spark plug", "hint (4): Hermes lies", "4 hints")
 
 
 def right(c):
@@ -314,6 +329,7 @@ def hungry(c):
         raise Stuck("shoving the truck out of the way isn't getting away: you still have to drive out")
     c.drive(plan)
     showdown(c, False)
+    c.noted("caught by Chuck on the tractor", "finishes d7_tractor after", "1 x caught")
 
 
 def main():
