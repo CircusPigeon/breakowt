@@ -39,9 +39,9 @@ ditto -c -k --keepParent dist/BREAKOWT.app BREAKOWT-mac.zip
 
 ## Check these first on the Mac
 
-- **The cowshed roof, on Apple Silicon.** In the self-test's pictures a big triangle of it is missing (you wake up under
-  open sky), and on Sunday part of the floor. Not on Intel. It may only be the software renderer GitHub's Macs draw
-  with: look up when the game starts.
+- **The cowshed roof, on Apple Silicon.** In the self-test's pictures a big triangle of it is missing. That's the
+  software renderer GitHub's Macs draw with, which an ordinary Mac doesn't use: it leaves the same holes in one
+  plain white sheet with none of the game in it. Still, look up when the game starts.
 - **Mouse look.** Ursina locks the mouse differently on macOS; if turning feels stuck or jumpy, that's
   the thing to fix.
 - **Retina fullscreen**, and that the text is sharp.

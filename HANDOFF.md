@@ -49,8 +49,10 @@ download is up, and one needs his yes.
   look at its pictures.
 - Those Macs have no graphics card: BREAKOWT_GL_SOFTWARE=1 lets the window open, and the self-test then draws one frame
   a second. Use `macos-26` for Apple Silicon: `macos-15` never got a machine.
-- **Open: a hole in the cowshed roof on Apple Silicon** (and Sunday's floor): one triangle of a big flat piece isn't
-  drawn, before and after these fixes. Intel draws it. Maybe only Apple's software renderer: a real Mac would settle it.
+- **The hole in the cowshed roof in the Apple Silicon pictures isn't ours.** Apple's software renderer there drops big
+  triangles that go past the camera: one plain sheet, no game, lost some or all of itself in 8 views of 24. Cutting
+  every triangle in the world to 10, 6 and 3 m only made the holes smaller, for 10% more triangles at 6 m, so it was
+  left out. Intel's pictures are whole. Nobody has looked on a real Apple Silicon Mac yet.
 - Not known: speed, sound, Retina full screen and mouse look on a real Mac.
 
 ### Round of Dec 22 (branch `trailer-less-ending`, merged to main): the trailer stops before the ending, signs with backs
