@@ -96,7 +96,7 @@ What's left:
 - Online co-op is tested on one machine (real host and guest over loopback, coopjoin, coopshopnet); joining
   across the internet (join codes, the router port forward in netfind.py) is tested only against a fake router.
 
-Round of Dec 21 (branch coop-trailer-2, Ethan's notes after the wrap-up):
+Round of Dec 21 (branch coop-trailer-2, merged to main Dec 22 on his "Merge and post it"; every check passed: stepcheck, coopcheck, coopjoin, solocheck, walkthrough 1-7, uicheck, lifecheck, coopshop(net), coopmenu, standcues, chuckchase, shopspot, bumpcheck, unit tests):
 - Epicowrus in co-op stands in his hay bale hideout at the west end of the pasture, where he is in the story, on
   every level (coop.SHOP_SPOT). He was at each level's start, behind where you begin, and Ethan couldn't find him.
 - Moocrates waits by the Old Oak (levels 1-3) or at the plant's far end (level 4), not beside the starting cows.
