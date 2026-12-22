@@ -1,0 +1,52 @@
+# Builds the Mac app on GitHub's Macs and proves it works there: the game's self-test, from the code and then from the
+# packaged app. Run it by hand (Actions, Mac build, Run workflow). It publishes nothing: the app, the self-test's
+# notes and its pictures are the run's artifacts.
+name: Mac build
+on:
+  workflow_dispatch:
+  push:
+    branches: [mac-build]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: apple-silicon, os: macos-15 }
+          - { name: intel, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: Self-test from the code
+        run: python -B main.py --selftest out/source || { cat out/source/result.txt; exit 1; }
+        timeout-minutes: 20
+      - name: Build the app
+        if: ${{ !cancelled() }}
+        run: python -B tools/build_app.py --out "$RUNNER_TEMP/build"
+      - name: Self-test the app
+        if: ${{ !cancelled() }}
+        run: |
+          "$RUNNER_TEMP/build/dist/BREAKOWT.app/Contents/MacOS/BREAKOWT" --selftest out/app || { cat out/app/result.txt; exit 1; }
+        timeout-minutes: 20
+      - name: Zip it
+        if: ${{ !cancelled() }}
+        run: ditto -c -k --keepParent "$RUNNER_TEMP/build/dist/BREAKOWT.app" "BREAKOWT-mac-${{ matrix.name }}.zip"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: selftest-${{ matrix.name }}
+          path: out
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: BREAKOWT-mac-${{ matrix.name }}
+          path: BREAKOWT-mac-${{ matrix.name }}.zip
+          compression-level: 0

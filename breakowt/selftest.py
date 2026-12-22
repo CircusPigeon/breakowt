@@ -69,7 +69,9 @@ def _steps(out, say):
         errors.append(traceback.format_exc())
         return old(*a, **k) if old else None
     g.runner.on_error = on_error
-    say("farm built")
+    gsg = application.base.win.getGsg()
+    say(f"farm built; {gsg.getDriverRenderer()}, OpenGL {gsg.getDriverVersion()}, "
+        f"shadows {gpuprobe.cached('shadows')}, post effects {gpuprobe.cached('postfx')}")
 
     def frames(count):
         for _ in range(count):
