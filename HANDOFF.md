@@ -38,6 +38,23 @@ rounds below, newest first). This file tracks what the game is now.
 - [x] Ending + epilogue cards (the player asked for no credits roll)
 - [x] Automated walkthrough test: every day passes (`tools/walkthrough.py`)
 
+### Round of Dec 22 (branch `trailer-less-ending`): the trailer stops before the ending, signs with backs
+- **Trailer** (Ethan: it gave away a little too much of the ending): the story half ends on Chuck's "I LOST, but I
+  WRESTLED!" and the bucket. His last charge and the herd on the road (old shots 18 and 19) are gone; the boss shot is
+  recorded whole and used in part (`trailer_scenes.PART`), with two bars of the old audio skipped to match, so the beat
+  goes straight on. "Free on GitHub" is on the end card only. The page's `dive` and `pickup` clips gave away the same
+  ending: `telephone` and `wake` instead (siteclips.py).
+- **The flicker at 0:33** was one frame half way through the wall, between the hall and the bedroom. Two camera keys at
+  the same time are a cut now, and `trailer.py` won't cut a trailer with a frame unlike both its neighbours
+  (`film.blinks`). It also found a cow's nod running one frame past its end, and a Moo-dal's banner showing in place for
+  a frame before it dropped in: both fixed in the game (`models.talk_nod`, `ui.banner_y`; tools/test_blink.py).
+- **Signs** (Ethan: a post through the middle of one). They were bare pictures with nothing behind them. A sign that
+  stands by itself is a `World.sign_board` now: the road sign, Cardboard Chuck, stall 47, the deer stand's, the
+  cowshed's (its top was behind the roof's edge). buildcheck says so if anything's in front of a sign or there's
+  nothing behind it; its docstring had always claimed the first and never did it.
+- **Cardboard Chuck** went round the whole farm when he was headbutted, and stayed 95 m from his stake. He spins on it
+  now, and stops facing the pasture.
+
 ### Round of Dec 21, late (branch `dale-telephone-download`, merged to main): Saturday's telephone, Dale, playtest notes, a Windows build
 Ethan asked what I'd change, then "Do all of it", then "You can merge once its done, just check to make sure no bugs".
 - **Saturday: telephone** (`telephone.py`; it was "talk to five cows"). Nobody believes you, so the plan goes from

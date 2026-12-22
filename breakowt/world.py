@@ -663,8 +663,10 @@ class World:
             for zz, out in ((z0, -1), (z1, 1)):
                 self.wall_poly(et, [(x0, y, zz), (x1, y, zz), (cx, y + rise, zz)], (0, out))
 
-    def sign(self, texname, pos, size, rot_y=0.0, double=False, emissive=0.0):
-        mb = MeshBuilder().quad(pos, size, rot=(0, rot_y, 0), double=double)
+    def sign(self, texname, pos, size, rot_y=0.0, emissive=0.0):
+        """A picture, to go on something: there's nothing to see from behind. One that stands by itself is a
+        sign_board."""
+        mb = MeshBuilder().quad(pos, size, rot=(0, rot_y, 0))
         e = Entity(model=mb.build(), texture=crisp_sign_texture(tex(texname)), shader=FARM_SHADER)
         if emissive:
             e.set_shader_input("u_emissive", emissive)
@@ -672,6 +674,22 @@ class World:
         # kept for tools/buildcheck.py, which looks for a surface flush with each sign (it flickers)
         self.sign_list.append((texname, e))
         return e
+
+    def sign_board(self, texname, pos, size, rot_y=0.0, both=False, thick=0.04, wood="wood", color=C_WHITE, parent=None):
+        """A sign on a board of its own, so it has a back (bare, it was back to front from behind, with its post up
+        through the words). both: the same on the back. Whatever it stands on goes under it or behind it. Returns the
+        board, which turns about its own middle."""
+        b = Entity(position=(pos[0], 0, pos[2]), **({"parent": parent} if parent is not None else {}))
+        mb = MeshBuilder().box((0, pos[1], 0), (size[0] + 0.03, size[1] + 0.03, thick), rot=(0, rot_y, 0), color=color,
+                               uv_density=1)
+        Entity(parent=b, model=mb.build(), texture=tex(wood), shader=FARM_SHADER)
+        self.entities.append(b)
+        off = thick / 2 + 0.012         # clear of the board by enough not to flicker from across the farm
+        for turn in (0, 180) if both else (0,):
+            r = math.radians(rot_y + turn)
+            e = self.sign(texname, (-math.sin(r) * off, pos[1], -math.cos(r) * off), size, rot_y=rot_y + turn)
+            e.parent = b
+        return b
 
     def wall_poly(self, texname, pts, normal, uv=0.5, color=C_WHITE):
         """A flat, one-sided polygon on an axis-aligned wall facing `normal` ((+-1, 0) or (0, +-1) in x, z), with the
@@ -1200,8 +1218,10 @@ class World:
             "Epicowrus' 'office'. A sign scratched into the hay: 'NO REFUNDS'."]
         # Cardboard Chuck
         scx, scz = -28, -66
-        self.box("wood_dark", (scx, 0.6, scz), (0.08, 1.2, 0.08))
-        self.props["scarecrow"] = self.sign("poster_employee", (scx, 1.4, scz - 0.07), (1.0, 1.4), rot_y=0, double=True)
+        self.box("wood_dark", (scx, 0.345, scz), (0.08, 0.69, 0.08))
+        # facing the pasture (he had his back to it), on top of his stake, so he can spin on it (Life)
+        self.props["scarecrow"] = self.sign_board("poster_employee", (scx, 1.4, scz), (1.0, 1.4), rot_y=180,
+                                                  wood="white", color=(0.66, 0.5, 0.32, 1))
         self.add_ia("scarecrow", (scx, 1.4, scz), 0.7, "Cardboard Chuck")
         # rock piles
         for i, (rx_, rz_) in enumerate([(-27, -27), (-40, -44), (-14, -31), (8, -13), (40, 22), (31, -31), (-8, 18)]):
@@ -1246,9 +1266,9 @@ class World:
                         trim="white", trim_color=(0.9, 0.88, 0.82, 1), cap="metal", cap_color=(0.8, 0.8, 0.82, 1),
                         end_in="wood_dark", inner=(x0 + 0.125, x1 - 0.125, z0 + 0.125, z1 - 0.125))
         self.mb("hay").ground(x0 + 0.1, z0 + 0.1, x1 - 0.1, z1 - 0.1, y=0.025, uv_density=0.35)
-        # between the door's top (3.4) and the eave (4.2), and in front of the doors' faces: it used to hang down
-        # over the top of the doors and up into the eave, where the new trim cut its letters off
-        self.sign("sign_cowshed", (-52, 3.8, z0 - 0.2), (2.4, 0.74))
+        # in front of the doors' faces, and low enough to clear the edge of the roof: any higher and the trim cuts the
+        # tops off the letters, seen from the pasture. (So its foot hangs a hand's width over the open doorway.)
+        self.sign_board("sign_cowshed", (-52, 3.58, z0 - 0.15), (2.4, 0.74), wood="wood_dark")
         # stalls along the back wall
         for i in range(9):
             sx = x0 + 3 * i
@@ -1260,7 +1280,7 @@ class World:
             if cx != -43.5:
                 self.add_ia(f"bed_{i}", (cx, 0.4, z1 - 2.3), 0.9, "Hay bed", text_key="hay_bed")
         # stall 47 is the last one (x -45..-42)
-        self.sign("sign_47", (-42.2, 1.5, -1.0), (0.6, 0.6), rot_y=-90, double=True)
+        self.sign_board("sign_47", (-42.0, 1.5, -1.0), (0.6, 0.6), rot_y=-90, both=True)
         self.add_ia("bed47", (-43.5, 0.4, 0.7), 1.0, "Your bed (stall 47)", text_key="stall_sign")
         self.spawns["bed47"] = (-43.5, 0.0, -1.2, 180)
         self.spawns["cowshed_front"] = (-52, 0, -16, 180)
@@ -2512,7 +2532,9 @@ class World:
         for k in range(9):
             mb.box((1.0, 0.35 + k * 0.38, 0), (0.05, 0.05, 0.6), color=wd)
         Entity(parent=self.deer_stand, model=mb.build(), texture=tex("wood_dark"), shader=FARM_SHADER)
-        self.sign("sign_deerstand", (x, 1.15, z - 0.86), (0.5, 0.36), rot_y=0)
+        # nailed to the leg, and swaying with it (it hung in the air between the legs)
+        self.sign_board("sign_deerstand", (-0.8, 1.15, -0.882), (0.5, 0.36), thick=0.03, wood="wood_dark",
+                        parent=self.deer_stand)
         for sx in (-0.8, 0.8):
             for sz in (-0.8, 0.8):
                 self.phys.add_circle(x + sx, z + sz, 0.14, 0, 3.5)
@@ -2610,10 +2632,9 @@ class World:
         self.add_ia("cattle_grid", (0, 0.3, 82.5), 2.0, "Cattle grid", reach=3.5)
         self.spawns["grid_south"] = (0, 0, 78, 0)
         # outside: road sign + mailbox
-        self.box("wood_dark", (7, 1.2, 100), (0.15, 2.4, 0.15))
-        # two faces, not one double-sided quad: from the road the double one read back to front
-        self.sign("road_sign", (7, 2.4, 99.88), (2.4, 1.2), rot_y=0)
-        self.sign("road_sign", (7, 2.4, 99.92), (2.4, 1.2), rot_y=180)
+        # (the post stops under the sign: it used to go up through the words, seen from the road)
+        self.box("wood_dark", (7, 0.895, 100), (0.15, 1.79, 0.15))
+        self.sign_board("road_sign", (7, 2.4, 100), (2.4, 1.2), both=True, wood="metal", color=(0.6, 0.63, 0.65, 1))
         self.add_ia("road_sign", (7, 2.3, 100), 1.2, "Road sign", reach=4)
         self.box("wood_dark", (6, 0.6, 88.5), (0.12, 1.2, 0.12))
         self.mb("white").box((6, 1.3, 88.5), (0.4, 0.35, 0.6), color=(0.3, 0.35, 0.4, 1))

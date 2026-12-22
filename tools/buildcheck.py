@@ -6,7 +6,8 @@ and a bot never does.
   2. holes in a roof: rays straight up from inside, which should all hit something
   3. signs flush with another surface (they z-fight, so they flicker at a distance): rays along each sign's
      normal; another surface within a depth-buffer step or so of the sign's plane, over the sign, is a fault
-  4. signs with something right in front of them, or poking past the edge of the wall they hang on (a warning)
+  4. signs with something in front of them (the road sign's own post went up through its words), and bare ones you can
+     get behind: no board, so from there they're back to front or not there
 
     xvfb-run -a python tools/buildcheck.py            # prints the faults, exits 1 if there are any
 """
@@ -32,6 +33,7 @@ def flush_limit(view_dist):
 
 
 VIEW_INSIDE, VIEW_OUTSIDE = 15.0, 80.0
+IN_FRONT = 0.6          # metres: how near a sign a post, a beam or a board counts as being in its way
 GAP_MIN = 0.03          # metres: a see-through gap at least this tall between a wall and its roof is a fault
 
 
@@ -146,6 +148,8 @@ def check_building(name, foot, H, tris, faults, notes, open_sides=()):
 
 
 def check_signs(world, tris, owner, faults, warns, notes, rooms):
+    stuck = [e for texname, e in world.sign_list if texname.startswith("sticky")]
+    notes_on = np.array([any(o == e or e.isAncestorOf(o) for e in stuck) for o in owner])
     for texname, e in world.sign_list:
         if e.isHidden() or not e.enabled:
             continue
@@ -179,8 +183,48 @@ def check_signs(world, tris, owner, faults, warns, notes, rooms):
             faults.append(f"sign '{texname}' at {where}: another surface {both.min() * 100:.2f} cm from it at "
                           f"{int(flush.sum())}/{len(pts)} points; seen from up to "
                           f"{VIEW_INSIDE if inside else VIEW_OUTSIDE:.0f} m it needs {lim * 100:.2f} cm (it will flicker)")
+        # 4: from in front of it, over the whole of it
+        v = st[0]
+        out = np.cross(v[2] - v[0], v[1] - v[0])        # (the way it faces)
+        out /= np.linalg.norm(out)
+        side = np.cross((0.0, 1.0, 0.0), out)
+        half = np.abs((st.reshape(-1, 3) - c) @ side).max()
+        tall = (hi[1] - lo[1]) / 2
+        grid = np.array([c + side * half * a + np.array((0.0, tall * b, 0.0))
+                         for a in np.linspace(-0.96, 0.96, 25) for b in np.linspace(-0.96, 0.96, 13)])
+        # (a note stuck on something is meant to be in front of it)
+        F = near(tris[~mine & ~notes_on], *(lo[0] - 1, hi[0] + 1), *(lo[1] - 1, hi[1] + 1), *(lo[2] - 1, hi[2] + 1))
+        hit = ray_cast(grid + out * 0.004, np.tile(out, (len(grid), 1)), F, tmax=IN_FRONT)
+        if np.isfinite(hit).any():
+            faults.append(f"sign '{texname}' at {where}: something {hit.min() * 100:.0f} cm in front of it, over "
+                          f"{np.isfinite(hit).mean() * 100:.0f}% of it")
+        behind = ray_cast(grid - out * 0.004, np.tile(-out, (len(grid), 1)), O, tmax=IN_FRONT)
+        if np.isinf(behind).any():
+            faults.append(f"sign '{texname}' at {where}: nothing behind {np.isinf(behind).mean() * 100:.0f}% of it")
         notes.append(f"sign {texname} {where} ({'inside' if inside else 'outside'}): nearest other surface "
                      f"{both.min() * 100:.2f} cm, needs {lim * 100:.2f}")
+
+
+def check_cardboard_chuck(g, faults, notes):
+    """6. Headbutt Cardboard Chuck and he spins on his stake, and ends up as he was. (He used to go round the whole
+    farm, and stay wherever he'd got to.)"""
+    from ursina import scene
+    sc = g.world.props["scarecrow"]
+
+    def middle():
+        lo, hi = sc.getTightBounds(scene)
+        return np.array([(lo[i] + hi[i]) / 2 for i in range(3)])
+    was, far, turned = middle(), 0.0, 0.0
+    for again in (20, 75):              # once more while he's still spinning, then let him stop
+        g.life._bonk_scarecrow(g)
+        for _ in range(again):
+            g.life.spin_scarecrow(1 / 30)
+            far = max(far, float(np.linalg.norm(middle() - was)))
+            turned = max(turned, sc.rotation_y)
+    notes.append(f"Cardboard Chuck: turned {turned:.0f} degrees, moved {far:.2f} m, ended {sc.rotation_y % 360:.0f} round")
+    if far > 0.1 or turned < 360 or abs((sc.rotation_y + 180) % 360 - 180) > 1:
+        faults.append(f"Cardboard Chuck moved {far:.1f} m when he was headbutted, turned {turned:.0f} degrees and "
+                      f"stopped at {sc.rotation_y % 360:.0f}")
 
 
 def check_pickup(g, faults, notes):
@@ -225,6 +269,7 @@ def main():
         check_building(name, (x0, x1, z0, z1), H, tris, faults, notes, open_sides)
     check_signs(w, tris, owner, faults, warns, notes, [b[1] for b in B])
     check_pickup(g, faults, notes)
+    check_cardboard_chuck(g, faults, notes)
     for n in notes:
         print("  ", n)
     for wv in warns:

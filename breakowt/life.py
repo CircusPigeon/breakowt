@@ -351,6 +351,7 @@ class Life:
         sc = g.world.props.get("scarecrow") if hasattr(g.world, "props") else None
         self.scarecrow = sc
         self.sc_spin = 0.0
+        self.sc_from = 0.0
         ia = g.ia.get("scarecrow")
         if ia is not None:
             ia.on_headbutt = self._bonk_scarecrow
@@ -436,6 +437,7 @@ class Life:
     def _bonk_scarecrow(self, g):
         g.audio.play("bonk", vol=0.8)
         self.sc_spin = 1.0
+        self.sc_from = self.scarecrow.rotation_y % 360 if self.scarecrow is not None else 0.0
         g.event("scarecrow")
         g.examine(random.choice(["Cardboard Chuck spins like a weathervane. Deeply satisfying.",
                                  "You headbutt Cardboard Chuck. He takes it better than the real one would.",
@@ -574,9 +576,13 @@ class Life:
                 self.chuck_dust_t = 0.25
                 self.dust((f.x, 0.15, f.z), 1)
         self.tidy(dt)
+        self.spin_scarecrow(dt)
+
+    def spin_scarecrow(self, dt):
         if self.sc_spin > 0 and self.scarecrow is not None:
             self.sc_spin = max(0.0, self.sc_spin - dt * 0.5)
-            self.scarecrow.rotation_y += dt * 900 * self.sc_spin ** 2
+            # round and round, slower and slower, and back to looking at the pasture
+            self.scarecrow.rotation_y = 720 - (720 - self.sc_from) * self.sc_spin ** 3
 
     def cows(self):
         """Every cow this copy of the game can see, as (x, z, galloping, crouching): you, and in co-op the other
