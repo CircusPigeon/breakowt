@@ -542,6 +542,23 @@ def smiling_cow(d, cx, cy, s, wink=True):
     d.arc([cx - s * 0.35, cy + s * 0.45, cx + s * 0.35, cy + s * 0.85], 20, 160, fill=(30, 30, 30), width=max(1, int(5 * lw)))
 
 
+def app_icon():
+    """The game's own icon: the cow off the Happy Acres sign, on barn red."""
+    im = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([8, 8, 503, 503], 96, fill=(176, 40, 32, 255))
+    smiling_cow(d, 256, 282, 170)
+    return im
+
+
+def save_icon(path):
+    im = app_icon()
+    if path.suffix == ".ico":
+        im.save(path, sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
+    else:
+        im.save(path)
+
+
 def tex_sign_processing():
     # twice the size (soft up close before); the slogan and the small print heavier and darker (the small print was mid-grey 26 px type: a smudge from the yard)
     S = 2
@@ -562,6 +579,16 @@ def tex_sign_processing():
 def tex_sign_cowshed():
     return sign_board(1024, 320, (230, 215, 170), (90, 60, 40), ["COWSHED"], [(IMPACT, 220)], [(80, 50, 32)],
                       strokes=[2])
+
+
+def tex_apron():
+    """Dale's new apron. It says KISS THE COOK. Nobody has."""
+    img = Image.new("RGB", (512, 512), (242, 240, 230))
+    d = ImageDraw.Draw(img)
+    centered(d, (30, 40, 482, 330), "KISS\nTHE COOK", font(HANDB, 116), (190, 40, 40), spacing=2, stroke=2)
+    for (x, y, r) in [(120, 420, 26), (176, 452, 12), (392, 398, 16), (300, 470, 9)]:     # last summer's sauce
+        d.ellipse([x - r, y - r * 0.8, x + r, y + r * 0.8], fill=(176, 92, 52))
+    return img
 
 
 def tex_sign_47():
@@ -1420,6 +1447,7 @@ def all_textures():
         "cowhide_gray": lambda: tex_cowhide(spot=(90, 88, 88), base=(190, 188, 185), n_spots=7, seed=14),
         "cowhide_red": lambda: tex_cowhide(spot=(245, 242, 235), base=(130, 55, 35), n_spots=5, seed=15),
         "cowhide_dun": lambda: tex_cowhide(spot=(245, 240, 225), base=(185, 150, 100), n_spots=6, seed=16),
+        "apron": tex_apron,
         "sign_farm": tex_sign_farm, "sign_processing": tex_sign_processing, "sign_cowshed": tex_sign_cowshed,
         "sign_47": tex_sign_47, "tag_47": lambda: tex_eartag(47), "tag_12_mud": tex_eartag_mud, "tag_12": lambda: tex_eartag(12),
         "tag_blank": lambda: tex_eartag(""),

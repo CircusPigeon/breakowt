@@ -693,7 +693,8 @@ class Farmer(Walker):
             # Dale is Dale: he never gets caught. Up close, or galloping, Chuck just finds Dale a bit odd.
             if not self.dale_greeted and dist < 18:
                 self.dale_greeted = True
-                self.say(random.choice(DALE_LINES))
+                self.say("Dale? ...Then who's that in the TRUCK?" if getattr(g.story, "dale", None) is not None
+                         else random.choice(DALE_LINES))
                 self.g.event("dale")
             elif (dist < 3.5 or p.galloping) and self.bark_cd <= 0:
                 self.dale_t += dt

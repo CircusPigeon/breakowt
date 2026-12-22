@@ -82,6 +82,11 @@ def shadows_supported(force=False):
     return supported("shadows", force)
 
 
+# what the probe's process ends with if it drew the farm. Not text on its output: a packaged Windows app may have
+# nowhere to print. And not 0, which any program that gives up politely ends with too
+PASSED = 42
+
+
 def _run_probe(feature):
     flags = 0
     if sys.platform == "win32":
@@ -94,7 +99,7 @@ def _run_probe(feature):
                            capture_output=True, text=True, timeout=60, creationflags=flags)
     except (OSError, subprocess.TimeoutExpired):
         return False
-    return r.returncode == 0 and "PROBE-OK" in r.stdout
+    return r.returncode == PASSED
 
 
 def configure():
@@ -138,7 +143,7 @@ def _probe_main(feature):
         print("PROBE-FAIL black frame", flush=True)
         os._exit(1)
     print("PROBE-OK", flush=True)
-    os._exit(0)
+    os._exit(PASSED)
 
 
 def _frame_brightness(base):

@@ -419,6 +419,7 @@ class Story(DayScripts):
             if hasattr(f, "remove"):
                 f.remove()
         self.fx = []
+        self.dale = self.dale_truck = self.argument = None
         g.audio.stop_all_loops(0.5)
         self.music_locked = False
         g.player.frozen = False
@@ -446,6 +447,8 @@ class Story(DayScripts):
     def to_title(self):
         g = self.g
         g.runner.stop_all()
+        if g.log:
+            g.log.note("the title screen")
         self.clear_day()
         self.ending = False
         g.state = "title"
@@ -591,7 +594,7 @@ class Story(DayScripts):
         self._title_hl(None)
         Text("F11 fullscreen", parent=r, x=A / 2 - 0.03, y=-0.46, scale=0.8, color=DIM, origin=(0.5, 0))
         from .engine.buildinfo import build_id
-        Text(f"v1.0  {build_id()}".strip(), parent=r, x=-A / 2 + 0.03, y=-0.46, scale=0.8, color=DIM, origin=(-0.5, 0))
+        Text(f"v1.0  {build_id()}".strip() + ("   (playtest: keeping notes)" if self.g.log else ""), parent=r, x=-A / 2 + 0.03, y=-0.46, scale=0.8, color=DIM, origin=(-0.5, 0))
 
     def _new_game_checked(self, day, save, back):
         """New game or a chapter: straight in, unless that would overwrite a game Continue can still load."""
@@ -740,8 +743,12 @@ class Story(DayScripts):
         self.hint_text = hint
         self.hint_level = 0
         self.hooks = {}
+        if g.log:
+            g.log.step(DAYS[self.day]["name"], key)
         res = yield from fn()
         self.setf(key)
+        if g.log:
+            g.log.finished(key)
         g.ia.clear_scope("step")
         self.hooks = {}
         self.marks = []
@@ -780,8 +787,8 @@ class Story(DayScripts):
         return self.hooks.get(name) or self.day_hooks.get(name)
 
     def mark(self, *pts):
-        """pts: (x, z, label) ... replaces the map markers."""
-        self.marks = list(pts)
+        """pts: (x, z, label) ... replaces the map markers (None: nothing to mark there any more)."""
+        self.marks = [p for p in pts if p is not None]
 
     def objectives(self, *objs):
         self.g.set_objectives(list(objs))
@@ -797,7 +804,7 @@ class Story(DayScripts):
         if fn:
             fn(dt)
         for f in self.fx:
-            if hasattr(f, "update"):
+            if getattr(f, "alive", True) and hasattr(f, "update"):      # (a script may have taken it away already)
                 f.update(dt)
         self.fx = [f for f in self.fx if getattr(f, "alive", True)]
 
@@ -1304,7 +1311,8 @@ class Story(DayScripts):
     def epilogue_lines(self):
         out = ["The herd crossed the county line by noon. Nobody counted them."]
         if self.done("chuck_shot"):
-            out.append("Chuck's funeral fund raised eleven dollars. All from Dale.")
+            out.append("Chuck's funeral fund raised eleven dollars. " +
+                       ("None of it from Dale." if self.done("dale_cancelled") else "All from Dale."))
         else:
             out.append("Chuck grows soybeans now. He says it's for the money.")
         out += [

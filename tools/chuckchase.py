@@ -47,6 +47,21 @@ def main():
         held_keys[k] = 0
     tr, f = g.vehicle, g.farmer
     print(f"tractor parked at ({tr.x:.1f}, {tr.z:.1f}); Chuck at ({f.x:.1f}, {f.z:.1f})", flush=True)
+    # wherever he comes from, the spot he stops at is one he can reach you from (head on, he used to stop 1.1 m short
+    # of a tractor he could reach 0.9 m to, and stand there for good)
+    from types import SimpleNamespace
+    from breakowt.days import TRACTOR_REACH
+    short = []
+    for k in range(48):
+        a = math.radians(k * 7.5)
+        who = SimpleNamespace(x=tr.x + math.sin(a) * 9.0, z=tr.z + math.cos(a) * 9.0)
+        still = SimpleNamespace(x=tr.x, z=tr.z, yaw=tr.yaw, speed=0.0)
+        ax, az = g.story._tractor_aim(still, who)
+        n = math.hypot(ax - who.x, az - who.z)
+        stop = SimpleNamespace(x=ax - (ax - who.x) / n * 0.5, z=az - (az - who.z) / n * 0.5)
+        if not g.story._by_tractor(still, stop, TRACTOR_REACH):
+            short.append(round(k * 7.5))
+    check(not short, f"he can reach the seat from where he stops, from all round{': not from ' + str(short) if short else ''}")
     off_at, turns, last, prev_head = None, 0, (f.x, f.z), None
     for i in range(30 * 40):
         app.step()

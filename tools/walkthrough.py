@@ -41,7 +41,9 @@ class Bot:
         self.errors = []
         self.log = []
         self.step_t0 = 0
+        self.dale = getattr(args, "dale", "reply")
         self.choice_queue = []
+        self.choice_texts = []      # or by their words: the next choice that has one of these in it takes it
         self.password = "BIGAJAX"
         self.combo = "117"
         self.shots = args.shots
@@ -99,7 +101,13 @@ class Bot:
                     idx = 1 if self.ending == "shoot" else 0
                     self.ending_choice = idx
                 else:
-                    idx = self.choice_queue.pop(0) if self.choice_queue else 0
+                    words = [" ".join(str(b.text).split()) for b in ui.choice_items]
+                    want = self.choice_texts[0] if self.choice_texts else None
+                    idx = next((i for i, w in enumerate(words) if want and want in w), None)
+                    if idx is not None:
+                        self.choice_texts.pop(0)
+                    else:
+                        idx = self.choice_queue.pop(0) if self.choice_queue else 0
                 ui.choice_result = idx
             elif ui.dlg_page_revealed():
                 g.input("space")
@@ -676,7 +684,7 @@ class Bot:
 
     def p_d5_inside(self):
         g = self.g
-        self.choice_queue = [0]
+        self.choice_texts = ["Reply to Dale" if self.dale == "reply" else "Leave it alone"]
         if not g.flags.get("sparkplug_taken"):
             yield from self.interact("st_sparkplug")
         if not g.flags.get("photo_taken"):
@@ -736,13 +744,31 @@ class Bot:
         yield from self.walk_to(0, 77)
         while g.inv.has("plank"):
             yield from self.interact("cattle_grid")
-        for i in range(5):
-            if len(g.flags.get("rallied", [])) >= 5:
-                break
-            if i * 3 in g.flags.get("rallied", []):
-                continue
-            yield from self.interact(f"herd_{i * 3}")
-            yield from self.until(lambda: not g.busy, 30, "herd talk")
+        if not g.flags.get("herd_told"):
+            yield from self.telephone(("Sisyphus", "Cassandra"))
+            if not g.flags.get("herd_told"):
+                raise Stuck("the right route didn't get the plan to the herd")
+        # and one of them has something to say about it
+        yield from self.interact("herd_1")
+
+    def telephone(self, route):
+        """Saturday: the plan from Hermes to Zeno through these cows, then Zeno tells the herd."""
+        g = self.g
+        phone = g.story.phone
+        chain = ["Hermes", *route, "Zeno"]
+        if phone.at in chain[1:] and phone.st["told"] == chain[:chain.index(phone.at)]:
+            chain = chain[chain.index(phone.at):]           # picking up where a save left it
+        elif phone.at != "Hermes":
+            self.choice_texts = ["Start again"]
+            yield from self.interact(f"herd_{phone.herd['Hermes'].idx}")
+            yield from self.until(self.ready, 30, "Hermes starting again")
+        for who, to in zip(chain, chain[1:]):
+            self.choice_texts = [f"Tell {to}"]
+            yield from self.interact(f"herd_{phone.herd[who].idx}")
+            yield from self.until(lambda: phone.at == to and phone.walk is None and self.ready(), 40, f"{who} to tell {to}")
+        self.choice_texts = ["Tell the herd"]
+        yield from self.interact(f"herd_{phone.herd['Zeno'].idx}")
+        yield from self.until(self.ready, 90, "Zeno telling the herd")
 
     def extras(self):
         """The things off the main path: the deer stand's shells, the plant's ledger, the clovers behind it."""
@@ -805,6 +831,8 @@ class Bot:
         g = self.g
         self.ending_choice = None
         self.ending_shells = None
+        if getattr(self.args, "day", 1) == 7:       # (starting on Sunday: what you did on Friday)
+            g.flags["dale_cancelled"] = self.dale == "reply"
         if self.ending == "empty":
             while g.inv.has("shells"):
                 g.inv.remove("shells")
@@ -879,8 +907,31 @@ class Bot:
                     raise Stuck(f"tractor stuck at ({tr.x:.1f},{tr.z:.1f}) heading to ({x},{z})")
             if g.vehicle is None:
                 break
+            if z == 80 and g.story.dale_truck.blocking:
+                yield from self.ram_dale(tr)
         for k in ("w", "a", "s", "d"):
             held_keys[k] = 0
+
+    def ram_dale(self, tr):
+        """Flat out into Dale's truck, back up, and again, until the road's clear."""
+        from ursina import held_keys
+        g = self.g
+        truck = g.story.dale_truck
+        back, t, hits = False, 0.0, 0
+        while g.vehicle is not None and truck.blocking:
+            if truck.stage != hits:
+                hits, back = truck.stage, True
+            if back and tr.z < 82.0:
+                back = False
+            err = ((0 - tr.yaw + 180) % 360) - 180
+            held_keys["w"], held_keys["s"] = 0 if back else 1, 1 if back else 0
+            held_keys["a"] = 1 if err < -4 and not back else 0
+            held_keys["d"] = 1 if err > 4 and not back else 0
+            yield
+            t += DT
+            if t > 30:
+                raise Stuck(f"Dale's truck won't move: stage {truck.stage}, tractor at z {tr.z:.1f}")
+        print(f"    Dale's truck out of the way in {t:.1f}s", flush=True)
 
     def p_d7_boss(self):
         g = self.g
@@ -1096,6 +1147,8 @@ def main():
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--caught", default="")
     ap.add_argument("--resume", action="store_true", help="restart each day from every checkpoint")
+    ap.add_argument("--dale", choices=("reply", "leave"), default="reply",
+                    help="Friday's email: answer it (Dale comes to argue) or leave it (he's early, and in the way)")
     ap.add_argument("--ending", choices=("auto", "spare", "shoot", "empty"), default="auto",
                     help="choose the final outcome (spare/shoot supply shells; empty removes them)")
     args = ap.parse_args()

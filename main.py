@@ -5,6 +5,7 @@
     python main.py --day 3      start on Wednesday (debug)
     python main.py --debug      debug keys: F5 skip step, F6 next day, F7 go to objective,
                                 F8 toggle Chuck's eyes, F9 print position
+    python main.py --playtest   keep notes on where the player gets stuck (a text file, on this computer only)
     python main.py --coop-host              host a co-op game (or pick Co-op on the title screen)
     python main.py --coop-join 192.168.1.20 join one
 """
@@ -20,6 +21,10 @@ def parse_args(argv=None):
     ap.add_argument("--day", type=int, default=0, help="debug: jump straight to day 1-7")
     ap.add_argument("--debug", action="store_true", help="enable debug keys")
     ap.add_argument("--size", default=None, help="window size, e.g. 1600x900 (with --windowed)")
+    ap.add_argument("--playtest", action="store_true",
+                    help="write down where the player gets stuck, in the game's own folder (nothing is sent anywhere)")
+    ap.add_argument("--selftest", default=None, metavar="FOLDER",
+                    help="check that this copy of the game works on this computer, and write what happened to FOLDER")
     ap.add_argument("--coop-host", action="store_true", help="host a co-op game")
     ap.add_argument("--coop-join", default=None, metavar="ADDRESS", help="join a co-op game at ADDRESS[:port]")
     ap.add_argument("--coop-solo", action="store_true", help="test the co-op levels alone: two cows, Tab swaps")
@@ -36,6 +41,17 @@ def main():
         gpuprobe._probe_main(sys.argv[2])
         return 0
     args = parse_args()
+    if args.selftest:
+        from breakowt import selftest
+        selftest.run(args.selftest)
+    if sys.stderr is None:
+        # a packaged Windows app has no console: what would have been printed goes in a file, or a crash says nothing
+        from breakowt.engine.assets import USER
+        try:
+            USER.mkdir(parents=True, exist_ok=True)
+            sys.stdout = sys.stderr = open(USER / "log.txt", "w", encoding="utf-8", buffering=1)
+        except OSError:
+            pass
     from breakowt.app import run
     run(args)
 

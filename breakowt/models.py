@@ -481,6 +481,16 @@ class CowModel(Entity):
 # farmer
 # --------------------------------------------------------------------------
 
+def salad_bowl(mb):
+    """Dale's good potato salad. You can see the raisins."""
+    mb.cylinder((0, 0, 0), 0.12, 0.13, color=(0.35, 0.55, 0.75, 1), segs=14, radius_top=0.2)
+    mb.sphere((0, 0.12, 0), 0.18, color=(0.96, 0.9, 0.62, 1), segs=12, rings=7, scale=(1, 0.5, 1))
+    for k in range(9):
+        a = k * 2.4
+        r = 0.04 + 0.012 * k
+        mb.sphere((r * math.cos(a), 0.205 - r * 0.22, r * math.sin(a)), 0.02, color=(0.2, 0.1, 0.09, 1), segs=6, rings=4)
+
+
 class FarmerModel(Entity):
     def __init__(self, parent=None, outfit="day", **kw):
         super().__init__(parent=parent or scene, **kw)
@@ -502,6 +512,10 @@ class FarmerModel(Entity):
         if o == "underwear":
             return dict(shirt=(0.97, 0.97, 0.95, 1), pants=SKIN, shirt_uv=WHITE, pants_uv=WHITE, hat="straw", briefs=True,
                         belly=(0.97, 0.97, 0.95, 1))
+        if o == "dale":
+            # a hat, a moustache and an apron. From a distance, in bad light, he could be anybody
+            return dict(shirt=(0.36, 0.56, 0.42, 1), pants=(0.6, 0.5, 0.34, 1), shirt_uv=WHITE, pants_uv=WHITE, hat="straw",
+                        belly=(0.95, 0.94, 0.9, 1), band=(0.2, 0.35, 0.6, 1))
         return dict(shirt=(1, 1, 1, 1), pants=(1, 1, 1, 1), shirt_uv=uvr("plaid", 0.02), pants_uv=uvr("denim", 0.02), hat="straw",
                     belly=(0.2, 0.3, 0.52, 1))
 
@@ -521,6 +535,17 @@ class FarmerModel(Entity):
             for sx in (-1, 1):
                 tm.box((sx * 0.15, 0.78, 0.2), (0.07, 0.4, 0.05), color=(1, 1, 1, 1), uv_rect=uvr("denim", 0.02))
                 tm.box((sx * 0.15, 0.7, 0.24), (0.06, 0.06, 0.03), color=BRASS, uv_rect=WHITE)
+        if self.outfit == "dale":
+            # the bib and the skirt of the apron, and its strings; the words are a picture on the front of it
+            W = (0.95, 0.94, 0.9, 1)
+            tm.box((0, 0.7, 0.2), (0.44, 0.42, 0.05), color=W, uv_rect=WHITE)
+            tm.box((0, 0.02, 0.23), (0.56, 0.5, 0.06), color=W, uv_rect=WHITE, rot=(-4, 0, 0))
+            tm.box((0, 0.3, 0), (0.6, 0.04, 0.4), color=W, uv_rect=WHITE)
+            for sx in (-1, 1):
+                tm.box((sx * 0.13, 0.9, 0.12), (0.03, 0.06, 0.22), color=W, uv_rect=WHITE)
+            am = MeshBuilder()
+            am.quad((0, 0.71, 0.23), (0.42, 0.42), rot=(0, 180, 0))
+            part(self.hips, am, texture="apron")
         if C.get("briefs"):
             tm.box((0, 0.08, 0.02), (0.6, 0.2, 0.42), color=(0.97, 0.97, 0.97, 1), uv_rect=WHITE)
             tm.box((0, 0.17, 0.02), (0.61, 0.04, 0.43), color=(0.3, 0.4, 0.8, 1), uv_rect=WHITE)
@@ -572,7 +597,7 @@ class FarmerModel(Entity):
             hm.sphere((sx * 0.2, 0.26, 0.0), 0.05, color=SKIN, segs=6, rings=4, scale=(0.5, 1, 1))
         if C["hat"] == "straw":
             # hat band (the straw itself is a separate part below, with the straw texture)
-            hm.cylinder((0, 0.45, 0), 0.228, 0.05, color=RED, segs=12)
+            hm.cylinder((0, 0.45, 0), 0.228, 0.05, color=C.get("band", RED), segs=12)
         elif C["hat"] == "nightcap":
             hm.cylinder((0, 0.38, 0), 0.21, 0.35, color=(0.9, 0.3, 0.3, 1), segs=10, radius_top=0.04, rot=(-20, 0, 0))
             hm.sphere((0, 0.72, -0.13), 0.06, color=(1, 1, 1, 1), segs=6, rings=4)
@@ -627,6 +652,8 @@ class FarmerModel(Entity):
             mb.box((0, 0, 0.35), (0.16, 0.06, 0.06), color=DARK, uv_rect=WHITE)
         elif name == "bucket":
             mb.cylinder((0, -0.3, 0.05), 0.16, 0.3, color=METAL, segs=10, radius_top=0.19)
+        elif name == "salad":
+            salad_bowl(mb)
         elif name == "oilcan":
             mb.cylinder((0, -0.1, 0.05), 0.08, 0.14, color=RED, segs=8)
             mb.box((0, 0.05, 0.14), (0.02, 0.02, 0.2), color=METAL, uv_rect=WHITE, rot=(-30, 0, 0))
@@ -654,7 +681,7 @@ class FarmerModel(Entity):
             L.rotation_x = s * a
             R.rotation_x = -s * a
             AL.rotation_x = -s * a * 0.8
-            if self.tool_name in ("flashlight", "pitchfork", "clipboard", "rope", "knife"):
+            if self.tool_name in ("flashlight", "pitchfork", "clipboard", "rope", "knife", "salad"):
                 AR.rotation_x = -70 if self.tool_name == "flashlight" else -50
             else:
                 AR.rotation_x = s * a * 0.8

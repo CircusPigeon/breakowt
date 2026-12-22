@@ -120,6 +120,7 @@ class Game(Entity):
         self.stats: dict = {}
         self.inv = Inventory(self)
         self.state = "loading"
+        self.log = None             # --playtest: notes on where the player gets stuck (playtest.py)
         self.coop = None            # a co-op session (coop.py) while state is "coop"
         self.in_dialogue = False
         self.cutscene = False
@@ -881,6 +882,8 @@ class Game(Entity):
         self.cancel_modal()
         self.stats["caught"] = self.stats.get("caught", 0) + 1
         self.event("caught")
+        if self.log:
+            self.log.caught(f"at x {p.x:.0f}, z {p.z:.0f}")
         self.cutscene = True
         p.frozen = True
         self.audio.play("alert", vol=1.0)
@@ -932,6 +935,8 @@ class Game(Entity):
             return self.player_name(), "player", None
         if who == "chuck":
             return "Chuck", "chuck", self.farmer
+        if who == "dale":
+            return "Dale", "dale", self.story.dale
         if who == "cluck":
             return "Cluckydides", "cluck", None
         if who == "narrator":
@@ -941,11 +946,11 @@ class Game(Entity):
     def _voice(self, key, ent, text):
         kind = "question" if text.rstrip().endswith("?") else "exclaim" if text.rstrip().endswith("!") else (
             "short" if len(text) < 30 else "medium" if len(text) < 80 else "long")
-        if key == "chuck":
+        if key in ("chuck", "dale"):
             fk = "question" if kind == "question" else ("angry" if kind == "exclaim" else
                                                         "short" if kind == "short" else "medium" if kind == "medium" else "long")
             self.audio.play(f"farmer_{fk}_{random.randrange(2)}", vol=1.0, group="voice",
-                            pitch=random.uniform(0.96, 1.04))
+                            pitch=random.uniform(0.96, 1.04) * (0.8 if key == "dale" else 1.0))
             return
         if key == "cluck":
             self.audio.play(random.choice(["cluck_0", "cluck_1", "squawk"]), vol=0.9, group="voice")
@@ -979,7 +984,7 @@ class Game(Entity):
         if ent is not None and look and not self.cam_free:
             hx = ent.x
             hz = ent.z
-            hy = (ent.y if hasattr(ent, "y") else 0) + (1.6 if who == "chuck" else 1.35)
+            hy = (ent.y if hasattr(ent, "y") else 0) + (1.6 if who in ("chuck", "dale") else 1.35)
             if getattr(ent, "pose", None) == "fallen":
                 hx, hy, hz = ent.model.head.world_position      # flat on the ground: down at his face, not over him
             dx, dz = hx - p.x, hz - p.z
@@ -1243,6 +1248,8 @@ class Game(Entity):
         self._update_knockables(dt)
         self.runner.update(dt)
         self.story.update(dt)
+        if self.log:
+            self.log.tick(dt)
         for sub in (self.life, self.moodals):
             try:
                 sub.update(dt)
@@ -1427,6 +1434,8 @@ class Game(Entity):
     def show_hint(self):
         h = self.story.hint()
         if h:
+            if self.log:
+                self.log.hint(getattr(self.story, "hint_level", 1), h)
             self.audio.play(f"moo_cowleen_short_{random.randrange(2)}", vol=0.5, group="voice")
             self.ui.popup_sub("Moocrates' voice in your head: " + h, 7)
 

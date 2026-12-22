@@ -7,7 +7,8 @@ import time
 
 from ursina import Entity, curve, destroy
 
-from . import models
+from . import models, telephone
+from .dale import ARGUE_CHUCK, ARGUE_DALE, PARKED, SIDING, WAITING, WATCH, Argument, Dale, DaleTruck, Salad
 from .combat import CluckNorris, ChuckBoss, Feathers
 from .engine.assets import tex
 from .engine.meshbuilder import MeshBuilder
@@ -21,6 +22,10 @@ from .world import BARN, COOP_RUN, DEER_STAND, GATE_PASTURE, HOUSE, HOUSE_Y, LOF
 
 Y = HOUSE_Y
 L = LOFT_Y
+
+# how far off the tractor's body Chuck can haul you out of it. He runs to a spot 0.6-0.7 m off it (_tractor_aim) and
+# counts as there half a metre early: any less than this and, coming at its nose or its tail, he stops and just stands
+TRACTOR_REACH = 1.25
 
 COOP_ROOF = coop_at(41, -29.5)     # the ridge of the hen house roof, where the rooster crows from
 
@@ -93,6 +98,7 @@ class DayScripts:
     def __init__(self):
         self.revving = False
         self.radio_on = None
+        self.dale = self.dale_truck = self.argument = None      # (on Sunday)
         self._hum_ready = 0.0
 
     # ==================================================================
@@ -3328,10 +3334,13 @@ class DayScripts:
     def day6(self):
         yield from self.step("d6_wake", self.d6_wake)
         yield from self.step("d6_prep", self.d6_prep, hint=(
-            "What's the tractor still missing? What makes a floor across bars? And who still hasn't been told?",
+            "What's the tractor still missing? What makes a floor across bars? And the herd: each of those cows gets "
+            "the message wrong in her own way. Whose mistake would undo whose?",
             "Spark plug: in the tractor, in the barn. Planks: two from the lumber pile south of the shed, and the "
             "board you knocked out of the shed wall on Tuesday (it's still on the shed floor). Carry them to the "
-            "cattle grid at the main gate. Herd: talk to five of the herd cows."))
+            "cattle grid at the main gate. Herd: Hermes lies, so send it through Cassandra too: whatever she says, they "
+            "believe the opposite. Zeno stops halfway, so send it through Sisyphus as well, who says it all twice. "
+            "Leave Narcissus out of it."))
         yield from self.step("d6_night", self.d6_night, hint=(
             "Where does a man who never gets out of bed keep a key? And what wakes a sleeping farmer?",
             "The cabinet key's in the nightstand by Chuck's bed; the gun cabinet is in the office. Sneak (C) the "
@@ -3355,27 +3364,37 @@ class DayScripts:
                         "loud."),
             ("cowleen", "Today we close what's still open: the tractor, the cattle grid, the herd. Tonight, the "
                         "shotgun. Tomorrow we find out what a plan's worth once Chuck's awake."),
+            ("cowleen", "The herd won't take it from me. I ask questions. They hear my voice and lie down. And you're "
+                        "Sunday's barbecue: you'd say anything."),
+            ("cowleen", "They'd believe Zeno. Zeno proved there's no such thing as walking, and hasn't moved since. If "
+                        "even Zeno says it's time to go, it's time to go."),
+            ("cowleen", "Only Hermes will carry a message for you. So: Hermes first, Zeno last, and whoever you like in "
+                        "between. They'll all tell it wrong. Find out how."),
         ])
         g.cutscene_end_now()
 
     def d6_prep(self):
         g = self.g
-        herd_n = {"n": len(self.flags.get("rallied", []))}
+        if len(self.flags.get("rallied", [])) >= 5:
+            self.setf("herd_told")          # a save from when you told five of them yourself
         planks = {"n": self.flags.get("planks_laid", 0)}
 
         def refresh():
             self.objectives(("plug", "Get the tractor running"),
                             ("planks", "Make the cattle grid safe for hooves" +
                              (f" ({planks['n']}/3 planks)" if planks["n"] else "")),
-                            ("herd", f"Tell the herd ({min(5, herd_n['n'])}/5)"))
+                            ("herd", "Get the plan to the herd" +
+                             ("" if phone.done or phone.at == telephone.FIRST else
+                              f" ({phone.at} has it)")))
             if self.done("sparkplug_in"):
                 g.complete("plug", sound=False)
             if planks["n"] >= 3:
                 g.complete("planks", sound=False)
-            if herd_n["n"] >= 5:
+            if phone.done:
                 g.complete("herd", sound=False)
+            self.mark((22, 1, "Tractor"), (0, 82.5, "Cattle grid"), None if phone.done else phone.holder_spot())
+        phone = self.phone = telephone.Telephone(self, refresh)
         refresh()
-        self.mark((22, 1, "Tractor"), (0, 82.5, "Cattle grid"))
 
         def plug(gg):
             gg.inv.remove("sparkplug")
@@ -3447,25 +3466,14 @@ class DayScripts:
             "long and flat. Three of something long and flat."),
             cond=lambda gg: not gg.inv.has("plank") and planks["n"] < 3)
 
-        def rally(cow):
-            rl = set(self.flags.get("rallied", []))
-            if cow.idx in rl:
-                return False
-            rl.add(cow.idx)
-            self.flags["rallied"] = sorted(rl)
-            herd_n["n"] = len(rl)
-            yield from g.talk([
-                ("you", "Moo. (Sunday, dawn. When the rooster crows, follow the tractor. Pass it on. Don't tell "
-                        "Chuck. Obviously.)"),
-                (cow, RALLY_LINES[cow.idx % len(RALLY_LINES)]),
-            ])
-            refresh()
-            if herd_n["n"] == 5:
-                g.audio.play("ding", vol=0.6)
-            self.save_progress()
-            return True
-        self.hook("herd_talk", rally)
-        yield lambda: self.done("sparkplug_in") and planks["n"] >= 3 and herd_n["n"] >= 5 and not g.busy
+        self.hook("herd_talk", phone.talk)
+
+        def update(dt):
+            self.sat_update(dt)
+            phone.update(dt)
+        self.hook("update", update)
+        yield lambda: self.done("sparkplug_in") and planks["n"] >= 3 and phone.done and not g.busy
+        phone.release()
         self.setf("herd_rallied")
 
     def d6_night(self):
@@ -3615,6 +3623,7 @@ class DayScripts:
         self.dhook("caught_line", lambda: "Hnnh? Not today, forty-seven. Today's your big day. Go get marinated.")
         # he has the shed key: on Sunday he'll go in there himself
         f.door_keys = OWN_DOORS + ("shed_door",)
+        self.dale = self.dale_truck = self.argument = None
         # every label on the fuse box is wrong: which of the two ways is decided once per run
         for e in g.world.fuses:
             e.enabled = True
@@ -3637,7 +3646,9 @@ class DayScripts:
             "A cow can't climb into a tractor. Can a cow fall into one? And where's Chuck looking?",
             "Sneak into the barn and up the ramp to the hayloft. The railing above the tractor is rickety: headbutt "
             "it till it goes (it's loud), then step off onto the tractor. Once you're driving, keep moving: he can't "
-            "catch a tractor, only a stopped one."),
+            "catch a tractor, only a stopped one." + ("" if self.done("dale_cancelled") else
+                                                      " At the gate, ram Dale's truck flat out, back up, and ram it "
+                                                      "again.")),
                              save=False)
         yield from self.step("d7_boss", self.d7_boss,
                              hint="Dodge his lunges. When the pitchfork sticks in the ground, hit him. When he's out of "
@@ -3797,6 +3808,7 @@ class DayScripts:
             self.return_to_pasture()
             return True
         self.hook("after_caught", after)
+        yield from self.dale_arrives()
         home = (w.tractor.x, w.tractor.z, w.tractor.rotation_y)
         started = {"d": False}
 
@@ -3822,7 +3834,13 @@ class DayScripts:
             self.hook("update", landing)
             yield lambda: started["d"]
             g.complete("start")
-            tr = Tractor(g, w.tractor, on_smash=lambda name: smashed.__setitem__(name, True))
+            truck = self.dale_truck
+
+            def smash(name):
+                # Dale's truck across the gate: the gate goes, but there's no road yet
+                if name != "main" or not truck.blocking:
+                    smashed[name] = True
+            tr = Tractor(g, w.tractor, on_smash=smash)
             tr.smashables = [("barn", [w.doors["barn_left"], w.doors["barn_right"]]),
                              ("main", [w.doors["main_left"], w.doors["main_right"]])]
             tr.x, tr.z, tr.yaw = w.tractor.x, w.tractor.z, w.tractor.rotation_y
@@ -3835,16 +3853,25 @@ class DayScripts:
             f.flashlight = True
             f.scripted()
             f.set_tool("pitchfork")
+            if self.argument is not None:
+                self.argument.remove()
+                self.argument = None
+                g.runner.start(self._dale_left_behind(), name="dale", tag="day")
             f.say("WHO'S TOUCHIN' MY TRACTOR?!", force=True)
             if not self.flags.get("_drove"):
                 self.flags["_drove"] = True
                 g.ui.popup_sub("W/S throttle   A/D steer   Mouse look. Through the barn doors!", 7)
-            self.objectives(("drive", "Drive through the main gate"))
+            self.objectives(("drive", "Drive through the main gate" + (" (and Dale)" if truck.blocking else "")))
             self.mark((0, 86, "Main gate"))
             ch = {"t": 0.0, "grab": 0.0, "got": False}
 
             def chase(dt):
                 self.base_update(dt)
+                got = truck.ram(tr)
+                if got:
+                    self._rammed(got)
+                if not truck.blocking and tr.z > 88:
+                    smashed["main"] = True
                 d = math.hypot(f.x - tr.x, f.z - tr.z)
                 if f.state == "scripted" and d < 2.7 and abs(tr.speed) > 3.0:
                     # he dives out of the way, and the ground comes up to meet him
@@ -3861,7 +3888,7 @@ class DayScripts:
                     return
                 if f.state != "scripted":
                     return
-                if self._by_tractor(tr, f, 0.9) and abs(tr.speed) < 1.0:
+                if self._by_tractor(tr, f, TRACTOR_REACH) and abs(tr.speed) < 1.0:
                     ch["grab"] += dt
                     if ch["grab"] > 1.0:
                         ch["got"] = (tr.x, tr.z, f.x, f.z)
@@ -3896,6 +3923,9 @@ class DayScripts:
             yield from g.fade_out(0.8)
             tr.leave()
             self.place_tractor(*home)
+            for k in ("main_left", "main_right"):       # whatever's left of the gate, he's shut it again
+                w.doors[k].set_open(False, instant=True)
+            smashed["main"] = False
             g.restricted_fn = None
             self.unlock_music()
             self.lock_hud_music("music_stealth", 0.6, 1.0)
@@ -3967,7 +3997,144 @@ class DayScripts:
             ("you", "Moo. (That's the other way this goes, yes.)"),
         ]
         yield from g.talk(lines)
+        yield from self._dale_watches()
         g.cutscene_end_now()
+
+    # ------------------------------------------------------------------
+    # Dale
+    # ------------------------------------------------------------------
+    def dale_arrives(self):
+        """He's read his email or he hasn't. Either way he's coming up the road."""
+        g = self.g
+        f = g.farmer
+        angry = self.done("dale_cancelled")
+        g.cutscene_start(letterbox=True)
+        yield from g.fade_out(0.4)
+        truck = self.dale_truck = DaleTruck(g, (0.0, 0, 142.0), 180)
+        dale = self.dale = Dale(g, (0, 0, 150.0), 180)
+        dale.model.enabled = False
+        self.fx += [truck, dale]
+        g.cam_set((3.4, 3.3, 76.5), (-1.5, 1.6, 94.0))
+        yield from g.fade_in(0.4)
+        g.runner.start(self._horn(0.5), name="horn", tag="day")
+        if angry:
+            yield from truck.arrive(*PARKED)
+        else:
+            yield from truck.arrive(*DaleTruck.ACROSS[0][:3], dur=2.8)
+            truck.across()
+        yield 0.4
+        dale.model.enabled = True
+        dale.teleport((-2.6, 0, 90.2) if angry else (-5.6, 0, 90.0), 172)
+        g.cam_set((dale.x + 0.9, 1.7, 87.1), (dale.x + 0.1, 1.45, dale.z))      # just outside the fence
+        dale.pose = "talk"
+        if angry:
+            yield from g.talk([
+                ("dale", "CHARLES! It's DALE!"),
+                ("dale", "Your email said don't call. So I ain't callin'. I'm HERE."),
+            ])
+            # over the gate and up the drive, and Chuck's coming the other way
+            f.wake()
+            f.scripted()
+            f.teleport(ARGUE_CHUCK, 80)
+            dale.teleport(ARGUE_DALE, 260)
+            f.pose = "shrug"
+            f.flashlight = False            # (it turned Dale's apron into a lamp)
+            g.cam_set((40.4, 1.75, 13.4), (41.3, 1.35, 18.2))
+            yield from g.talk([
+                ("chuck", "Dale? It's SIX in the MORNIN', Dale! Somebody's killed my FENCE!"),
+                ("dale", "RAISINS, Charles!"),
+                ("chuck", "...What about raisins?"),
+                ("you", "Moo. (I wrote that email. I didn't think it would come in person.)"),
+            ])
+            self.argument = Argument(g, dale)
+            self.fx.append(self.argument)
+        else:
+            yield from g.talk([
+                ("dale", "CHUCK! It's DALE! I know, you said noon!"),
+                ("dale", "I ain't eaten since FRIDAY, buddy! I been savin' ROOM!"),
+                ("chuck", "I got a SITUATION here, Dale!"),
+                ("dale", "Take your time! I'll just park right here!"),
+            ])
+            g.cam_set((-1.5, 4.2, 73.5), (0.6, 0.9, 88.5))
+            yield 0.8
+            yield from g.talk([("you", "Moo. (There's one way out of this farm, and he's parked across it.)")])
+        dale.pose = "idle"
+        g.cutscene_end_now()
+
+    def _horn(self, wait):
+        yield wait
+        self.g.audio.play("truck_horn", vol=1.0, pos=(0, 1.5, 95), rng=250)
+
+    def _dale_left_behind(self):
+        yield 2.6
+        if self.dale is not None:
+            self.dale.pose = "point"
+            self.dale.say("Don't you walk AWAY from me, Charles!", force=True)
+        yield 2.5
+        if self.dale is not None:
+            self.dale.pose = "idle"
+
+    def _rammed(self, got):
+        g = self.g
+        if got == "dent":
+            self.dale.say(random.choice(["Hey! That's PAINT!", "Quit NUDGIN' it!"]), force=True)
+            g.ui.popup_sub("It barely moved. Back up (S) and hit it flat out.", 5)
+        elif self.dale_truck.blocking:
+            self.dale.pose = "ow"
+            self.dale.say("HEY! I'm PARKED here! ...Is that a COW?", force=True)
+            g.ui.popup_sub("It moved! Back up (S), then hit it again.", 5)
+        else:
+            self.dale.say("My TRUCK! I ain't even had BREAKFAST!", force=True)
+            self.objectives(("drive", "Drive through the main gate"))
+
+    def _dale_watches(self):
+        """He'd have gone home, but nobody has ever seen anything like this. Generator, in the scene at the gate."""
+        g = self.g
+        d = self.dale
+        d.teleport(WATCH, 160)
+        d.pose = "idle"
+        g.cam_set((WATCH[0] + 1.3, 2.35, WATCH[2] - 3.4), (WATCH[0] - 0.1, 1.75, WATCH[2]))
+        if self.done("dale_cancelled"):
+            lines = [("dale", "Charles? Is that a COW?"), ("chuck", "NOT NOW, DALE!"),
+                     ("dale", "I drove out here to be mad at you. Now I'm WORRIED about you.")]
+        else:
+            lines = [("dale", "Chuck? That cow just moved my truck."), ("chuck", "NOT NOW, DALE!"),
+                     ("dale", "Is this the tenderizin'?")]
+        yield from g.talk(lines)
+
+    def _dale_salad(self, boss):
+        """The good potato salad, over the fence and into his best friend's face."""
+        g = self.g
+        f = g.farmer
+        d = self.dale
+        d.face_target = (f.x, f.z)
+        d.pose = "throw"
+        d.say("THAT'S for my MAMA, Charles!", force=True)
+        d.model.set_tool(None)
+        boss.stun(2.0, "dale", "idle")          # he turns round to see what Dale wants
+        f.yaw = math.degrees(math.atan2(d.x - f.x, d.z - f.z))
+        bowl = Salad((d.x, 2.0, d.z), (f.x, 1.9, f.z), flight=1.5)
+        self.fx.append(bowl)
+        while bowl.alive:
+            bowl.b = (f.x, 1.9, f.z)
+            yield None
+        d.pose = "idle"
+        if boss.finished:
+            return
+        g.audio.play("splat", vol=1.0, pos=(f.x, 1.7, f.z), rng=60)
+        boss.stun(4.2, "salad", "ow")
+        f.say("AAH! There's RAISINS in my EYES!", force=True)
+        yield 2.4
+        if not boss.finished:
+            f.say("...That's actually pretty good.", force=True)
+
+    def _dale_leaves(self):
+        if self.dale is None:
+            return
+        self.dale.say("We ain't done, Charles. ...We're a LITTLE bit done." if self.done("dale_cancelled") else
+                      "You know what? I'll get somethin' on the road.", force=True)
+        self.dale.remove()
+        self.dale = None
 
     def stampede(self):
         g = self.g
@@ -4008,8 +4175,23 @@ class DayScripts:
                        "\nHit him when he's stuck or winded", 8)
         self.hook("defeated", lambda: res.__setitem__("lost", True))
         allies = {"cluck_t": 14.0, "loin_t": 24.0, "cluck": None}
+        angry = self.done("dale_cancelled")
+        shouts = list(SIDING if angry else WAITING)
+        dale_t = {"shout": 9.0, "salad": 6.0 if angry else 1e9}
         while not res["phase3"]:
             g.ui.set_health(p.health, p.max_health, True)
+            self.dale.face_target = (f.x, f.z)
+            dale_t["shout"] -= time.dt
+            if dale_t["shout"] <= 0 and shouts and not g.ui.bark.text:
+                dale_t["shout"] = 13.0
+                self.dale.say(shouts.pop(0), force=True)
+            if boss.phase >= 2:
+                dale_t["salad"] -= time.dt
+                if dale_t["salad"] <= 0 and boss.state in ("approach", "retreat"):
+                    dale_t["salad"] = 1e9
+                    allies["cluck_t"] = max(allies["cluck_t"], 7.0)     # (one thing at a time in his face)
+                    allies["loin_t"] = max(allies["loin_t"], 9.0)
+                    g.runner.start(self._dale_salad(boss), name="ally_dale", tag="day")
             # keep the fight near the gate
             x0, x1, z0, z1 = arena
             p.x = min(x1 + 2, max(x0 - 2, p.x))
@@ -4029,6 +4211,8 @@ class DayScripts:
                         g.cows["sirloin"].bubble("MOO!")
                         g.ui.bark_line("Without my bucket I am naked before the world! I'm staying here!", "Moogenes")
             if res["lost"]:
+                if g.log:
+                    g.log.knocked_out()
                 # knocked out: the whole fight starts again (Chuck back to full, your shells back)
                 res["lost"] = False
                 g.cutscene_start(letterbox=True)
@@ -4040,6 +4224,9 @@ class DayScripts:
                 boss.state = "approach"
                 boss.t = 2.0
                 allies.update(cluck_t=14.0, loin_t=24.0)
+                if angry:
+                    dale_t["salad"] = 6.0
+                    self.dale.model.set_tool("salad")       # he brought two
                 have = g.inv.count("shells")
                 if have < start_shells:
                     # bought shells fired in this fight go back in the stock as well as in your mouth
@@ -4075,6 +4262,8 @@ class DayScripts:
         p.look_at_point((f.x, 1.2, f.z))
         mid = (f.z + p.z) / 2 + 0.4         # (she's longer behind than he is)
         g.cam_set((f.x + 6.4, 1.6, mid), ((f.x + p.x) / 2, 1.2, mid))
+        self._dale_leaves()
+        yield 2.4
         yield from g.talk([("chuck", "RRRRAAAAAGH!")])
         k = CHARGE_RUN / (CHARGE_RUN + CHARGE_FALL)
         bx, bz = f.x + (p.x - f.x) * k, f.z + (p.z - f.z) * k
@@ -4237,6 +4426,10 @@ class DayScripts:
             h.col.enabled = False
         for k in list(self.props):
             self.remove_prop(k)
+        for e in (self.dale, self.dale_truck):
+            if e is not None:
+                e.remove()
+        self.dale = self.dale_truck = None
         g.set_time("sunrise")
         g.ambience("day")
         from .world import terrain_h
@@ -4588,17 +4781,3 @@ CHATTER = {
                     "the same gate once."]],
     },
 }
-
-RALLY_LINES = [
-    "Moo! (Sunday at dawn? I'll be up. I haven't slept since the truck. Sleep is a luxury for the uneaten.)",
-    "Moo. (Count me in. What are we doing? Doesn't matter. Anything is better than being an ingredient.)",
-    "Moo! (The road! My whole family went down that road. In a truck. Facing backwards. I'll face forwards.)",
-    "Moo. (Archimoodes once told me my circles were 'nearly round'. Best thing anyone's ever said to me. I'm "
-    "coming.)",
-    "Moo! (Tell Moogenes I'll follow him. Not too close. He swings his head about when he's being profound.)",
-    "Moo. (I'll tell the others. Quietly. Not Echo. Echo has never had a thought she didn't hear first.)",
-    "Moo! (The road. The actual road. Okay. Okay okay. I'm not scared. I'm recalibrating.)",
-    "Moo. (Funny. Last week I'd have said the truck was just how things are. I don't know what I'd say now. That's "
-    "new.)",
-    "Moo. (Dale can eat his own potato salad. With the raisins. Alone. In the dark. Like he deserves.)",
-]

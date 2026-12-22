@@ -186,18 +186,21 @@ class PersistenceCheck:
         self.check.assertEqual(g.load_save()["inv"]["items"].get("plank"), 1)
         self.run_plan(self.bot.interact("cattle_grid"))
         self.check.assertEqual(g.load_save()["flags"].get("planks_laid"), 1)
-        self.run_plan(self.bot.interact("herd_0"))
+        # the plan's got as far as Cassandra: Hermes has told her the opposite
+        self.bot.choice_texts = ["Tell Cassandra"]
+        self.run_plan(self.bot.interact(f"herd_{g.story.phone.herd['Hermes'].idx}"))
         self.wait(self.bot.ready, "herd conversation")
         partial = copy.deepcopy(g.load_save())
-        self.check.assertEqual(partial["flags"].get("rallied"), [0])
+        self.check.assertEqual(partial["flags"]["phone"]["at"], "Cassandra")
         self.check.assertFalse(partial["flags"].get("d6_prep"))
         self.reload(partial, "d6_prep")
         self.check.assertEqual(g.flags.get("pile_taken"), 1)
         self.check.assertEqual(g.flags.get("planks_laid"), 1)
-        self.check.assertEqual(g.flags.get("rallied"), [0])
+        self.check.assertEqual(g.story.phone.at, "Cassandra")
+        self.check.assertTrue(g.story.phone.st["msg"]["lie"])
         self.check.assertEqual(g.inv.count("plank"), 0)
         self.check.assertTrue(any("1/3 planks" in o["text"] for o in g.objectives))
-        self.check.assertTrue(any("1/5" in o["text"] for o in g.objectives))
+        self.check.assertTrue(any("Cassandra has it" in o["text"] for o in g.objectives))
         print("OK: Saturday's partial plank and herd milestones rebuild after reload", flush=True)
 
     def monday_milestone(self):

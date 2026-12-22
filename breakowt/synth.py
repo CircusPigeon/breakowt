@@ -740,6 +740,28 @@ def sfx_boing():
     return (np.sin(ph) + 0.3 * np.sin(2 * ph)) * np.exp(-t / 0.25)
 
 
+def sfx_truck_horn():
+    """Dale's pickup: two cheap reeds a bit off a third, twice."""
+    tr = Track(1.5)
+    for at, dur in ((0.0, 0.28), (0.42, 0.8)):
+        t = tt(dur)
+        x = np.zeros_like(t)
+        for f in (349.0, 443.0):
+            for k in range(1, 9):
+                x += np.sin(2 * np.pi * f * k * t + k) / k ** 0.8
+        x *= np.minimum(1, t / 0.012) * np.minimum(1, (dur - t) / 0.03)
+        tr.add(at, np.tanh(x * 0.8), 0.8)
+    return reverb(tr.out(0.4), 1.2, 0.18)
+
+
+def sfx_splat():
+    """A bowl of potato salad finding a face."""
+    t = tt(0.5)
+    wet = bandpass(noise(len(t)), 180, 1500) * np.exp(-t / 0.07)
+    drip = np.sin(2 * np.pi * (260 - 240 * t) * t) * np.exp(-((t - 0.16) / 0.05) ** 2)
+    return mix(sfx_thump(0.4, 90), (wet, 1.1), (drip, 0.35))
+
+
 def sfx_gate_smash():
     tr = Track(2.5)
     tr.add(0, sfx_wood_crack(1.2), 1.2)
@@ -1854,6 +1876,10 @@ def catalog():
         "music_ending": ending_theme,
         "moo_herd_argue": herd_argue,
         "music_box_theme": lambda: music_box_theme(1.0),
+        # (new sounds go last: they draw on the same stream of random numbers, so one put in the middle would
+        # change every sound after it)
+        "truck_horn": sfx_truck_horn,
+        "splat": sfx_splat,
     })
     return c
 

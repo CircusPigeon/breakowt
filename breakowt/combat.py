@@ -309,7 +309,7 @@ class Thrown:
 # ---------------------------------------------------------------------------
 
 BOSS_TAUNTS = ["Nobody's leavin'!", "Get back in that pasture!", "I raised you from a CALF!",
-               "Do you know what a tractor COSTS?!", "Dale's gonna hear about this!", "Hold STILL!",
+               "Do you know what a tractor COSTS?!", "Hold STILL!",
                "You're gonna be ground chuck! And I'M the Chuck! Wait.", "I'll have you rare!",
                "This is how you treat the hand that feeds you?! And eats you?!"]
 BOSS_STUCK = ["Dang it!", "C'mon, come OUT!", "Stupid... fork...", "Gimme a second here!",
@@ -479,7 +479,10 @@ class ChuckBoss(Enemy):
                 self.t = 0.95
                 f.pose = "windup"
                 if random.random() < 0.5:
-                    f.say(random.choice(BOSS_TAUNTS), force=True)
+                    # (he's turned up in person by now, unless something kept him)
+                    here = getattr(g.story, "dale", None) is not None
+                    f.say(random.choice(BOSS_TAUNTS + (["Don't you WATCH this, Dale!"] if here else
+                                                       ["Dale's gonna hear about this!"])), force=True)
             elif self.t <= 0:
                 self.t = 0.5
         elif st == "windup":

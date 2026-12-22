@@ -45,6 +45,23 @@ def core_profile_wanted():
     return sys.platform == "darwin"
 
 
+def window_icon():
+    """The picture on the window and the taskbar (Windows only), drawn once into the game's own folder."""
+    if sys.platform != "win32":
+        return "textures/ursina.ico"
+    from panda3d.core import Filename
+    from .assets import GEN
+    path = GEN / "icon.ico"
+    try:
+        if not path.exists():
+            from ..texgen import save_icon
+            path.parent.mkdir(parents=True, exist_ok=True)
+            save_icon(path)
+        return Filename.fromOsSpecific(str(path)).getFullpath()
+    except Exception:
+        return "textures/ursina.ico"        # (a plain window is fine too)
+
+
 def create_app(windowed=False, offscreen=False, size=None, msaa=True):
     """msaa: multisample the window itself. Off when the scene is drawn through the offscreen post
     buffer (engine/postfx.py), which does its own anti-aliasing; the window then only shows that
@@ -64,15 +81,16 @@ def create_app(windowed=False, offscreen=False, size=None, msaa=True):
     from ursina import Ursina, application, window
     application.development_mode = False
     sw, sh = screen_size()
+    icon = window_icon()
     if offscreen:
         app = Ursina(title="BREAKOWT", window_type="offscreen", size=size or (1280, 800),
                      borderless=False, fullscreen=False, development_mode=False, editor_ui_enabled=False)
     elif windowed:
         w, h = size or (int(sw * 0.75), int(sh * 0.75))
-        app = Ursina(title="BREAKOWT", borderless=False, fullscreen=False, size=(w, h),
+        app = Ursina(title="BREAKOWT", icon=icon, borderless=False, fullscreen=False, size=(w, h),
                      development_mode=False, editor_ui_enabled=False)
     else:
-        app = Ursina(title="BREAKOWT", borderless=True, fullscreen=True, development_mode=False,
+        app = Ursina(title="BREAKOWT", icon=icon, borderless=True, fullscreen=True, development_mode=False,
                      editor_ui_enabled=False)
     import os
     if os.environ.get("BREAKOWT_FASTLOOP", "1") != "0":

@@ -36,6 +36,7 @@ SPEAKER_COLORS = {
     "Epicowrus": C(0.75, 0.75, 0.75, 1),
     "Heifercleitus": C(0.9, 0.65, 0.95, 1),
     "Chuck": C(0.95, 0.85, 0.35, 1),
+    "Dale": C(0.6, 0.85, 0.6, 1),
     "Cluckydides": C(1.0, 0.55, 0.2, 1),
     "You": C(1.0, 0.95, 0.9, 1),
     "Forty-Seven": C(1.0, 0.95, 0.9, 1),

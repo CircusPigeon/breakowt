@@ -1,0 +1,116 @@
+"""`BREAKOWT.exe --selftest FOLDER`: does this copy of the game work on this computer?
+
+Mostly for a packaged build, which has to bring its own Python, renderer, fonts and models along. It opens the game in
+a window, silent and with its own empty save folder, makes the sounds and pictures if they're missing, starts Monday
+and Sunday, saves, loads, opens a co-op level, and writes what it saw to FOLDER (result.txt and a picture of each).
+Exit code 0 if everything worked.
+"""
+from __future__ import annotations
+
+import os
+import sys
+import time
+import traceback
+from pathlib import Path
+
+
+def run(folder):
+    out = Path(folder).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    os.environ["BREAKOWT_SAVE_DIR"] = str(out / "saves")
+    os.environ["BREAKOWT_NET_LOCAL"] = "1"
+    lines = [f"python {sys.version.split()[0]}, {'packaged' if getattr(sys, 'frozen', False) else 'from source'}"]
+    t0 = time.time()
+
+    def say(text):
+        lines.append(f"{time.time() - t0:6.1f}s  {text}")
+        (out / "result.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    code = 1
+    try:
+        _steps(out, say)
+        say("OK")
+        code = 0
+    except BaseException:
+        say("FAILED\n" + traceback.format_exc())
+    os._exit(code)
+
+
+def _steps(out, say):
+    from .engine import gpuprobe
+    from .engine.boot import create_app, screenshot
+    app = create_app(windowed=True, size=(960, 540), msaa=gpuprobe.cached("postfx") is not True)
+    gpuprobe.configure()
+    from panda3d.core import ClockObject
+    from ursina import Text, application
+    from .engine import assets
+    from .engine.buildinfo import build_id
+    say(f"window open, build {build_id() or 'unknown'}")
+    clock = ClockObject.getGlobalClock()
+    clock.setMode(ClockObject.MNonRealTime)
+    clock.setFrameRate(30)
+    application.fonts_folder = assets.FONT_DIR
+    n = sum(1 for _ in assets.generation_steps())
+    say(f"sounds and pictures ready ({n} steps)")
+    fonts = assets.setup_fonts()
+    if fonts.get("body"):
+        Text.default_font = fonts["body"]
+
+    class Args:
+        windowed, day, debug, size = True, 0, False, None
+    from .game import Game
+    g = Game(Args(), fonts)
+    g.auto_res = False
+    g.audio.volumes["master"] = 0.0
+    application.base.disableAllAudio()
+    errors = []
+    old = g.runner.on_error
+
+    def on_error(*a, **k):
+        errors.append(traceback.format_exc())
+        return old(*a, **k) if old else None
+    g.runner.on_error = on_error
+    say("farm built")
+
+    def frames(count):
+        for _ in range(count):
+            if g.in_dialogue and not g.ui.choice_items:
+                g.input("space") if g.ui.dlg_page_revealed() else g.ui.dlg_complete()
+            if g.cutscene and not g.in_dialogue:
+                g._advance = True
+            app.step()
+            if errors:
+                raise RuntimeError(errors[0])
+
+    def picture(name):
+        frames(2)
+        screenshot(str(out / f"{name}.png"))
+        say(name)
+
+    def until(cond, limit, what):
+        for _ in range(limit * 30):
+            if cond():
+                return
+            frames(1)
+        raise RuntimeError(f"waited {limit} s of game time for {what}")
+    g.story.start(0)
+    frames(40)
+    picture("title")
+    for day in (1, 7):
+        g.story.new_game(day)
+        until(lambda: g.day == day and g.controls_enabled() and not g.busy, 240, f"control on day {day}")
+        frames(20)
+        picture(f"day{day}")
+    if not g.save_checkpoint():
+        raise RuntimeError("the game wouldn't save")
+    data = g.load_save()
+    if not data or data.get("day") != 7:
+        raise RuntimeError(f"the save reads back as {data and data.get('day')}")
+    g.story.load_from_save(data)
+    until(lambda: g.day == 7 and g.controls_enabled() and not g.busy, 240, "the save to load")
+    say("saved and loaded")
+    from . import coop
+    g.story.to_title()
+    frames(10)
+    coop.begin(g, "solo", level=0)
+    frames(240)
+    picture("coop")

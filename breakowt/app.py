@@ -79,6 +79,8 @@ def _leave(game, code):
     stalls on the way out. Every way out comes through here (both Quit buttons, the close box, Alt+F4, a crash).
     Saves are already safe: each one is written atomically when it happens."""
     try:
+        if getattr(game, "log", None):
+            game.log.note("leaves the game" if code == 0 else "the game crashed")
         if game is not None:
             game.audio.stop_everything()
         from ursina import application
@@ -124,6 +126,10 @@ def run(args):
             from .game import Game
             g = Game(args, fonts)
             holder["game"] = g
+            if getattr(args, "playtest", False):
+                from .playtest import Log
+                g.log = Log()
+                print(f"[breakowt] playtest notes: {g.log.path}", flush=True)
             g.story.start(args.day)
             if getattr(args, "coop_solo", False):
                 from . import coop

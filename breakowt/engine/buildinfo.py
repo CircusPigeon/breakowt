@@ -1,5 +1,6 @@
 """Which commit this copy of the game was checked out at, shown small on the title screen so a bug
-report can say exactly what it ran. Read straight from .git (no git executable needed)."""
+report can say exactly what it ran. Read straight from .git (no git executable needed); a packaged build has no
+.git, so tools/build_app.py puts the answer in build_id.txt."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -8,6 +9,10 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def build_id() -> str:
+    try:
+        return (ROOT / "build_id.txt").read_text().strip()
+    except OSError:
+        pass
     git = ROOT / ".git"
     try:
         head = (git / "HEAD").read_text().strip()

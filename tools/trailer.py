@@ -202,6 +202,8 @@ class Director(walkthrough.Bot):
             g.end_talk()
         self.frozen = False
         g.story.new_game(day)
+        if day == 7:
+            g.flags["dale_cancelled"] = True    # Dale's email answered: his truck isn't across the gate
         # the day itself starts a moment later (Story._run_day fades out first), and until then story.cur is still
         # the last run's step: forget it, so the bot doesn't play the old step with the new run's flags
         g.story.cur = None
