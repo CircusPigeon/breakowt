@@ -41,8 +41,9 @@ def main():
            "--name", "BREAKOWT", "--noconfirm", "--clean", "--windowed",
            "--distpath", str(out / "dist"), "--workpath", str(out / "build"), "--specpath", str(out / "build"),
            # Panda3D loads its renderer and audio as plugins by name, and Ursina reads its own fonts,
-           # models and shaders from its package folder: bring both packages whole
-           "--collect-all", "panda3d", "--collect-all", "ursina", "--collect-all", "direct",
+           # models and shaders from its package folder: bring both packages whole (pyinstaller/hook-panda3d.py)
+           "--additional-hooks-dir", str(ROOT / "tools" / "pyinstaller"),
+           "--collect-all", "ursina", "--collect-all", "direct",
            "--collect-submodules", "breakowt",
            "--icon", str(pic),
            "--add-data", f"{which}{sep}.", "--add-data", f"{ROOT / 'README.md'}{sep}."]

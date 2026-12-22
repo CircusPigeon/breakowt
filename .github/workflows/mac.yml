@@ -1,6 +1,7 @@
-# Builds the Mac app on GitHub's Macs and proves it works there: the game's self-test, from the code and then from the
-# packaged app. Run it by hand (Actions, Mac build, Run workflow). It publishes nothing: the app, the self-test's
-# notes and its pictures are the run's artifacts.
+# Builds the Mac app on GitHub's Macs and proves it works there: the game's self-test, from the code and from the
+# packaged app (side by side: with no graphics card it's slow). Run it by hand (Actions, Mac build, Run workflow).
+# It publishes nothing: the app, the self-test's notes and its pictures are the run's artifacts. Look at the pictures:
+# the first run said OK with no menu on the screen.
 name: Mac build
 on:
   workflow_dispatch:
@@ -8,8 +9,10 @@ on:
     branches: [mac-build]
 permissions:
   contents: read
+env:
+  BREAKOWT_GL_SOFTWARE: "1"        # these Macs have no graphics card, only Apple's software renderer
 jobs:
-  build:
+  code:
     strategy:
       fail-fast: false
       matrix:
@@ -17,37 +20,51 @@ jobs:
           - { name: apple-silicon, os: macos-26 }
           - { name: intel, os: macos-15-intel }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    env:
-      BREAKOWT_GL_SOFTWARE: "1"        # these Macs have no graphics card, only Apple's software renderer
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - name: Install
-        run: python -m pip install -r requirements.txt pyinstaller
+      - run: python -m pip install -r requirements.txt
       - name: Self-test from the code
-        run: python -B main.py --selftest out/source || { cat out/source/result.txt; exit 1; }
-        timeout-minutes: 20
-      - name: Build the app
-        if: ${{ !cancelled() }}
-        run: python -B tools/build_app.py --out "$RUNNER_TEMP/build"
-      - name: Self-test the app
-        if: ${{ !cancelled() }}
-        run: |
-          "$RUNNER_TEMP/build/dist/BREAKOWT.app/Contents/MacOS/BREAKOWT" --selftest out/app || { cat out/app/result.txt; exit 1; }
-        timeout-minutes: 20
-      - name: Zip it
-        if: ${{ !cancelled() }}
-        run: ditto -c -k --keepParent "$RUNNER_TEMP/build/dist/BREAKOWT.app" "BREAKOWT-mac-${{ matrix.name }}.zip"
+        run: python main.py --selftest out/source || { cat out/source/result.txt; exit 1; }
+        timeout-minutes: 25
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: selftest-${{ matrix.name }}
+          name: selftest-code-${{ matrix.name }}
           path: out
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: apple-silicon, os: macos-26 }
+          - { name: intel, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -r requirements.txt pyinstaller
+      - name: Build the app
+        run: python tools/build_app.py --out "$RUNNER_TEMP/build"
+      - name: Zip it
+        run: ditto -c -k --keepParent "$RUNNER_TEMP/build/dist/BREAKOWT.app" "BREAKOWT-mac-${{ matrix.name }}.zip"
+      - name: Unzip it somewhere else and self-test that
+        run: |
+          mkdir "$RUNNER_TEMP/player" && ditto -x -k "BREAKOWT-mac-${{ matrix.name }}.zip" "$RUNNER_TEMP/player"
+          "$RUNNER_TEMP/player/BREAKOWT.app/Contents/MacOS/BREAKOWT" --selftest out/app || { cat out/app/result.txt; exit 1; }
+        timeout-minutes: 25
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
+        with:
+          name: selftest-app-${{ matrix.name }}
+          path: out
+      - uses: actions/upload-artifact@v7
         with:
           name: BREAKOWT-mac-${{ matrix.name }}
           path: BREAKOWT-mac-${{ matrix.name }}.zip

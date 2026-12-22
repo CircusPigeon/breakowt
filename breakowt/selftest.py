@@ -98,6 +98,34 @@ def _steps(out, say):
         screenshot(str(out / f"{name}.png"))
         say(name)
 
+    def menu_shows():
+        """The title's buttons are where they should be, with words on them. (A Mac once drew the farm and no menu,
+        and this said OK.) The same frame with and without the interface: what differs is the interface."""
+        import numpy as np
+        from ursina import camera
+
+        def grab(ui):
+            camera.ui_display_region.setActive(ui)
+            for _ in range(2):
+                engine.renderFrame()
+            t = application.base.win.getScreenshot()
+            return np.frombuffer(bytes(t.getRamImageAs("RGB")), np.uint8).reshape(
+                t.getYSize(), t.getXSize(), 3)[::-1].astype(int)
+        without, shown = grab(False), grab(True)
+        H, W = shown.shape[:2]
+        changed = np.abs(shown - without).max(axis=2) > 8
+        bright = shown.min(axis=2) > 150
+        A, wrong = W / H, []
+        for b in g.story.title_buttons:
+            x0, x1 = (int(((b.x + s * b.scale_x / 2) / A + 0.5) * W) for s in (-0.97, 0.97))
+            y0, y1 = (int((0.5 - b.y + s * b.scale_y / 2) * H) for s in (-0.8, 0.8))
+            there, words = changed[y0:y1, x0:x1].mean(), bright[y0:y1, x0:x1].mean()
+            if there < 0.9 or not 0.003 < words < 0.3:
+                wrong.append(f"'{b.text}' ({there:.0%} there, {words:.1%} words)")
+        if wrong or not g.story.title_buttons:
+            raise RuntimeError("the menu isn't on the screen as it should be: " + ", ".join(wrong or ["no buttons"]))
+        say(f"the menu shows, {len(g.story.title_buttons)} buttons")
+
     def until(cond, limit, what):
         for _ in range(limit * 30):
             if cond():
@@ -107,6 +135,7 @@ def _steps(out, say):
     g.story.start(0)
     frames(40)
     picture("title")
+    menu_shows()
     for day in (1, 7):
         g.story.new_game(day)
         until(lambda: g.day == day and g.controls_enabled() and not g.busy, 240, f"control on day {day}")
