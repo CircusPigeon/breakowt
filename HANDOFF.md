@@ -66,8 +66,9 @@ Ethan asked what I'd change, then "Do all of it", then "You can merge once its d
   lifecheck, chuckchase, the unit tests, and the packaged game's self-test.
 - coopcheck's two copies now keep their clocks together (`Pace`): with the guest running at twice the host's speed they
   never got level 3's plank down, on the old code as well as the new.
-- Still to do, each only on Ethan's yes: publish the Windows zip as a GitHub release, and put a Download button on the
-  site's page (which says "Windows & Mac": the Mac half has never been tried).
+- Published Dec 22, on Ethan's yes: release `v1.0` (built from `28d11d9`), and a Download button on the site's page, which
+  now says the Mac is untested. The button and README link to `releases/latest/download/BREAKOWT-windows.zip`, so a new
+  release must keep that file name. Ask before publishing one.
 
 ### Final round, December 19 (branch `l1-cutters-compass`, NOT merged to main)
 Ethan's rules: ask him before merging to `main`; fix causes intentionally, never find-and-replace; every

@@ -11,13 +11,20 @@ time you run it. There are no asset downloads.
 
 - **Windows 11** is where it's made and tested, including on a Windows-on-ARM laptop. Windows 10 should be
   fine. The automated tests also run on Linux. macOS hasn't been tried.
-- **Python 3.12 or newer** (tested on 3.13). Get it from [python.org](https://www.python.org/downloads/) or
-  the Microsoft Store. On python.org's installer, tick **"Add python.exe to PATH"**.
+- **Python 3.12 or newer** (tested on 3.13), unless you use the Windows download below. Get it from
+  [python.org](https://www.python.org/downloads/) or the Microsoft Store. On python.org's installer, tick
+  **"Add python.exe to PATH"**.
 - About 100 MB of disk space for the generated sounds and textures, and a mouse.
 
 ## Download
 
-Either:
+**On Windows, the easy way:** download
+[BREAKOWT-windows.zip](https://github.com/CircusPigeon/breakowt/releases/latest/download/BREAKOWT-windows.zip)
+(112 MB), unzip it, open the BREAKOWT folder and double-click `BREAKOWT.exe`. It needs no Python and no install.
+The game isn't signed, so the first time, Windows may say it protected your PC: click **More info**, then
+**Run anyway**.
+
+**Or get the code,** either:
 
 - **With git:**
   ```
@@ -30,7 +37,7 @@ Either:
 
 ## Install
 
-Once, from inside the game folder:
+Once, from inside the game folder (the Windows download doesn't need this):
 
 ```
 python -m pip install -r requirements.txt

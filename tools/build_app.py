@@ -16,6 +16,7 @@ Then check it, on a computer or account without Python if you can:  BREAKOWT.exe
 import argparse
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,6 +46,12 @@ def main():
            "--collect-submodules", "breakowt",
            "--icon", str(pic),
            "--add-data", f"{which}{sep}.", "--add-data", f"{ROOT / 'README.md'}{sep}."]
+    # their licences ask to travel with every copy (numpy, Panda3D and Ursina bring theirs along already)
+    cmd += ["--copy-metadata", "scipy", "--copy-metadata", "pillow"]
+    for base in (Path(sys.base_prefix), Path(sysconfig.get_path("stdlib"))):
+        if (base / "LICENSE.txt").exists():
+            cmd += ["--add-data", f"{base / 'LICENSE.txt'}{sep}licenses/python"]
+            break
     if sys.platform == "darwin":
         cmd += ["--osx-bundle-identifier", "com.ethanmader.breakowt"]
     print(" ".join(cmd), flush=True)
