@@ -94,7 +94,7 @@ What's left:
 - Online co-op is tested on one machine (real host and guest over loopback, coopjoin, coopshopnet); joining
   across the internet (join codes, the router port forward in netfind.py) is tested only against a fake router.
 
-Round of Dec 21, night (branch trailer-real-fonts; NOT merged yet, ask him): the trailer and the page's pictures redone
+Round of Dec 21, night (branch trailer-real-fonts, merged to main Dec 21 on his yes): the trailer and the page's pictures redone
 - **Record on Windows or a Mac, not in the cloud**: the last trailer was made on Linux, so every word was in DejaVu
   (Chuck's handwriting too). tools/film.py does the video through PyAV (`pip install av`; no ffmpeg program needed).
 - Trailer: one text box at a time (his ask; the fuse box had two); the cow seen at the wheel and going through the gate
