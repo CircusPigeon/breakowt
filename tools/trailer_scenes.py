@@ -115,7 +115,8 @@ def ease(k):
 
 
 def path_at(keys, t):
-    """keys: [(t, x, z, yaw, pitch)] sorted by t; the pose at time t, eased between keys."""
+    """keys: [(t, x, z, yaw, pitch)] sorted by t; the pose at time t, eased between keys. Two keys at the same t are a
+    cut (a moment apart, and a frame can land between them: half way through the wall)."""
     if t <= keys[0][0]:
         return keys[0][1:]
     for a, b in zip(keys, keys[1:]):
@@ -327,8 +328,8 @@ def s_farmhouse(d, clip, n):
     g.story.house_lights(False)
     g.player.hold(None)
     keys = [(0.0, 45.4, 41.0, 90, 0), (2.12, 54.4, 41.0, 90, 0),          # the hall (the bedroom door's on the left)
-            (2.15, 56.9, 41.2, 0, 1), (3.30, 56.9, 42.5, 4, 3),           # in the bedroom doorway
-            (3.33, 60.45, 45.35, 12, 24), (3.87, 60.55, 45.6, 14, 25)]    # the nightstand
+            (2.12, 56.9, 41.2, 0, 1), (3.31, 56.9, 42.5, 4, 3),           # in the bedroom doorway
+            (3.31, 60.45, 45.35, 12, 24), (3.87, 60.55, 45.6, 14, 25)]    # the nightstand
     g.env.brightness = FARMHOUSE_LIGHT
     d.roll(clip, n, walk_player(d, keys))
     g.env.brightness = 1.0
@@ -529,36 +530,6 @@ BOSS_SETTLE = 2.3       # then the fight runs on to just before "Okay. OKAY...",
 BOSS_GAP = 1.6          # how close to level with her he can get before she backs off
 BOSS_NEAR = 2.2         # and how close at all: nearer, his belly and arms swing through the camera
 BOSS_CHUCK_MIN_Z = 66.0
-
-
-def s_charge(d, clip, n):
-    """The fight's end: 'RRRRAAAAAGH!', the charge, the trip over the cowbell, and the Moo-dal for it."""
-    g = d.g
-    on_day(d, 7, "d7_boss")
-    d.drive(lambda: says(d, "RRRRAAAAAGH"), 900, "Chuck's charge")
-    # his fifth fall earns "Gravity's Little Helper", as it did for whoever played the old trailer
-    md = g.moodals.data
-    md["unlocked"].pop("trip_5", None)
-    md["counters"]["chuck_trips"] = 4
-    hide_ui(g)
-    d.adv_after = None
-
-    def each(i):
-        if i == 101 and says(d, "RRRRAAAAAGH"):
-            g.input("space")
-    d.roll(clip, n, each)
-
-
-HERD_SKIP = 3.5
-
-
-def s_herd_out(d, clip, n):
-    """The ending: the herd walking out along the road over the hill (Story.play_ending)."""
-    g = d.g
-    on_day(d, 7, "game_finished")
-    d.drive(lambda: getattr(g.story, "ending_active", False) and g.ui.fade_alpha < 0.99, 1200, "the ending")
-    d.idle_frames(int(HERD_SKIP * FPS))
-    d.roll(clip, n)
 
 
 # ---------------------------------------------------------------------- the co-op ad
@@ -896,7 +867,7 @@ def s_card_coop(d, clip, n):
 
 
 def s_card_coop_how(d, clip, n):
-    card(d, clip, n, "Bring a friend.", "Co-op for two to four cows online, or play both cows yourself.  Free on GitHub.")
+    card(d, clip, n, "Bring a friend.", "Co-op for two to four cows online, or play both cows yourself.")
 
 
 def s_end_card(d, clip, n):
@@ -907,22 +878,35 @@ ALL = [
     (1, "title", 58), (2, "card_acres", 58), (3, "aerial", 116), (4, "moocrates", 116), (5, "oak_herd", 58),
     (6, "archimoodes", 117), (7, "card_bbq", 58), (8, "moohole", 58), (9, "cluckydides", 116),
     (10, "mail", 58), (11, "dusk_truck", 116), (12, "farmhouse", 116), (13, "fusebox", 116),
-    (14, "card_sunday", 87), (15, "tractor", 85), (16, "gate", 85), (17, "boss", 172), (18, "charge", 171),
-    (19, "herd_out", 172),
+    (14, "card_sunday", 87), (15, "tractor", 85), (16, "gate", 85), (17, "boss", 172),
+    # (18 and 19 were Chuck's last charge and the herd on the open road. Ethan: it gave away too much of the ending)
     # the co-op half: black, its card, then a leg up over the fence and the levels' other escapes, to its own music
     (20, "card_coop", 100), (21, "coop_legup", 80), (22, "coop_lamp", 100), (23, "coop_trough", 75),
     (24, "coop_button", 45), (25, "coop_cut", 66), (26, "coop_door", 80), (27, "card_coop_how", 75),
     (28, "end_card", 125),
 ]
 COOP_FIRST = 20
+# shots the trailer uses only part of: (first frame, frames). The boss: just his "I LOST, but I WRESTLED!" and the bucket
+PART = {"boss": (86, 86)}
 COOP_MUSIC = "music_stealth"     # the co-op half's own music (the story half keeps the old trailer's audio)
 
 
+OLD_END = 1933 / FPS             # where the old trailer's end card starts in its audio
+BAR = 4 * 60 / 168               # a bar of the Sunday music
+SKIP_BARS = 2                    # = PART["boss"]'s first frame, to within a third of a frame
+
+
+def used():
+    """The trailer's cut: [(number, name, first frame, frames)]."""
+    return [(num, name) + PART.get(name, (0, n)) for num, name, n in ALL]
+
+
 def soundtrack(audio_file, total):
-    """The old trailer's own audio under the story half (cut points unchanged, so the moos, the tractor and the music
-    land where they did), fading out into the black; quiet through the black; the game's stealth music (synth.py's,
-    as generated on first run) from the co-op card to the end card; and the old end card's audio under the end
-    card."""
+    """The old trailer's own audio under the story half (cut points unchanged up to the boss, so the moos, the tractor
+    and the music land where they did; then two bars of it are skipped, so his part of the fight has its own sounds and
+    the beat goes straight on), fading out into the black; quiet through the black; the game's stealth music
+    (synth.py's, as generated on first run) from the co-op card to the end card; and the old end card's audio under
+    the end card."""
     import numpy as np
     import film
     from breakowt.engine.assets import AUDIO_DIR
@@ -931,16 +915,18 @@ def soundtrack(audio_file, total):
         from breakowt.engine import assets
         for _ in assets.generation_steps():
             pass
-    old = sum(n for num, _, n in ALL if num < COOP_FIRST) / FPS
-    end = ALL[-1][2] / FPS
+    shots = used()
+    old = sum(n for num, _, _, n in shots if num < COOP_FIRST) / FPS
+    boss = sum(n for num, _, _, n in shots if num < 17) / FPS
+    end = shots[-1][3] / FPS
     gap = COOP_GAP / FPS
     coop = total / FPS - old - end - gap        # the co-op half, card included
     a = film.sound(audio_file)
-    cut = round(old * film.RATE)
+    story = film.splice(a, boss, boss + SKIP_BARS * BAR)
     m = film.sound(music)
     m = np.tile(m, (1, 1 + int(coop * film.RATE) // m.shape[1]))
     return np.concatenate([
-        film.fade(film.fit(a[:, :cut], old), out=1.2),
+        film.fade(film.fit(story, old), out=1.2),
         np.zeros((2, round(gap * film.RATE)), np.float32),
         film.fade(film.fit(m, coop) * 1.5, into=0.6, out=0.9),
-        film.fade(film.fit(a[:, cut:], end), into=0.15)], axis=1)
+        film.fade(film.fit(a[:, round(OLD_END * film.RATE):], end), into=0.15)], axis=1)
