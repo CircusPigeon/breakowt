@@ -85,6 +85,16 @@ def _leave(game, code):
         application.base.disableAllAudio()
     except Exception:
         traceback.print_exc()
+    try:
+        # co-op: tell the others, and shut the port the router opened for them. That's usually a fraction of a
+        # second; the wait is the most a router that's slow to answer can hold the game open
+        if getattr(game, "coop", None) is not None:
+            game.coop.hang_up()
+        if __package__ + ".netfind" in sys.modules:     # only there if you've hosted or joined
+            from .netfind import PortOpener
+            PortOpener.close_all(wait=3.0)
+    except Exception:
+        traceback.print_exc()
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.flush()

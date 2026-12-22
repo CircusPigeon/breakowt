@@ -98,8 +98,8 @@ In the tractor: W/S throttle, A/D steer.
   grow somewhere on the farm, where nobody's looked. What you buy from him (the rubber chicken, tin can,
   moustache, shells) stays yours in later playthroughs and in co-op until you use it up: restarting from a
   checkpoint, or restarting a co-op level, gives back what you used since; getting past it doesn't. The Rock
-  Pouch is yours for good, and coffee is drunk on the spot. In co-op Epicowrus waits at the start of every
-  level, and each level has three Golden Clovers lying about: walk into one to pick it up.
+  Pouch is yours for good, and coffee is drunk on the spot. In co-op Epicowrus is in the same hideout
+  on every level, and each level has three Golden Clovers lying about: walk into one to pick it up.
 - **Stuck?** Press H. Moocrates answers with a question first; press H again for a straighter answer.
 - **Settings** (on the title screen or pause menu; the pause menu also lists the controls): volumes, mouse sensitivity, invert Y, fullscreen, and
   **Graphics** Low / Medium / High. On a slower laptop, pick Low. **Comfort & reading** lets you adjust

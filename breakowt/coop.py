@@ -62,6 +62,9 @@ LEVELS = [
          friend=_BY_OAK,
          # (his opening line is the first step only, like H: the rest comes a step at a time)
          line=["The bar's on the inside. Lift it and slide the bolt at the same time."],
+         # (his question, if you're standing with him and ask again: the hint first, then this)
+         ask=["One of you holds and one of you goes. Did you decide which, or did it just happen?",
+              "It usually just happens. I'd look into that."],
          hints=[["The bar's at one end of the doors and the bolt's at the other.", "One of you on each, at the same time."],
                 ["The big wooden gate out of the pasture has a hook at each post.", "Lean on both at once, one cow at each."],
                 ["The tool shed's door stays open while someone stands on the spot outside it.",
@@ -76,6 +79,8 @@ LEVELS = [
          friend=_BY_OAK,
          line=["Chuck padlocked the gate after this morning. He only shoved his old trough into the gap in the fence.",
                "Push it out together."],
+         ask=["She braces, and you climb up on her back. Which of you got into the hayloft?",
+              "If you say both, I'll want to know what she was doing on the ground."],
          hints=[["The trough's heavy. Both of you lean on it from this side.", "It scrapes, and Chuck can hear it. Be quick."],
                 ["In the barn, under the loft: one cow on the brace, the other walks into her.", "That's a leg up."],
                 ["Walk into a bale from behind and it slides. Push it off where the railing's missing.",
@@ -88,6 +93,9 @@ LEVELS = [
          friend=_BY_OAK,
          line=["He's barred the gate tonight, from the yard side. We can't reach it from in here.",
                "But one of you could get over the fence on the other's back, by the water butt on the east side."],
+         ask=["He's out there in the dark, listening for you. You're in here, listening for him. Which of you is "
+              "penned in?",
+              "You'll say he can go to bed whenever he likes. Has he?"],
          hints=[["By the water butt on the east fence: one of you braces against the fence, the other walks into her "
                  "and climbs over.", "The one outside can let the other out."],
                 ["The pasture gate's barred on the yard side. The cow outside can lift the bar off it: E.",
@@ -106,6 +114,8 @@ LEVEL4 = dict(
     sky="night", spawn=(64.0, -41.0, 90.0),
     friend=(57.6, -48.4, 50.0),      # (the plant's far end: not right by you)
     line=["The truck comes for us at dawn. The back door opens while someone leans on its push bar."],
+    ask=["Say one of you gets out and one of you doesn't. Is that half an escape, or none?",
+         "Chuck would say half. He counts cows. What do you count?"],
     hints=[["The back door opens while a cow leans on the push bar.", "One holds it, the other slips out."],
            ["Outside by the door there's a wedge on a lever.", "Hold it till it clunks and the door stays open. Chuck will hear it."],
            ["The hole's in the south fence by the red ribbon, past the end of the dirt yard. His torch sees far ahead, "
@@ -119,6 +129,7 @@ PLANT_BACK = -35.9      # (world.PLANT_BACK) z of the middle of the plant's back
 L4_PUSH = (74.7, -37.6)
 L4_WEDGE = (78.0, -40.5)
 L4_WEDGE_SECS = 3.0
+PLANT_LAMP = 0.85       # how bright the plant's one lamp is left on (it's 1.1 in the story)
 L4_TRUCK = 420.0
 L4_ROUTE = [(48.0, -28.0), (48.0, -60.0), (28.0, -71.0), (-6.0, -71.0), (28.0, -63.0), (48.0, -56.0)]
 
@@ -880,6 +891,96 @@ COOP_CLOVERS = {
     # level 4: north of the plant, and two in the south yard out of the cameras' sweep
     "truck": [(62.0, -12.0), (-5.0, -50.0), (20.0, -50.0)],
 }
+# The other philosophers, when you go and ask them (E): nobody speaks up unasked, and none of it is needed to get out.
+# By day they stand where they do in the story; at night only two are up; on level 4 two are shut in the plant with
+# you. "say" is what a cow has to say on that level, "more" a last word if you ask again, and then she's done: the
+# same line never comes twice in a game. "half" gives each player a different half, to be put together by talking to
+# each other (practising alone, each of your cows gets hers). ("you", ...) is your own moo.
+# at: x, z, facing (None: her place in the story). Moocrates' own question for each level is LEVELS[..]["ask"].
+COOP_TALK = {
+    "cutters": {
+        "moozart": dict(at=None, say=[
+            "Two hooks on that gate, as far apart as he could put them. One cow can't reach both.",
+            "Two can. He built a gate to stop a cow, and he's never pictured more than one at a time."],
+            more=["Every lock on this farm is a guess about who's coming. Work out the guess and you can leave the "
+                  "lock alone."]),
+        "sirloin": dict(at=None, say=[
+            "Two of you, for one door. I've never needed help with a door. I've never wanted anything on the other "
+            "side of one.",
+            ("you", "Moo. (Not even out?)"),
+            "Out of what? I'm already outside."],
+            more=["They say a friend is one soul in two bodies. That's one soul to eight stomachs. I'd keep an eye on "
+                  "which of you is eating."]),
+        "cowpernicus": dict(at=None, half=[
+            ["I've given you each a number. Yours is two hundred and twenty.",
+             "Take every smaller number that goes into it, and add them all up. Then go and ask her what hers is."],
+            ["A number each. The other one has hers. Yours is two hundred and eighty-four.",
+             "Add up every smaller number that goes into it. Then go and see what she's got, and don't tell her first."]],
+            more=["Each of you adds up to the other. They're called friendly numbers. It's the only definition of a "
+                  "friend I've ever been able to check."]),
+        "moomaw": dict(at=None, say=[
+            "One of you holds the door and the other goes through it. You're pulling opposite ways, dear. That's why "
+            "it works.",
+            "Take a fiddle string. If both ends agreed, you'd have a bit of string."],
+            more=["Ajax and I never settled which end of the trough was the front. Six years. We never once bumped "
+                  "heads."]),
+    },
+    "loft": {
+        "moozart": dict(at=None, say=[
+            "One cow pushes that trough and nothing happens. Two push, and it goes. So what was the first cow doing "
+            "before the second one turned up?",
+            "Half of it. Exactly half. From the outside it looked like nothing at all."],
+            more=["Chuck's never noticed half of anything. He sees a cow leaning on a trough and goes back to his "
+                  "sandwich."]),
+        "sirloin": dict(at=None, say=[
+            "When I was sold, the man asked what I could do. I said I could run a farmer. I pointed at Chuck. 'Sell "
+            "me to that one. He needs a master.'",
+            ("you", "Moo. (I think he sees it the other way round.)"),
+            "He's up at five, he brings us breakfast, he moves us to better grass. He can see it how he likes."],
+            more=["I'll grant you it ends badly. I never said he was good staff."]),
+        "cowpernicus": dict(at=None, say=[
+            "One bale is a bale. Two is a wobble. Three is the first number with a beginning, a middle and an end.",
+            "It's also how high the fence is. I try not to read too much into that."],
+            more=["Friends hold everything in common. That's the first rule of my school. The second is no beans. "
+                  "It's the second one people leave over."]),
+        "moomaw": dict(at=None, say=[
+            "The way up and the way down are the same way, dear. It only depends which of you is standing on the other.",
+            "You can't climb the same cow twice, mind. The second time, she knows what you weigh."],
+            more=["Ajax liked to stand on things, to see further. He saw a road, a truck and a man with a clipboard. "
+                  "After that he mostly stood on the ground."]),
+    },
+    "dark": {
+        "sirloin": dict(at=(-37.5, -41.5, 130.0), say=[
+            "I go round at night with a lamp, looking for one honest cow.",
+            ("you", "Moo. (Any luck?)"),
+            "The other one says that once she's over that fence, she'll come back and let you out. I held the lamp up "
+            "to her. I'm still holding it."],
+            more=["It's a terrible lamp. But you'd be surprised what a cow will own up to if you lift something and "
+                  "squint."]),
+        "cowpernicus": dict(at=None, say=[
+            "Listen. The stars make a sound as they go round. A chord. Nobody hears it, because nobody has ever heard "
+            "it stop."],
+            more=["I used to think that was about the stars. Then I noticed that none of us can hear the fence humming, "
+                  "either."]),
+    },
+    "truck": {
+        "moozart": dict(at=(72.0, -47.4, 315.0), say=[
+            "One of you leans on the bar and the other walks out. People will tell you the one outside is the free one.",
+            "Watch her, though. The first thing she'll do is look for something to prop the door with."],
+            more=["If being free were only the far side of a door, she'd have it by then, and she'd be gone. So it's "
+                  "something else. I'd want longer than we've got."]),
+        "moomaw": dict(at=(59.2, -34.6, 130.0), say=[
+            "So this is where Ajax went. It's cleaner than I'd pictured.",
+            "Four thousand days without an incident, it says up there. I'd love to know what they'd call an incident, "
+            "dear."],
+            more=["And a lit sign over the way out. In here. It's never crossed their minds that one of us might read "
+                  "it."]),
+    },
+}
+TALK_R = 3.2                # how close you stand to talk to one of them (Moocrates' too)
+LAMP_COW = "sirloin"        # Moogenes: at night his lantern's lit
+NOSE = 1.85                 # how far a cow's nose is ahead of the middle of her
+
 CLOVER_R = 1.1              # how close a cow walks to one to pick it up
 # Epicowrus stands somewhere safe at each level's start (inside, where the level starts: Chuck doesn't come in),
 # with his shelf of things the story sells that do something in co-op. Each player buys with their own clovers,
@@ -1008,6 +1109,47 @@ def make_lever(x, z):
     models.part(pivot, arm)
     pivot.rotation_x = -35
     e.arm = pivot
+    return e
+
+
+def make_exit_sign():
+    """Level 4: the lit EXIT box over the plant's back door, facing into the room. (Built facing local -z.)"""
+    box, red = MeshBuilder(), MeshBuilder()
+    box.box((0, 0, 0.03), (1.0, 0.4, 0.1), color=(0.2, 0.21, 0.23, 1), uv_rect=models.WHITE)
+    lit = MeshBuilder()
+    lit.box((0, 0, -0.025), (0.93, 0.33, 0.02), color=(0.93, 0.9, 0.82, 1), uv_rect=models.WHITE)
+    H, W, T, z = 0.22, 0.13, 0.038, -0.04
+
+    def stroke(x, y, w, h, tilt=0.0):
+        red.box((x, y, z), (w, h, 0.012), color=(0.8, 0.07, 0.05, 1), uv_rect=models.WHITE, rot=(0, 0, tilt))
+    x = -0.315                                                          # E
+    stroke(x - W / 2 + T / 2, 0, T, H)
+    for y in (H / 2 - T / 2, 0, -H / 2 + T / 2):
+        stroke(x, y, W, T)
+    lean = math.degrees(math.atan2(W - T, H))                           # X
+    for k in (-1, 1):
+        stroke(-0.1, 0, T, math.hypot(W - T, H) * 0.98, k * lean)
+    stroke(0.1, 0, T, H)                                                # I
+    stroke(0.3, H / 2 - T / 2, W + 0.02, T)                             # T
+    stroke(0.3, 0, T, H)
+    e = _ent(box, position=(75.74, 2.62, PLANT_BACK), rotation_y=90)
+    for mb, glow in ((lit, 0.85), (red, 0.5)):
+        models.part(e, mb).set_shader_input("u_emissive", glow)
+    return e
+
+
+def make_push_bar(x, z):
+    """Level 4: the back door's release, on the wall beside it: a red bar to lean on. It goes in while you do."""
+    mb = MeshBuilder()
+    steel = (0.5, 0.52, 0.55, 1)
+    for dz in (-0.52, 0.52):
+        mb.box((-0.02, 1.15, dz), (0.05, 0.3, 0.12), color=steel, uv_rect=models.WHITE)
+    e = _ent(mb, position=(x, 0, z))
+    bar = MeshBuilder()
+    bar.soft_box((-0.17, 1.15, 0), (0.07, 0.13, 1.16), radius=0.025, color=(0.8, 0.12, 0.08, 1), uv_rect=models.WHITE)
+    for dz in (-0.52, 0.52):
+        bar.box((-0.09, 1.15, dz), (0.12, 0.05, 0.05), color=steel, uv_rect=models.WHITE)
+    e.bar = models.part(e, bar)
     return e
 
 
@@ -1408,7 +1550,9 @@ class Coop:
         self.line_at = None
         self.rings_t = 0.0
         self.herd_on = []
-        self.say_q = []                 # Moocrates' boxes still to show
+        self.say_q = []                 # Moocrates' boxes still to show (or another philosopher's)
+        self.crew = {}                  # the philosophers out on this level: story key -> cow (COOP_TALK)
+        self.told = set()               # what they've already said this game
         self.box_t = 0.0
         self.trough = None
         self.moohole_saved = None
@@ -1500,18 +1644,23 @@ class Coop:
             g.ui.toast("You're playing both cows. Tab switches, F brings the other along.")
         g.runner.start(g.fade_in(0.8), name="coop_fade")
 
+    def hang_up(self):
+        """Say goodbye to the other players, and take the port forward off the router again. Quitting the game
+        comes here too (app._leave)."""
+        try:
+            self.core.close()
+        except OSError:
+            pass
+        if self.opener is not None:
+            self.opener.close()
+
     def leave(self, note=None):
         if self.leaving:
             return
         self.leaving = True
         g = self.g
         self._shop_leave()
-        try:
-            self.core.close()
-            if getattr(self, "opener", None) is not None:
-                self.opener.close()     # take the port forward off the router again
-        except OSError:
-            pass
+        self.hang_up()
         self._clear_level()
         for r in self.remotes.values():
             r.destroy()
@@ -1571,6 +1720,13 @@ class Coop:
         self.cshed = None
         self._set_flood(False)
         self.flood = None
+        if getattr(self, "plant_lit", False):
+            self._plant_lights(False)
+        self._crew_clear()
+        if self.say_q or getattr(self, "box_t", 0.0) > 0:
+            self.say_q = []             # whoever was talking doesn't go on over the next level's title
+            self._next_box()
+        self.push_bar = None
         self.chuck.lit = []
         self.cshed_open = False
         for e in self.ents:
@@ -1705,6 +1861,19 @@ class Coop:
             m.setDepthTest(True)
             m.setDepthWrite(True)
             m.clearBin()
+
+    def _plant_lights(self, on):
+        """Level 4's inside: the sign over the back door, and the room's own lamp turned down low. With neither, all
+        you could see in there was the green rings."""
+        env, L = self.g.env, self.g.world.lamps["plant"]
+        if on:
+            env.set_lamp("coop_exit", (75.0, 2.5, PLANT_BACK), 9.0, (1.0, 0.72, 0.6), 0.9)
+            env.set_lamp("plant", L["pos"], L["radius"], L["col"], PLANT_LAMP)
+            L["ent"].set_shader_input("u_emissive", 0.8)
+        else:
+            env.set_lamp("coop_exit", None)
+            self.g.world.set_lamp("plant", L["on"])     # as the story has it
+        self.plant_lit = on
 
     def _set_flood(self, on):
         if on == getattr(self, "flood_on", None):
@@ -1878,7 +2047,9 @@ class Coop:
         elif lv == 3:
             p = make_plate(*L4_PUSH, 1.0, "Push bar")
             self.plates.append(p)
-            self.ents.append(p)
+            self.push_bar = make_push_bar(75.8, L4_PUSH[1])
+            self.ents += [p, self.push_bar, make_exit_sign()]
+            self._plant_lights(True)
             self.lever = make_lever(L4_WEDGE[0] + 1.3, L4_WEDGE[1])
             p = make_plate(*L4_WEDGE, 1.1, "Wedge")
             self.plates.append(p)
@@ -1892,6 +2063,7 @@ class Coop:
         self.level = lv
         self.last_bales = None
         self._place_friend(lv)
+        self._crew_place(lv)
         self._shop_place(lv)
         self._clovers_build(lv)
         self._herd_place(lv)
@@ -2345,6 +2517,7 @@ class Coop:
                                                 LEVELS[lv]["spawn"][:2])]
             keep += [(x, z, 7.0) for x, z in L1_LATCHES] + [(-18.0, -35.0, 9.0), (L2_PUSH[0], L2_PUSH[1], 9.0)]
             keep += [(x, z, 3.0) for x, z in COOP_CLOVERS.get(key, [])] + [SHOP_SPOT[key][:2] + (4.0,)]
+            keep += [(c.x, c.z, 4.0) for c in self.crew.values()]
             lanes = [((-52.0, -13.0), L1_RESPAWN[:2]), ((-52.0, -13.0), (-21.5, -35.0)),
                      (LEVELS[1]["spawn"][:2], L2_PUSH)]
             tries = 0
@@ -2400,10 +2573,89 @@ class Coop:
         f.graze = False
         f.teleport((x, 0.0, z), yaw)
 
+    def _crew_place(self, lv):
+        """The other philosophers for this level, each at her spot; the rest out of sight."""
+        g = self.g
+        self._crew_clear()
+        for k, t in COOP_TALK.get(LEVELS[lv]["key"], {}).items():
+            c = g.cows.get(k)
+            if c is None:
+                continue
+            x, z, yaw = t["at"] or [g.story.FRIEND_SPOTS[k][i] for i in (0, 2, 3)]
+            c.set_visible(True)
+            c.ia.enabled = False            # no story dialogue here; E near her is co-op's (see input)
+            c.col.sight = False             # like the herd: she never hides a player's cow from Chuck
+            c.look = "player"
+            c.graze = LEVELS[lv]["sky"] != "night" and k in ("moomaw", "sirloin")
+            c.teleport((x, 0.0, z), yaw)
+            self.crew[k] = c
+            if k == LAMP_COW and LEVELS[lv]["sky"] == "night":
+                r = math.radians(yaw)
+                g.env.set_lamp("coop_lantern", (x + math.sin(r) * 1.3, 1.1, z + math.cos(r) * 1.3), 6.0,
+                               (1.0, 0.78, 0.42), 1.0)
+
+    def _crew_clear(self):
+        for c in self.crew.values():
+            c.set_visible(False)
+            c.col.sight = True
+        self.crew = {}
+        self.g.env.set_lamp("coop_lantern", None)
+
+    def _crew_line(self, k):
+        """What she has left to say to the cow you're in: (what to remember it by, the lines), or None."""
+        key = LEVELS[self.level]["key"]
+        t = COOP_TALK[key][k]
+        half = t.get("half")
+        side = (self.my_id() or 0) % 2 if half else 0
+        if (key, k, side) not in self.told:
+            return (key, k, side), half[side] if half else t["say"]
+        if (key, k, "more") not in self.told:
+            return (key, k, "more"), t["more"]
+        return None
+
+    def _near_crew(self):
+        """The philosopher you're standing with, if she's anything left to say."""
+        p = self.g.player
+        near = [(math.hypot(c.x - p.x, c.z - p.z), k) for k, c in self.crew.items() if c.visible]
+        d, k = min(near, default=(99.0, None))
+        return k if d < TALK_R and abs(p.y) < 1.2 and self._crew_line(k) is not None else None
+
+    def _crew_talk(self, k):
+        what, lines = self._crew_line(k)
+        self.told.add(what)
+        self._cow_says(self.crew[k], lines)
+
+    def _ask_moocrates(self, gs):
+        """E beside him: the step you're on, as H gives it. Ask again while he's just told you that, and he has a
+        question of his own, once a level. After that it's the step again."""
+        key = LEVELS[self.level]["key"]
+        step = (key, gs.get("sg", 0), bool(gs.get("g1")))
+        if step == getattr(self, "hint_told", None) and (key, FRIEND) not in self.told:
+            self.told.add((key, FRIEND))
+            self._cow_says(self.friend, LEVELS[self.level]["ask"])
+            return
+        self.hint_told = step
+        self._friend_says(self._hint_lines(gs))
+        self.rings_t = RINGS_SECS
+        self.hint_sg = gs.get("sg", 0)
+
+    def _nose_in(self, r, dt):
+        """Level 4: a cow's nose reaches further than the room she takes up, so the one leaning on the push bar had
+        hers out through the plant's wall, right where the other one stands. In there she's drawn back from a wall by
+        as much as would have gone through it."""
+        from .world import PROC
+        s, c = math.sin(math.radians(r.yaw)), math.cos(math.radians(r.yaw))
+        back = 0.0
+        if PROC[0] < r.x < PROC[1] and PROC[2] < r.z < PROC[3]:
+            t = self.g.phys.raycast((r.x, 1.1, r.z), (r.x + s * NOSE, 1.1, r.z + c * NOSE))
+            back = 0.0 if t is None else NOSE * (1.0 - t)
+        r.back += (back - r.back) * min(1.0, dt * 12)
+        r.model.setPos(r.x - s * r.back, r.y, r.z - c * r.back)
+
     def _near_friend(self):
         f = self.friend
         p = self.g.player
-        return f is not None and f.visible and math.hypot(f.x - p.x, f.z - p.z) < 3.2
+        return f is not None and f.visible and math.hypot(f.x - p.x, f.z - p.z) < TALK_R
 
     def _jingles(self, dt):
         """Everyone: a running cow's bell, heard once she's run long enough for Chuck to hear it too (the host's
@@ -2442,10 +2694,11 @@ class Coop:
         """Moocrates talks in short boxes at the bottom of the screen, one after the other: each goes by itself
         after long enough to read it, or straight away with Enter or a click. Then nothing's left on screen.
         far: he's mooing it from across the farm (a hint asked for with H), not standing next to you."""
-        f = self.friend
+        if self.friend is not None:
+            self._cow_says(self.friend, text, far)
+
+    def _cow_says(self, f, text, far=False):
         g = self.g
-        if f is None:
-            return
         f.bubble("MOO.", life=2.5)
         if far:
             g.audio.play(f"moo_{f.voice}_medium_{random.randrange(2)}", vol=0.5, rng=0)
@@ -2453,7 +2706,8 @@ class Coop:
             g.audio.play(f"moo_{f.voice}_medium_{random.randrange(2)}", vol=0.8, pos=(f.x, 1.5, f.z), rng=60,
                          group="voice")
         who = f"{f.name}, from across the farm" if far else f.name
-        self.say_q = [f"{who}: {t}" for t in ([text] if isinstance(text, str) else list(text))]
+        self.say_q = [f"You: {t[1]}" if isinstance(t, tuple) else f"{who}: {t}"
+                      for t in ([text] if isinstance(text, str) else list(text))]
         self._next_box()
 
     @staticmethod
@@ -2991,10 +3245,9 @@ class Coop:
             elif self._near_shop():
                 self._open_shop()
             elif self._near_friend() and 0 <= self.level < len(LEVELS):
-                gs = (self.gs if self.host else self.core.game) or {}
-                self._friend_says(self._hint_lines(gs))
-                self.rings_t = RINGS_SECS
-                self.hint_sg = gs.get("sg", 0)
+                self._ask_moocrates(gs)
+            elif self._near_crew():
+                self._crew_talk(self._near_crew())
             elif self.target is not None:
                 t = self.target
                 if t.key.startswith("rockpile"):
@@ -3320,6 +3573,8 @@ class Coop:
             if r is None:
                 r = self.remotes[pid] = self.RemoteCow(pid, st)
             r.update(dt, st, visible=not self.ending)
+            if self.level == 3 and not self.ending:
+                self._nose_in(r, dt)
         if self.host:
             self._host_update(dt, peers)
             self._clovers_host(peers)
@@ -4346,6 +4601,8 @@ class Coop:
             self.out_note = False
         p_.stay_put = hold
         f = self.friend
+        for c in self.crew.values():
+            c.update(dt)
         if f is not None and f.visible:
             f.update(dt)
             near = self._near_friend()
@@ -4364,6 +4621,8 @@ class Coop:
             g.ui.set_prompt(f"[E] Buy from {self.shop_cow.name}")
         elif near:
             g.ui.set_prompt(f"[E] Talk to {f.name}")
+        elif self._near_crew():
+            g.ui.set_prompt(f"[E] Talk to {self.crew[self._near_crew()].name}")
         elif t is not None:
             if t.key.startswith("rockpile"):
                 g.ui.set_prompt("[E] Take a rock")
@@ -4659,8 +4918,11 @@ class Coop:
                 if wd:
                     g.audio.play("metal_clang", vol=0.9, pos=(78.5, 1.0, -40.5), rng=40)
                     g.ui.toast("Wedged! The back door's staying open. Now the hole in the south fence.")
+            pl = gs.get("pl") or []
+            if self.push_bar is not None:       # in while someone leans on it
+                want = 0.08 if pl and pl[0] else 0.0
+                self.push_bar.bar.x += (want - self.push_bar.bar.x) * min(1.0, dt * 14)
             if self.lever is not None:
-                pl = gs.get("pl") or []
                 want = 35.0 if wd else (0.0 if len(pl) > 1 and pl[1] else -35.0)
                 self.lever.arm.rotation_x += (want - self.lever.arm.rotation_x) * min(1.0, dt * 6)
         self.carry_mul = 0.6 if carrying_me else 1.0
@@ -4735,6 +4997,7 @@ class Coop:
             r.model.enabled = False
         if self.friend is not None:
             self.friend.visible = False
+        self._crew_clear()
         g.player.teleport(-30.0, 0.0, -36.0, 90.0)     # out of every shot
         g.player.body.enabled = False
         g.env.set_preset("sunrise")
@@ -4756,7 +5019,7 @@ class Coop:
                                 horns=pid % 2 == 1)
             lane = (-1.0 if i % 2 == 0 else 1.0) * (0.9 + 0.5 * (i // 2))
             lb = Text(nm, parent=m, position=(0, 2.45, 0), origin=(0, 0), scale=9, billboard=True,
-                      color=color.rgba(1, 0.92, 0.55, 1))
+                      color=color.rgba(1, 0.92, 0.55, 1), use_tags=False)     # (a name's only ever a name)
             lb.hide(SHADOW_MASK)
             m.enabled = False
             cows.append([m, lane, 81.0 - i * 1.6, 1.75 + 0.05 * i, lb])
@@ -4872,7 +5135,9 @@ def begin(g, role, addr=None, name=None, port=None, level=0):
         if role == "solo":
             core = SoloCore()
         elif role == "host":
-            core = netproto.NetCore("host", ("0.0.0.0", port or netproto.DEFAULT_PORT), name=name)
+            from . import netfind
+            core = netproto.NetCore("host", ("127.0.0.1" if netfind.this_computer_only() else "0.0.0.0",
+                                             port or netproto.DEFAULT_PORT), name=name)
         else:
             from . import netfind
             if addr and netfind.looks_like_code(addr):

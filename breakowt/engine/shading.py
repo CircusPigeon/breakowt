@@ -420,8 +420,47 @@ float vnoise(vec2 p) {
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
+// three unrelated numbers in 0..1 from three whole ones (pcg3d; integers, so the same on every GPU)
+vec3 rand3(uvec3 v) {
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    v ^= v >> 16u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    return vec3(v) * (1.0 / 4294967296.0);
+}
+const vec3 BAND = vec3(0.48, 0.36, -0.80);     // the pole of the milky way's circle
+// One layer of stars. The sky's cut into cells (the six faces of a cube, n x n each) only so that a pixel knows which
+// star to look for: each cell has at most one, anywhere in it, with its own brightness, size, tint and twinkle. It's
+// drawn round, by the angle from it. (They used to be whole lattice cells lit up: square, in rows and columns.)
+vec3 star_layer(vec3 d, float n, float density, float bright, float px, uint salt) {
+    vec3 a = abs(d);
+    float top = max(a.x, max(a.y, a.z));
+    int ax = a.y >= top ? 1 : (a.x >= top ? 0 : 2);
+    float sgn = (ax == 1 ? d.y : (ax == 0 ? d.x : d.z)) < 0.0 ? -1.0 : 1.0;
+    vec2 uv = (ax == 1 ? d.xz : (ax == 0 ? d.zy : d.xy)) / top;
+    vec2 cell = clamp(floor((atan(uv) * 1.27323954 * 0.5 + 0.5) * n), 0.0, n - 1.0);     // (atan: even-sized cells)
+    uint face = uint(ax * 2) + (sgn > 0.0 ? 1u : 0u) + salt;
+    vec3 r = rand3(uvec3(uvec2(cell), face));
+    vec3 q = rand3(uvec3(uvec2(cell) + 512u, face));
+    vec2 sv = tan(((cell + 0.1 + 0.8 * r.xy) / n * 2.0 - 1.0) * 0.78539816);
+    vec3 s = ax == 1 ? vec3(sv.x, sgn, sv.y) : (ax == 0 ? vec3(sgn, sv.y, sv.x) : vec3(sv.x, sv.y, sgn));
+    s = normalize(s);
+    // thicker along the milky way and in loose patches, thin between them
+    float b = dot(s, BAND);
+    float patchy = vnoise(s.xz * 4.0 + s.y * 3.0 + 17.0);
+    if (r.z > density * (0.35 + 1.0 * patchy + 1.3 * exp(-b * b * 14.0))) return vec3(0.0);
+    float mag = bright * (0.26 + 0.74 * q.x * q.x * q.x);                  // a few bright ones, a great many faint
+    float size = 0.00095 + 0.0014 * mag;
+    float w = max(size, px * 0.75);                                        // never thinner than the screen can show
+    vec3 off = d - s;
+    float spot = exp(-dot(off, off) / (w * w)) * min(1.0, (size * size) / (w * w) * 1.6);
+    float tw = 1.0 - (0.12 + 0.3 * q.z) * (0.5 + 0.5 * sin(u_time * (1.1 + 2.6 * q.y) + q.z * 40.0));
+    vec3 tint = mix(vec3(1.0, 0.86, 0.70), vec3(0.76, 0.87, 1.0), smoothstep(0.1, 0.75, q.y));
+    return tint * (mag * spot * tw * 1.9);
+}
 void main() {
     vec3 d = normalize(wpos - u_cam);
+    float px = max(length(dFdx(d)), length(dFdy(d)));       // how wide a pixel is, as an angle
     float h = d.y;
     vec3 col = mix(u_sky_hor, u_sky_top, pow(clamp(h, 0.0, 1.0), 0.55));
     float sd = max(dot(d, u_sun_dir), 0.0);
@@ -435,10 +474,15 @@ void main() {
     float disc = u_moon > 0.5 ? smoothstep(0.9993, 0.9996, sd) : smoothstep(0.9990, 0.9994, sd);
     col += u_sun_disc * (disc * 2.5 + pow(sd, 10.0) * 0.3 + pow(sd, 90.0) * 0.4);
     if (u_stars > 0.0 && h > 0.0) {
-        vec2 sp = d.xz / (d.y + 0.35) * 220.0;
-        float s = hash(floor(sp));
-        float tw = 0.6 + 0.4 * sin(u_time * 3.0 + s * 50.0);
-        col += vec3(step(0.9965, s) * u_stars * tw * clamp(h * 4.0, 0.0, 1.0));
+        // the faint ones and the bright ones, each layer's cells turned away from the other's (and from upright)
+        const mat3 T1 = mat3(0.7902, 0.3714, -0.4876, -0.2065, 0.9117, 0.3553, 0.5767, -0.1802, 0.7969);
+        const mat3 T2 = mat3(0.3612, -0.5729, 0.7358, 0.9311, 0.2577, -0.2584, -0.0416, 0.7781, 0.6260);
+        vec3 st = star_layer(normalize(T1 * d), 62.0, 0.42, 0.55, px, 0u)
+                + star_layer(normalize(T2 * d), 21.0, 0.34, 1.15, px, 8u);
+        float b = dot(normalize(T1 * d), BAND);             // the milky way itself: hardly there
+        float glow = exp(-b * b * 22.0) * (0.35 + 0.65 * vnoise(d.xz * 5.0 + d.y * 4.0)) * 0.035;
+        float moonlit = 1.0 - u_moon * smoothstep(0.985, 0.9990, sd);      // none through the moon or its glare
+        col += (st + vec3(0.75, 0.85, 1.0) * glow) * u_stars * moonlit * clamp(h * 5.0, 0.0, 1.0);
     }
     if (u_clouds > 0.0 && h > 0.0) {
         vec2 cp = d.xz / (h + 0.12) * 1.6 + vec2(u_time * 0.012, u_time * 0.004);

@@ -96,6 +96,32 @@ What's left:
 - Online co-op is tested on one machine (real host and guest over loopback, coopjoin, coopshopnet); joining
   across the internet (join codes, the router port forward in netfind.py) is tested only against a fake router.
 
+Round of Dec 21, evening (branch coop-net-and-philosophers, merged to main Dec 21 on his "merge it into main once the checks pass"): network fixes, level 4's light, philosophers in co-op, stars
+- **The router's port** (netfind.PortOpener) could be left open: quitting the game while hosting never closed it
+  (app._leave ends the process), nor did leaving while the router was still answering, nor a router whose answer got
+  lost. Now close() always ends with it shut, `app._leave` calls `Coop.hang_up` and `PortOpener.close_all(wait=3)`,
+  a new game's "open" waits for the last one's "close", and a plain refusal is left alone (it may be another
+  computer's forward).
+- **Junk packets** could stop the host's game: a state that isn't a dict (AttributeError in poll), an x with no z
+  (KeyError in the level), a datagram over the buffer from anyone at all (WinError 10040), deeply nested brackets.
+  All ignored now; clean_state gives all of a place or none of it. A name with "<" in it broke the ending for
+  everyone (Ursina's Text took it for markup).
+- **BREAKOWT_NET_LOCAL=1** (harness.boot sets it): tests host on 127.0.0.1 and never touch the router.
+- **Level 4**: the plant was all but black inside, and the push bar was only a green ring by a bare wall. There's an
+  EXIT sign over the door, a red bar that goes in while you lean on it, and the plant's own lamp on low
+  (`_plant_lights`, PLANT_LAMP). The cow on the bar had her nose out through the wall, in front of the one at the
+  wedge: `_nose_in` draws her back from the plant's walls.
+- **Philosophers in co-op** (`COOP_TALK`, `_crew_*`): Archimoodes, Moogenes, Moothagoras and Heifercleitus at their
+  story spots by day; Moogenes (lantern lit) and Moothagoras at night; Archimoodes and Heifercleitus in the plant. Only
+  on E, two talks each per level, never the same line twice in a game, then no prompt. They're about the level you're
+  on: one holds, one goes. `half` gives each player a different half (Moothagoras' 220 and 284). Moocrates beside you:
+  the hint, then `ask`, his question for the level, then the hint again. H is unchanged. Boxes still to come are
+  dropped when a level is cleared (a restart mid-talk used to leave them running over the next title).
+- **Stars**: they were whole lattice cells lit up (rows and columns; Ethan spotted it). Each now has its own place,
+  size, brightness, tint and twinkle (shading.star_layer, two layers turned against each other, a faint milky way).
+- Tests: philocheck.py (new), skycheck.py (new; fails on the old sky), test_net and test_netfind (9 new tests);
+  coopjoin.py's hand-off files are written whole (the host could read one still empty and crash the test).
+
 Round of Dec 21 (branch coop-trailer-2, merged to main Dec 22 on his "Merge and post it"; every check passed: stepcheck, coopcheck, coopjoin, solocheck, walkthrough 1-7, uicheck, lifecheck, coopshop(net), coopmenu, standcues, chuckchase, shopspot, bumpcheck, unit tests):
 - Epicowrus in co-op stands in his hay bale hideout at the west end of the pasture, where he is in the story, on
   every level (coop.SHOP_SPOT). He was at each level's start, behind where you begin, and Ethan couldn't find him.
@@ -131,7 +157,7 @@ Playtest round (Dec 20, Ethan's notes):
   (tools/siteclips.py charge).
 
 Tests for this round: tools/stepcheck.py (every co-op step, rings, catches, restart, packet sizes, unasked
-Moocrates), chuckpaths.py, chuckchase.py, bumpcheck.py, shopspot.py, uicheck.py, coopshop.py, coopshopnet.py, lifecheck.py, perfcheck.py/perfunits.py, windowcheck.py,
+Moocrates), chuckpaths.py, chuckchase.py, bumpcheck.py, shopspot.py, philocheck.py, skycheck.py, uicheck.py, coopshop.py, coopshopnet.py, lifecheck.py, perfcheck.py/perfunits.py, windowcheck.py,
 signcheck.py, indoorcheck.py, zfightcheck.py, plus the older solocheck, coopjoin, coopmenu, coopcheck, standcues,
 chuckgate, buildcheck, navcheck, movecheck, overlapcheck, walkthrough (--day 1 --to 7) and the unit tests
 (run `python -m unittest discover -p "test_*.py"` from inside tools/).

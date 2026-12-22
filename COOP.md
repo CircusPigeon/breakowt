@@ -25,7 +25,7 @@ you, the way game consoles do: UPnP first, then NAT-PMP/PCP. Nothing goes throug
 
 - **"Works from anywhere":** the router agreed. The join code holds your public address; send it to your friend.
   (On the same Wi-Fi, use the second code shown: many routers won't loop the public address back inside.)
-  The forward is taken off the router again when you leave co-op.
+  The forward is taken off the router again when you leave co-op or quit the game.
 - **"Same Wi-Fi only":** the router has UPnP and NAT-PMP switched off, or your internet provider shares one public
   address between customers (then no router setting helps). Either forward UDP port 47474 to the host computer
   by hand in the router's settings, or both install Tailscale and join the host's Tailscale address.
@@ -47,8 +47,10 @@ Chuck sees and catches the other cow too, so leave it somewhere safe.
 
 ## The levels
 
-Same farm, same Chuck. The story cows sit out, except Moocrates, who meets you at the start of each level with
-two short lines about what to do. Part of the herd grazes the pasture by day and lies in the cowshed stalls at
+Same farm, same Chuck. Moocrates opens each level with a line or two about what to do. The other philosophers are
+about too, where they stand in the story (two are up at night, and two are shut in the plant with you): go up to one
+and press E if you'd like an argument. None of it is needed to get out, though Moothagoras has a different half of his
+for each of you. Part of the herd grazes the pasture by day and lies in the cowshed stalls at
 night, as scenery. There's no score: just the level timer. If Chuck catches someone, that cow goes back to the
 start.
 
@@ -91,7 +93,7 @@ is noise, level 4 is a door you can't hold open alone.
    across the yard; holding the fuse box on the farmhouse wall facing the silo for two seconds pops it, but the bang
    brings Chuck over to look.
 4. **The Truck** (night). Shut in the processing plant, and the truck comes at dawn (seven minutes). The
-   back door only opens while a cow leans on its push bar inside, so one holds it and the other slips out
+   back door (under the EXIT sign) only opens while a cow leans on the red push bar beside it, inside, so one holds it and the other slips out
    and holds the wedge lever beside the door for three seconds, which props it open for good (Chuck hears
    that). Chuck has his torch tonight: he sees a long way straight ahead and little to the sides. Wait
    behind the plant till it's pointed away, then everyone out through the hole cut in the south fence on
@@ -121,7 +123,7 @@ itself, and it rests for ten seconds after.
 ## Help in the game
 
 - Each level opens with its title alone, then Moocrates' two short lines, one after the other; each clears by
-  itself. E next to him says them again.
+  itself. E next to him gives the step you're on, as H does; ask again and he has a question for you instead.
 - The checklist (top left) shows the level's goal as a header, then its steps in order: each step shows once
   you're on it, is ticked off (shortened to its name) once done, and stays. A step you're back on (the pasture
   gate Chuck shut behind you) shows again. Places are named by what you can see (the little tool shed, the

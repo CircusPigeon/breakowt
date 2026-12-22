@@ -14,9 +14,12 @@ instead of sending you off to some stranger's address. Same-Wi-Fi codes work too
 from __future__ import annotations
 
 import ipaddress
+import os
 import socket
 import struct
 import threading
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -25,6 +28,12 @@ ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"        # Crockford base 32: no I, 
 _FIX = {"I": "1", "L": "1", "O": "0", "U": "V"}
 DESCRIPTION = "BREAKOWT co-op"
 LEASE = 4 * 3600                                     # seconds; renewed each time you host
+
+
+def this_computer_only() -> bool:
+    """BREAKOWT_NET_LOCAL=1 (the test tools set it): host where only this computer can join, and leave the router
+    alone. A test run has no business opening ports on somebody's home network."""
+    return os.environ.get("BREAKOWT_NET_LOCAL") == "1"
 
 
 # ------------------------------------------------------------------------------------------------- join codes
@@ -172,8 +181,9 @@ def _soap(url, service, action, args, timeout=3.0):
         return ET.fromstring(r.read())
 
 
-def upnp_map(port, lip, search_target=SSDP):
-    """Forward UDP port to this computer on the router; returns (public ip or "", undo function) or None."""
+def upnp_map(port, lip, search_target=SSDP, go=lambda: True):
+    """Forward UDP port to this computer on the router; returns (public ip or "", undo function) or None.
+    go: asked right before each request to open the port; False (you've stopped hosting) means don't."""
     for loc in _ssdp_find(target=search_target):
         try:
             url, svc = _control_url(loc)
@@ -182,16 +192,6 @@ def upnp_map(port, lip, search_target=SSDP):
             args = [("NewRemoteHost", ""), ("NewExternalPort", port), ("NewProtocol", "UDP"),
                     ("NewInternalPort", port), ("NewInternalClient", lip), ("NewEnabled", 1),
                     ("NewPortMappingDescription", DESCRIPTION)]
-            try:
-                _soap(url, svc, "AddPortMapping", args + [("NewLeaseDuration", LEASE)])
-            except Exception:
-                _soap(url, svc, "AddPortMapping", args + [("NewLeaseDuration", 0)])    # some only take 0
-            ext = ""
-            try:
-                r = _soap(url, svc, "GetExternalIPAddress", [])
-                ext = next((e.text for e in r.iter() if e.tag.endswith("NewExternalIPAddress")), "") or ""
-            except Exception:
-                pass
 
             def undo(url=url, svc=svc):
                 try:
@@ -199,6 +199,30 @@ def upnp_map(port, lip, search_target=SSDP):
                                                           ("NewProtocol", "UDP")], timeout=1.5)
                 except Exception:
                     pass
+            if not go():
+                return None
+            opened = unsure = False
+            for lease in (LEASE, 0):                # some routers only take 0 (for good)
+                try:
+                    _soap(url, svc, "AddPortMapping", args + [("NewLeaseDuration", lease)])
+                    opened = True
+                    break
+                except urllib.error.HTTPError:
+                    pass                # a plain no (it may be another computer's forward: leave that alone)
+                except Exception:
+                    unsure = True       # no answer isn't a no: it may have opened it all the same
+                if not go():
+                    break
+            if not opened:
+                if unsure:
+                    undo()
+                continue
+            ext = ""
+            try:
+                r = _soap(url, svc, "GetExternalIPAddress", [])
+                ext = next((e.text for e in r.iter() if e.tag.endswith("NewExternalIPAddress")), "") or ""
+            except Exception:
+                pass
             return ext, undo
         except Exception:
             continue
@@ -206,7 +230,7 @@ def upnp_map(port, lip, search_target=SSDP):
 
 
 # ------------------------------------------------------------------------------------------------- NAT-PMP
-def natpmp_map(port, gateways, nat_port=5351, timeout=1.0):
+def natpmp_map(port, gateways, nat_port=5351, timeout=1.0, go=lambda: True):
     """The same through NAT-PMP (RFC 6886, which PCP routers answer too); returns (public ip, undo) or None."""
     for gw in gateways:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -217,11 +241,6 @@ def natpmp_map(port, gateways, nat_port=5351, timeout=1.0):
             if len(data) < 12 or data[1] != 128 or struct.unpack(">H", data[2:4])[0] != 0:
                 continue
             ext = socket.inet_ntoa(data[8:12])
-            s.sendto(struct.pack(">BBHHHI", 0, 1, 0, port, port, LEASE), (gw, nat_port))
-            data, _ = s.recvfrom(64)
-            if len(data) < 16 or data[1] != 129 or struct.unpack(">H", data[2:4])[0] != 0:
-                continue
-            mapped = struct.unpack(">H", data[10:12])[0]
 
             def undo(gw=gw):
                 u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -231,6 +250,17 @@ def natpmp_map(port, gateways, nat_port=5351, timeout=1.0):
                     pass
                 finally:
                     u.close()
+            if not go():
+                return None
+            s.sendto(struct.pack(">BBHHHI", 0, 1, 0, port, port, LEASE), (gw, nat_port))
+            try:
+                data, _ = s.recvfrom(64)
+            except OSError:
+                undo()                  # no answer isn't a no: it may have opened it all the same
+                continue
+            if len(data) < 16 or data[1] != 129 or struct.unpack(">H", data[2:4])[0] != 0:
+                continue
+            mapped = struct.unpack(">H", data[10:12])[0]
             return (ext if mapped == port else f"{ext}:{mapped}"), undo
         except (socket.timeout, OSError):
             continue
@@ -242,28 +272,87 @@ def natpmp_map(port, gateways, nat_port=5351, timeout=1.0):
 # ------------------------------------------------------------------------------------------------- hosting
 class PortOpener:
     """Runs in the background while you host. result: None while it's trying, then a dict:
-    {"code", "address", "reach": "internet" / "lan", "how", "note"}."""
+    {"code", "address", "reach": "internet" / "lan", "how", "note"}.
+
+    close() always leaves the port shut, whenever it comes: before the router's been asked (it never is), while
+    it's answering (the forward comes straight off again) or after. Hosting again right away is safe too: an old
+    opener only ever takes off a forward that's still its own."""
+
+    _lock = threading.Lock()        # guards every opener's _asked / _closed and _owner
+    _owner: dict = {}               # port -> the opener whose forward is on the router now
+    _live: set = set()              # openers that may still have something on the router
 
     def __init__(self, port, upnp_target=SSDP, natpmp_gateways=None, natpmp_port=5351):
         self.port = port
         self.result = None
         self._undo = None
+        self._closed = False
+        self._asked = False             # the router's been asked to open the port, so it may be open
+        self._ready = False             # it's answered, one way or the other
+        self._shut = threading.Event()  # nothing of ours is left on the router
+        if this_computer_only():
+            lip = local_ip()
+            self.result = {"code": make_code(lip, port), "address": f"{lip}:{port}", "reach": "lan", "how": "",
+                           "note": "BREAKOWT_NET_LOCAL: this computer only, the router wasn't asked."}
+            self._ready = True
+            return
         self._args = (upnp_target, natpmp_gateways, natpmp_port)
+        with self._lock:
+            self._live.add(self)
         threading.Thread(target=self._run, daemon=True).start()
 
+    def _go(self):
+        """About to ask the router: not if you've stopped hosting, and not while the last game's forward is still
+        coming off (its "close" could land after our "open" and shut us out)."""
+        with self._lock:
+            last = self._owner.get(self.port)
+        if last is not None and last is not self and last._closed:
+            last._shut.wait(4.0)
+        with self._lock:
+            if self._closed:
+                return False
+            self._asked = True
+            self._owner[self.port] = self
+            return True
+
     def _run(self):
+        try:
+            self._ask()
+        finally:
+            with self._lock:
+                late = self._closed     # close() came while the router was still answering: it's ours to undo
+                self._ready = True
+            if late:
+                self._take_off()
+
+    def _take_off(self):
+        with self._lock:
+            u, self._undo = self._undo, None
+            mine = self._owner.get(self.port) is self
+        try:
+            if u is not None and mine:
+                u()
+        finally:
+            with self._lock:
+                if self._owner.get(self.port) is self:
+                    del self._owner[self.port]
+                self._live.discard(self)
+            self._shut.set()
+
+    def _ask(self):
         port = self.port
         lip = local_ip()
         upnp_target, gws, nat_port = self._args
         got, how = None, ""
         try:
-            got = upnp_map(port, lip, upnp_target)
+            got = upnp_map(port, lip, upnp_target, go=self._go)
             how = "UPnP"
         except Exception:
             got = None
         if got is None:
             try:
-                got = natpmp_map(port, gws if gws is not None else _gateway_guesses(lip), nat_port)
+                got = natpmp_map(port, gws if gws is not None else _gateway_guesses(lip), nat_port,
+                                 go=self._go)
                 how = "NAT-PMP"
             except Exception:
                 got = None
@@ -289,6 +378,23 @@ class PortOpener:
                        "note": "Your router opened the co-op port. This code works from anywhere."}
 
     def close(self):
-        if self._undo is not None:
-            u, self._undo = self._undo, None
-            threading.Thread(target=u, daemon=True).start()
+        """Take the port forward off the router again, in the background."""
+        with self._lock:
+            first, self._closed = not self._closed, True
+            ready = self._ready
+        if first and ready:
+            threading.Thread(target=self._take_off, daemon=True).start()
+
+    @classmethod
+    def close_all(cls, wait):
+        """The program's ending, and the background work with it: close every opener (one you'd just stopped
+        hosting with may still be at it) and give the router up to `wait` seconds to answer. Not hosting, or
+        the router not asked yet: no wait at all."""
+        with cls._lock:
+            live = list(cls._live)
+        for op in live:
+            op.close()
+        end = time.monotonic() + wait
+        for op in live:
+            if op._asked:
+                op._shut.wait(max(0.0, end - time.monotonic()))

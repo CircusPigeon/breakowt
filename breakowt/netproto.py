@@ -40,10 +40,15 @@ TEXT_HZ = 4.0
 def clean_state(d):
     """Keep only known keys with sane types, so a bad packet can't put junk into the game."""
     out = {}
+    if not isinstance(d, dict):
+        return out
     for k in ("x", "y", "z", "yaw", "spd"):
         v = d.get(k)
         if isinstance(v, (int, float)) and v == v and abs(v) < 1e5:
             out[k] = float(v)
+    if not ("x" in out and "z" in out):     # half a place is no place: the game takes "x" to mean it has them all
+        for k in ("x", "y", "z"):
+            out.pop(k, None)
     for k in ("crouch", "gallop", "bell", "disguise"):
         if k in d:
             out[k] = bool(d[k])
@@ -121,7 +126,7 @@ def encode(msg):
 def decode(data):
     try:
         msg = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):      # (RecursionError: brackets nested very deep)
         return None
     if not isinstance(msg, dict) or msg.get("v") != PROTOCOL or not isinstance(msg.get("t"), str):
         return None
@@ -207,12 +212,14 @@ class NetCore:
         now = self.clock()
         for _ in range(64):
             try:
-                data, addr = self.sock.recvfrom(MAX_PACKET)
+                # (room for any datagram: Windows raises an error for one bigger than the buffer, and nobody had to
+                # have joined to send one)
+                data, addr = self.sock.recvfrom(65535)
             except (BlockingIOError, InterruptedError):
                 break
             except ConnectionResetError:     # Windows: the other end went away
                 continue
-            msg = decode(data)
+            msg = decode(data) if len(data) <= MAX_PACKET else None      # we never send one that big
             if msg is not None:
                 self._handle(msg, addr, now)
         self._expire(now)
@@ -280,12 +287,12 @@ class NetCore:
             elif t == "state":
                 pid = self._id_for(addr)
                 seq = msg.get("seq")
-                if pid is None or pid != msg.get("id") or not isinstance(seq, int):
+                if pid is None or pid != msg.get("id") or not isinstance(seq, int) or not isinstance(msg.get("s"), dict):
                     return
                 p = self.players[pid]
                 if seq <= p["seq"]:
                     return                   # out of order: an older position than we have
-                p.update(seq=seq, seen=now, state=clean_state(msg.get("s") or {}))
+                p.update(seq=seq, seen=now, state=clean_state(msg["s"]))
             elif t == "bye":
                 pid = self._id_for(addr)
                 if pid:

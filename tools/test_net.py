@@ -94,17 +94,57 @@ class NetTests(unittest.TestCase):
         pump(self.cores, self.clock)
         raw = NetCore("join", ("127.0.0.1", self.port), clock=self.clock)
         self.cores.append(raw)
-        for junk in (b"\xff\xfe", b"[]", b'{"v":1}', b'{"v":99,"t":"hello"}',
-                     b'{"v":1,"t":"state","id":1,"seq":999,"s":{"x":1}}'):
+        v = netproto.PROTOCOL
+        for junk in (b"\xff\xfe", b"[]", b'{"v":%d}' % v, b'{"v":99,"t":"hello"}',
+                     b'{"v":%d,"t":"state","id":1,"seq":999,"s":{"x":1,"z":1}}' % v):
             raw.sock.sendto(junk, ("127.0.0.1", self.port))
         a.set_local({"x": 3.0, "y": 0.0, "z": 0.0, "yaw": 0.0, "spd": 0.0, "day": 1})
         pump(self.cores, self.clock)
         self.assertEqual(self.host.peers()[1]["x"], 3.0)     # the spoofed state from another address was dropped
 
+    def test_junk_from_a_player_who_joined(self):
+        """Nothing a joined player's copy sends may stop the host's game: a state that isn't one used to raise in
+        poll(), and half a place (an x with no z) got as far as the level."""
+        a = self.join("A")
+        good = {"x": 3.0, "y": 0.0, "z": 4.0, "yaw": 0.0, "spd": 0.0}
+        a.set_local(good)
+        pump(self.cores, self.clock)
+        self.assertEqual(self.host.peers()[1]["z"], 4.0)
+        seq = 10_000
+        for s in ([1, 2], "junk", 7, None, True, []):
+            seq += 1
+            a._to(a.server, {"t": "state", "id": 1, "seq": seq, "s": s})
+            pump([self.host], self.clock, rounds=2)
+            self.assertEqual(self.host.peers()[1]["x"], 3.0, s)      # ignored: her last good place stands
+        for s in ({"x": 1.0}, {"x": 1.0, "z": 1e9}, {"z": 2.0, "y": 1.0}, {"x": "a", "z": 2.0}):
+            seq += 1
+            a._to(a.server, {"t": "state", "id": 1, "seq": seq, "s": dict(s, crouch=True)})
+            pump([self.host], self.clock, rounds=2)
+            self.assertFalse({"x", "y", "z"} & set(self.host.peers()[1]), s)     # all of a place or none of it
+
+    def test_oversized_and_deeply_nested_packets(self):
+        """From someone who hasn't joined: a datagram too big for the buffer (an error on Windows), and brackets
+        nested deep enough to overflow the JSON reader. The packets behind them still get through."""
+        a = self.join("A")
+        pump(self.cores, self.clock)
+        raw = NetCore("join", ("127.0.0.1", self.port), clock=self.clock)
+        self.cores.append(raw)
+        for junk in (b"x" * 1500, b"x" * 9000, b"[" * 1400, b'{"a":' * 280):
+            raw.sock.sendto(junk, ("127.0.0.1", self.port))
+        time.sleep(0.02)
+        a.set_local({"x": 8.0, "y": 0.0, "z": 0.0, "yaw": 0.0, "spd": 0.0})
+        a.clock.t += 1.0
+        a.poll()
+        time.sleep(0.02)
+        self.host.poll()                        # one poll: the junk doesn't cost the packets queued behind it
+        self.assertEqual(self.host.peers()[1]["x"], 8.0)
+
     def test_clean_state(self):
         s = netproto.clean_state({"x": float("nan"), "y": 1e9, "z": 2, "yaw": "a", "crouch": 1, "day": 3,
                                   "name": "x" * 99, "evil": "rm -rf"})
-        self.assertEqual(s, {"z": 2.0, "crouch": True, "day": 3, "name": "x" * 24})
+        self.assertEqual(s, {"crouch": True, "day": 3, "name": "x" * 24})      # (no x: so no z either)
+        for junk in ([1], "x", None, 5):
+            self.assertEqual(netproto.clean_state(junk), {})
 
     def test_clean_state_noises(self):
         s = netproto.clean_state({"nz": [[1, 2.5, -3, 15, "thrown"], [2, "a", 0, 1, "crash"], [3, 0, 0, 999, "hen"],

@@ -1,8 +1,10 @@
 """Tests for joining from somewhere else (breakowt/netfind.py): join codes, and asking a router to forward the
 co-op port, against a fake router on localhost (UPnP: an SSDP answer, a description page and SOAP calls;
 NAT-PMP: the UDP protocol). No game engine and no real network needed:  python -m unittest tools.test_netfind"""
+import os
 import socket
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -19,9 +21,12 @@ class FakeUPnPRouter:
     """Answers an SSDP search with its description page, and takes AddPortMapping / GetExternalIPAddress /
     DeletePortMapping over SOAP, remembering what it was asked."""
 
-    def __init__(self, external="203.0.113.7", refuse_lease=False):
+    def __init__(self, external="203.0.113.7", refuse_lease=False, refuse=False, slow=0.0):
         self.external = external
         self.refuse_lease = refuse_lease
+        self.refuse = refuse            # says no to every request to open a port
+        self.slow = slow                # seconds it takes to answer one (it opens the port straight away)
+        self.asked = threading.Event()  # it's been asked to open one
         self.calls = []
         router = self
 
@@ -45,7 +50,11 @@ class FakeUPnPRouter:
                 body = self.rfile.read(int(self.headers["Content-Length"])).decode()
                 action = self.headers["SOAPAction"].strip('"').split("#")[1]
                 router.calls.append((action, body))
-                if action == "AddPortMapping" and router.refuse_lease and "<NewLeaseDuration>0<" not in body:
+                if action == "AddPortMapping":
+                    router.asked.set()
+                    time.sleep(router.slow)
+                if action == "AddPortMapping" and (router.refuse or
+                                                   router.refuse_lease and "<NewLeaseDuration>0<" not in body):
                     self.send_response(500)
                     self.end_headers()
                     return
@@ -69,6 +78,11 @@ class FakeUPnPRouter:
     @property
     def search_target(self):
         return self.ssdp.getsockname()
+
+    def left_open(self):
+        """Whether the port's still forwarded, going by the last thing the router was asked."""
+        last = [a for a, _ in self.calls if a in ("AddPortMapping", "DeletePortMapping")][-1:]
+        return last == ["AddPortMapping"]
 
     def _answer(self):
         while self.running:
@@ -207,6 +221,139 @@ class PortOpenerTests(unittest.TestCase):
             op.close()
             time.sleep(0.3)
             self.assertEqual(r.maps[-1][2], 0)      # lifetime 0: the mapping's taken off again
+        finally:
+            r.close()
+
+    def opener(self, r):
+        return netfind.PortOpener(47474, upnp_target=r.search_target, natpmp_gateways=[])
+
+    def test_leaving_before_the_router_is_asked(self):
+        r = FakeUPnPRouter()
+        try:
+            op = self.opener(r)
+            op.close()                          # (it spends its first 1.5 s looking for the router)
+            self.assertTrue(op._shut.wait(6.0))
+            self.assertEqual(r.calls, [])
+        finally:
+            r.close()
+
+    def test_leaving_while_the_router_is_answering(self):
+        """The forward that arrives after you've left used to stay on the router."""
+        r = FakeUPnPRouter(slow=0.6)
+        try:
+            op = self.opener(r)
+            self.assertTrue(r.asked.wait(6.0))
+            op.close()
+            self.assertTrue(op._shut.wait(6.0))
+            self.assertFalse(r.left_open(), [a for a, _ in r.calls])
+        finally:
+            r.close()
+
+    def test_a_router_that_never_answers(self):
+        """It opened the port but its answer never came: it's told to close it all the same."""
+        r = FakeUPnPRouter()
+        real = netfind._soap
+
+        def lost(url, service, action, args, timeout=3.0):
+            out = real(url, service, action, args, timeout)
+            if action == "AddPortMapping":
+                raise socket.timeout("no answer")
+            return out
+        netfind._soap = lost
+        try:
+            res = wait(self.opener(r))
+            self.assertEqual(res["reach"], "lan")
+            self.assertFalse(r.left_open(), [a for a, _ in r.calls])
+        finally:
+            netfind._soap = real
+            r.close()
+
+    def test_the_test_tools_leave_the_router_alone(self):
+        r = FakeUPnPRouter()
+        os.environ["BREAKOWT_NET_LOCAL"] = "1"
+        try:
+            op = self.opener(r)
+            self.assertEqual(op.result["reach"], "lan")
+            time.sleep(2.0)
+            op.close()
+            netfind.PortOpener.close_all(wait=1.0)
+            self.assertEqual(r.calls, [])
+        finally:
+            del os.environ["BREAKOWT_NET_LOCAL"]
+            r.close()
+
+    def test_a_refusal_closes_nothing(self):
+        """The port may be forwarded to another computer in the house that's hosting: a no isn't ours to undo."""
+        r = FakeUPnPRouter(refuse=True)
+        try:
+            op = self.opener(r)
+            self.assertEqual(wait(op)["reach"], "lan")
+            op.close()
+            self.assertTrue(op._shut.wait(6.0))
+            self.assertNotIn("DeletePortMapping", [a for a, _ in r.calls])
+        finally:
+            r.close()
+
+    def test_hosting_again_right_away(self):
+        """The last game's forward comes off first, never on top of the new one's."""
+        r = FakeUPnPRouter(slow=0.4)
+        try:
+            first = self.opener(r)
+            self.assertTrue(r.asked.wait(6.0))
+            first.close()
+            second = self.opener(r)
+            self.assertEqual(wait(second, 12.0)["reach"], "internet")
+            self.assertTrue(first._shut.wait(6.0))
+            time.sleep(0.3)
+            self.assertTrue(r.left_open(), [a for a, _ in r.calls])
+            second.close()
+            self.assertTrue(second._shut.wait(6.0))
+            self.assertFalse(r.left_open(), [a for a, _ in r.calls])
+        finally:
+            r.close()
+
+    def test_quitting_the_game_while_hosting(self):
+        """Every way out of the game goes through app._leave, which ends the process there and then: the port has
+        to be shut before it does (hosting, and having left a co-op game a moment before). Not hosting, no wait."""
+        r = FakeUPnPRouter(slow=0.5)
+        root = str(Path(__file__).resolve().parents[1])
+        host = f"""
+import sys, time
+sys.path.insert(0, {root!r})
+from breakowt import app, netfind
+class Coop:
+    def hang_up(self): op.close()
+class Game:
+    coop = None
+    class audio:
+        stop_everything = staticmethod(lambda: None)
+if "host" in sys.argv:
+    op = netfind.PortOpener(47474, upnp_target={r.search_target!r}, natpmp_gateways=[])
+    t = time.time()
+    while not op._asked and time.time() - t < 8: time.sleep(0.02)
+    if "left" in sys.argv: op.close()
+    else: Game.coop = Coop()
+t = time.time()
+import os
+real = os._exit
+def out(code):
+    print(f"took {{time.time() - t:.2f}}", flush=True)
+    real(code)
+os._exit = out
+app._leave(Game, 7)
+"""
+        try:
+            for args in (["host"], ["host", "left"], []):
+                r.calls.clear()
+                p = subprocess.run([sys.executable, "-B", "-c", host] + args, capture_output=True, text=True, timeout=60)
+                self.assertEqual(p.returncode, 7, p.stderr[-800:])
+                took = float(p.stdout.split("took ")[1].split()[0])
+                if args:
+                    self.assertIn("AddPortMapping", [a for a, _ in r.calls])
+                    self.assertFalse(r.left_open(), [a for a, _ in r.calls])
+                    self.assertLess(took, 3.6)
+                else:
+                    self.assertLess(took, 2.0)
         finally:
             r.close()
 

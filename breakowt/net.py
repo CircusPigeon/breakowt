@@ -21,6 +21,7 @@ class RemoteCow:
         self.spd = 0.0
         self.state = state
         self._look = None
+        self.back = 0.0         # how far behind her place she's drawn (co-op level 4's walls: Coop._nose_in)
 
     def update(self, dt, state, visible):
         self.state = state

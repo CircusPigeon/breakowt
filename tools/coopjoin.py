@@ -47,6 +47,13 @@ def gs_of(c):
     return (c.gs if c.host else c.core.game) or {}
 
 
+def put(path, text):
+    """Write a file the other copy is waiting for: whole, or not there yet (it could read one still empty)."""
+    part = path.with_name(path.name + ".part")
+    part.write_text(text)
+    os.replace(part, path)
+
+
 def wait_file(p, limit, app=None):
     """Wait for the other copy's file. With app, keep the game running meanwhile: a copy that stops sending for
     five seconds counts as gone (netproto.TIMEOUT)."""
@@ -147,7 +154,7 @@ def player(role, lv, tmp, shots, size):
         app.step()
         c = g.coop
         if role == "host" and c is not None and not (tmp / "host_up").exists():
-            (tmp / "host_up").write_text("1")
+            put(tmp / "host_up", "1")
         if c is None:
             continue
         if role == "host" and gs_of(c).get("ph") == "wait":
@@ -164,7 +171,7 @@ def player(role, lv, tmp, shots, size):
     if role == "host":
         check("the lobby shows a join code", "Join code:" in lobby and len(c.join_code()) == 14, repr(lobby))
     if not started:
-        (tmp / f"{role}_res.json").write_text(json.dumps(res))
+        put(tmp / f"{role}_res.json", json.dumps(res))
         os._exit(1)
     c = g.coop
     harness.step(app, 30)
@@ -176,7 +183,7 @@ def player(role, lv, tmp, shots, size):
     check("no menu over the title card", not menu_over_card)
     # the objective list: the guest's is the host's, every row whole (long rows used to be cut at 80 characters)
     if role == "host":
-        (tmp / f"ob_L{lv + 1}.json").write_text(json.dumps(gs_of(c).get("ob") or []))
+        put(tmp / f"ob_L{lv + 1}.json", json.dumps(gs_of(c).get("ob") or []))
     elif wait_file(tmp / f"ob_L{lv + 1}.json", 30, app):
         want_ob = json.loads((tmp / f"ob_L{lv + 1}.json").read_text())
         for _ in range(90):
@@ -214,10 +221,10 @@ def player(role, lv, tmp, shots, size):
                 knocked.add(k["key"])
             return real_k(k, down)
         c._distract, c._set_knocked = spy_d, spy_k
-        (tmp / "host_ready").write_text("1")
+        put(tmp / "host_ready", "1")
         if not wait_file(tmp / "join_threw", 300, app):
             check("guest finished its part", False)
-            (tmp / "host_res.json").write_text(json.dumps(res))
+            put(tmp / "host_res.json", json.dumps(res))
             os._exit(1)
         info = json.loads((tmp / "join_threw").read_text())
         t1 = time.monotonic()
@@ -270,8 +277,8 @@ def player(role, lv, tmp, shots, size):
                 after = guest_at()
                 check(f"host caught ({n}): the guest stayed put", math.hypot(after[0] - before[0], after[1] - before[1]) < 0.3)
             check("catches counted for each cow", c.caught.get(gid, 0) == 2 and c.caught.get(0, 0) == 2, str(c.caught))
-        (tmp / "host_res.json").write_text(json.dumps(res))
-        (tmp / "host_done").write_text("1")
+        put(tmp / "host_res.json", json.dumps(res))
+        put(tmp / "host_done", "1")
     else:
         wait_file(tmp / "host_ready", 120, app)
         # pick up the nearest thing to throw (walk there: a teleport, then E as the game runs it)
@@ -311,11 +318,11 @@ def player(role, lv, tmp, shots, size):
         check("knocked something over", kk is not None and kk["down"], kk["key"] if kk else "none")
         if os.environ.get("COOPJOIN_DEBUG"):
             print("DEBUG join kn_out", c.kn_out, "t", round(c.t, 2), flush=True)
-        (tmp / "join_threw").write_text(json.dumps({"knocked": kk["key"] if kk else None, "at": [p.x, p.z]}))
+        put(tmp / "join_threw", json.dumps({"knocked": kk["key"] if kk else None, "at": [p.x, p.z]}))
         t1 = time.monotonic()
         while time.monotonic() - t1 < 60 and not (tmp / "host_done").exists():
             app.step()              # keep sending: the host hears about it in this copy's updates
-        (tmp / "join_res.json").write_text(json.dumps(res))
+        put(tmp / "join_res.json", json.dumps(res))
     ok = all(v[0] for v in res.values())
     os._exit(0 if ok else 1)
 
