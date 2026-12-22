@@ -593,8 +593,8 @@ class Story(DayScripts):
         # nothing is lit until the mouse is over a button or a key picks one
         self._title_hl(None)
         Text("F11 fullscreen", parent=r, x=A / 2 - 0.03, y=-0.46, scale=0.8, color=DIM, origin=(0.5, 0))
-        from .engine.buildinfo import build_id
-        Text(f"v1.0  {build_id()}".strip() + ("   (playtest: keeping notes)" if self.g.log else ""), parent=r, x=-A / 2 + 0.03, y=-0.46, scale=0.8, color=DIM, origin=(-0.5, 0))
+        from .engine.buildinfo import VERSION, build_id
+        Text(f"v{VERSION}  {build_id()}".strip() + ("   (playtest: keeping notes)" if self.g.log else ""), parent=r, x=-A / 2 + 0.03, y=-0.46, scale=0.8, color=DIM, origin=(-0.5, 0))
 
     def _new_game_checked(self, day, save, back):
         """New game or a chapter: straight in, unless that would overwrite a game Continue can still load."""
