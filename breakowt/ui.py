@@ -1292,22 +1292,54 @@ class UI:
             destroy(e)
             self._next_banner()
 
-    def open_moodals(self, g, on_close):
+    def _tabs(self, r, tabs, tab, w, y, pick):
+        """A row of tabs across a screen w wide: tabs is [(label, key), ...], pick(key) opens one."""
+        n = len(tabs)
+        each = (w - 0.02 * (n - 1)) / n
+        for i, (label, key) in enumerate(tabs):
+            b = Button(parent=r, text=label, position=(-w / 2 + each / 2 + i * (each + 0.02), y), scale=(each, 0.046),
+                       color=BRASS if key == tab else PANEL_LIGHT, z=-0.02, radius=0.2)
+            b.text_size = 0.9
+            b.text_color = C(0.1, 0.08, 0.05, 1) if key == tab else CREAM
+            b.on_click = (lambda key=key: pick(key))
+
+    MOODAL_ROW = 0.0565
+    MOODAL_W = 0.66         # one of its two columns (narrower on a window that's nearly square)
+    MOODAL_GAP = 0.04
+
+    def _moodal_w(self):
+        return min(self.MOODAL_W, (self.aspect - 0.1 - self.MOODAL_GAP) / 2)
+
+    def open_moodals(self, g, on_close, tab="story"):
+        """Every Moo-dal: the story's on one tab, and on the other co-op's, with your best time on each level."""
         from . import moodals as M
         r = self.open_modal("moodals")
         Entity(parent=r, model="quad", color=C(0, 0, 0, 0.78), scale=(3, 2), z=0.1)
         md = g.moodals
-        n = md.count_unlocked()
-        txt(r, "MOO-DALS", 0, 0.47, 2.0, HEAD, origin=(0, 0.5), font=self.fonts.get("title"), heading=True)
-        txt(r, f"{n} of {len(M.MOODALS)}  ·  rank: {md.rank()}  ·  they carry over between playthroughs",
-            0, 0.395, 0.95, DIM, origin=(0, 0.5))
-        cols = 2
-        per = (len(M.MOODALS) + cols - 1) // cols
-        colw = 0.66
-        for i, (mid, name, desc, reward, hidden) in enumerate(M.MOODALS):
-            c, row = divmod(i, per)
-            x = (c - (cols - 1) / 2) * (colw + 0.04) - colw / 2
-            y = 0.33 - row * 0.061
+        txt(r, "MOO-DALS", 0, 0.478, 1.9, HEAD, origin=(0, 0.5), font=self.fonts.get("title"), heading=True)
+        txt(r, f"{md.count_unlocked()} of {len(M.ALL_MOODALS)}  ·  rank: {md.rank()}  ·  they carry over between "
+            "playthroughs", 0, 0.41, 0.9, DIM, origin=(0, 0.5))
+        gap, colw = self.MOODAL_GAP, self._moodal_w()
+        w = 2 * colw + gap
+        self._tabs(r, [(f"The story  ·  {md.count_unlocked(M.MOODALS)} of {len(M.MOODALS)}", "story"),
+                       (f"Co-op  ·  {md.count_unlocked(M.COOP_MOODALS)} of {len(M.COOP_MOODALS)}", "coop")],
+                   tab, w, 0.348, lambda key: self.open_moodals(g, on_close, key))
+        top = 0.3
+        if tab == "coop":
+            self._moodal_column(r, md, M.COOP_MOODALS, -w / 2, top)
+            self._best_times(r, md, gap / 2, top)
+        else:
+            per = -(-len(M.MOODALS) // 2)
+            for c in (0, 1):
+                self._moodal_column(r, md, M.MOODALS[c * per:(c + 1) * per], -w / 2 + c * (colw + gap), top)
+        bb = Button(parent=r, z=-0.02, text="Back", position=(0, -0.468), scale=(0.3, 0.045), color=PANEL_LIGHT, radius=0.25)
+        bb.text_size = 0.9
+        bb.on_click = on_close
+        self._modal_state = {"back_cb": on_close, "tab": tab}
+
+    def _moodal_column(self, r, md, rows, x, top):
+        for i, (mid, name, desc, reward, hidden) in enumerate(rows):
+            y = top - i * self.MOODAL_ROW
             got = md.unlocked(mid)
             if hidden and not got:
                 name, desc = "???", "A secret. Moo at things. Look at things. Live a little."
@@ -1316,10 +1348,35 @@ class UI:
             txt(r, name, x + 0.035, y, 0.95, CREAM if got else DIM, origin=(-0.5, 0.5))
             prog = md.progress(mid)
             right = f"+{reward}" if got else (f"{prog[0]}/{prog[1]}" if prog else "")
-            txt(r, right, x + colw, y, 0.8, BRASS if got else DIM, origin=(0.5, 0.5))
+            txt(r, right, x + self._moodal_w(), y, 0.8, BRASS if got else DIM, origin=(0.5, 0.5))
             txt(r, desc, x + 0.035, y - 0.025, 0.68, DIM, origin=(-0.5, 0.5))
-        txt(r, "[Esc] back", 0, -0.47, 0.9, DIM, origin=(0, 0))
-        self._modal_state = {"back_cb": on_close}
+
+    def _best_times(self, r, md, x, top):
+        """A panel of your best time on every co-op level, with company and on your own."""
+        from .coop import LEVELS, ORDER
+        from .moodals import clock
+        w, row = self._moodal_w(), 0.052
+        h = 0.155 + row * (len(ORDER) + 1)
+        panel(r, x + w / 2, top - h / 2, w, h, col=PANEL, z=0.05)
+        left, c1, c2 = x + 0.035, x + w - 0.2, x + w - 0.045      # the names, and the right edges of the two times
+        txt(r, "BEST TIMES", left, top - 0.035, 1.1, HEAD, origin=(-0.5, 0), font=self.fonts.get("title"), heading=True)
+        for label, cx in (("Together", c1), ("Alone", c2)):
+            txt(r, label, cx, top - 0.037, 0.8, DIM, origin=(0.5, 0))
+
+        def times(y, name, key, col):
+            txt(r, name, left, y, 0.95, col, origin=(-0.5, 0))
+            for solo, cx in ((False, c1), (True, c2)):
+                best = md.best_time(key, solo)
+                txt(r, clock(best) if best else "-", cx, y, 0.95, BRASS if best else DIM, origin=(0.5, 0))
+        rule = lambda y: Entity(parent=r, model="quad", color=C(0.99, 0.96, 0.9, 0.18), scale=(w - 0.07, 0.0015),  # noqa: E731
+                                position=(x + w / 2, y), z=0.02)
+        rule(top - 0.066)
+        y = top - 0.097
+        for n, lv in enumerate(ORDER):
+            times(y, f"{n + 1}.  {LEVELS[lv]['name']}", LEVELS[lv]["key"], CREAM)
+            y -= row
+        rule(y + row / 2)
+        times(y - 0.006, "All of them, in one go", f"run{len(LEVELS)}", CREAM)
 
     def open_settings(self, on_close, tab="sound", moodals=None):
         """moodals: from the title screen only, a callback that opens the Moo-dals screen (a button by Back). The
@@ -1332,13 +1389,8 @@ class UI:
         Entity(parent=r, model="quad", color=C(0, 0, 0, 0.6), scale=(3, 2), z=0.1)
         Entity(parent=r, model=Quad(radius=0.02, aspect=w / 0.91), scale=(w, 0.91), color=PANEL, z=0.05)
         txt(r, "Settings", 0, 0.425, 1.8, HEAD, origin=(0, 0.5), font=self.fonts.get("title"), heading=True)
-        for label, key, bx in (("Sound & display", "sound", -w / 4 + 0.01),
-                               ("Comfort & reading", "comfort", w / 4 - 0.01)):
-            b = Button(parent=r, text=label, position=(bx, 0.34), scale=(w / 2 - 0.065, 0.046),
-                       color=BRASS if key == tab else PANEL_LIGHT, z=-0.02, radius=0.2)
-            b.text_size = 0.9
-            b.text_color = C(0.1, 0.08, 0.05, 1) if key == tab else CREAM
-            b.on_click = (lambda key=key: self.open_settings(on_close, key, moodals))
+        self._tabs(r, [("Sound & display", "sound"), ("Comfort & reading", "comfort")], tab, w - 0.09, 0.34,
+                   lambda key: self.open_settings(on_close, key, moodals))
 
         def slider(label, y, lo, hi, value, step, setter, unit=""):
             txt(r, label, left, y, 0.95, CREAM, origin=(-0.5, 0))
@@ -1592,7 +1644,7 @@ class UI:
         from . import moodals as M
         stt = g.stats
         stats = (f"Caught {stt.get('caught', 0)}   ·   Moos {stt.get('moos', 0)}   ·   "
-                 f"Moo-dals {g.moodals.count_unlocked()} of {len(M.MOODALS)}")
+                 f"Moo-dals {g.moodals.count_unlocked()} of {len(M.ALL_MOODALS)}")
         self.journal_stats = txt(r, stats, self.R - margin, 0.47 - 0.03, 0.85, HEAD_SUB, origin=(0.5, 0),
                                  heading=True)
 

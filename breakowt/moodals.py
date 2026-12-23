@@ -41,29 +41,50 @@ MOODALS = [
     ("scarecrow", "Take That, Cardboard Chuck", "Headbutt Cardboard Chuck.", 1, False),
     ("ledger", "Due Diligence", "Read the intake ledger at Happy Acres.", 2, True),
     ("deer", "Do Not Shake", "Get the ammo tin down from Chuck's deer stand.", 1, True),
-    ("all", "Moo-dal of Honor", "Earn every other Moo-dal.", 5, False),
+    ("all", "Moo-dal of Honor", "Earn every other Moo-dal in the story.", 5, False),
 ]
-BY_ID = {m[0]: m for m in MOODALS}
+# the ones for playing with another cow (cooptally.py gives them out). Not part of the Moo-dal of Honor: nobody
+# needs a friend to finish the story's
+COOP_MOODALS = [
+    ("coop_clear", "Herd Mentality", "Clear a co-op level.", 1, False),
+    ("coop_run", "The Whole Herd", "Play every co-op level in one go.", 3, False),
+    ("coop_ghost", "What Cows?", "Clear a level without Chuck catching anyone.", 2, False),
+    ("coop_quiet", "Strong, Silent Type", "Clear a level without anyone mooing.", 2, False),
+    ("coop_fast", "Fast Food", "Clear a level in under two minutes.", 2, False),
+    ("coop_martyr", "Took One for the Herd", "Get caught on a level you all still clear.", 1, False),
+    ("coop_bait", "Come and Get Me", "Have Chuck chase you for 15 seconds without stopping.", 2, False),
+    ("coop_boost", "Stepping Stool", "Give the other cow a leg up 5 times.", 1, False),
+    ("coop_unison", "Moo-nison", "Moo at the same moment as the other cow, 5 times.", 1, False),
+    ("coop_tractor", "Not a Scratch", "Deliver the hay without hitting a thing.", 2, False),
+    ("coop_coat", "Know Thyself, Chuck", "Meet Chuck face to face in his own coat, and get away with it.", 2, True),
+]
+ALL_MOODALS = MOODALS + COOP_MOODALS
+BY_ID = {m[0]: m for m in ALL_MOODALS}
 
 # counters with a goal
 GOALS = {
     "moo_50": ("moos", 50), "hop_30": ("hops", 30), "gallop_2k": ("gallop_m", 2000), "trip_5": ("chuck_trips", 5),
     "tidy_3": ("tidies", 3), "choir_5": ("choir", 5), "birds_10": ("flocks", 10), "wade_60": ("wade_s", 60),
     "caught_10": ("caught", 10), "trough_5": ("trough", 5), "dale_3": ("dale", 3),
+    "coop_boost": ("boosts", 5), "coop_unison": ("unison", 5),
 }
 # sets with a goal: (set name, size)
 SET_GOALS = {"herd_20": ("herd_talked", 20)}
 TOURIST = ("oak", "pond", "shed", "loft", "coop", "house", "processing", "gate")
 
 RANKS = [(0, "Steak-Adjacent"), (4, "Pasture Regular"), (9, "Barnyard Legend"), (15, "Moo-ster of the Universe"),
-         (len(MOODALS), "Moo-dal of Honor")]
+         (len(ALL_MOODALS), "Moo-dal of Honor")]
+
+
+def clock(secs):
+    return f"{int(secs) // 60}:{int(secs) % 60:02d}"
 
 
 class Moodals:
     def __init__(self, g):
         self.g = g
         self.path = SAVE_DIR / "moodals.json"
-        self.data = {"unlocked": {}, "counters": {}, "sets": {}, "purse": {}}
+        self.data = {"unlocked": {}, "counters": {}, "sets": {}, "purse": {}, "times": {}}
         self._dirty = False
         self._save_t = 0.0
         self._near_chuck = 0.0
@@ -82,7 +103,7 @@ class Moodals:
     def load(self):
         try:
             d = read_json(self.path) or {}
-            for k in ("unlocked", "counters", "sets", "purse"):
+            for k in ("unlocked", "counters", "sets", "purse", "times"):
                 if isinstance(d.get(k), dict):
                     self.data[k] = d[k]
         except (OSError, ValueError):
@@ -105,8 +126,26 @@ class Moodals:
     def unlocked(self, mid):
         return mid in self.data["unlocked"]
 
-    def count_unlocked(self):
-        return sum(1 for m in self.data["unlocked"] if m in BY_ID)
+    def count_unlocked(self, among=ALL_MOODALS):
+        return sum(1 for m in among if m[0] in self.data["unlocked"])
+
+    # ---- best times on the co-op levels: {level: {"duo": secs, "solo": secs}}. "duo" is with anyone else playing
+    def best_time(self, key, solo):
+        t = (self.data["times"].get(key) or {}) if isinstance(self.data["times"].get(key), dict) else {}
+        v = t.get("solo" if solo else "duo")
+        return int(v) if isinstance(v, (int, float)) and v > 0 else None
+
+    def level_time(self, key, secs, solo):
+        """A level cleared in this many seconds: keep it if it's your best. Returns what the cleared card says of it."""
+        was = self.best_time(key, solo)
+        if secs <= 0 or (was is not None and was <= secs):
+            return f"your best: {clock(was)}" if was is not None and secs > 0 else ""
+        times = self.data["times"]
+        if not isinstance(times.get(key), dict):
+            times[key] = {}
+        times[key]["solo" if solo else "duo"] = int(secs)
+        self.save()
+        return "your first time" if was is None else f"your best yet (was {clock(was)})"
 
     def purse(self):
         """Golden Clovers to spend: what your Moo-dals have paid out, plus any you've found, less what
@@ -201,6 +240,8 @@ class Moodals:
         return sum(BY_ID[m][3] for m in self.data["unlocked"] if m in BY_ID)
 
     def rank(self):
+        if self.unlocked("all"):
+            return RANKS[-1][1]
         n = self.count_unlocked()
         name = RANKS[0][1]
         for need, r in RANKS:
@@ -221,7 +262,7 @@ class Moodals:
         if mid == "tourist":
             return len(self.data["sets"].get("visited", [])), len(TOURIST)
         if mid == "all":
-            return min(self.count_unlocked(), len(MOODALS) - 1), len(MOODALS) - 1
+            return min(self.count_unlocked(MOODALS), len(MOODALS) - 1), len(MOODALS) - 1
         return None
 
     # ------------------------------------------------------------------
@@ -260,7 +301,7 @@ class Moodals:
         g.audio.play("moodal", vol=0.9)
         g.ui.moodal_banner(name, desc, reward)
         self.save()
-        if mid != "all" and self.count_unlocked() >= len(MOODALS) - 1:
+        if mid != "all" and self.count_unlocked(MOODALS) >= len(MOODALS) - 1:
             self.unlock("all")
         return True
 

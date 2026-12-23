@@ -123,6 +123,9 @@ LEVEL4 = dict(
             "and it turns to you."]])
 if os.environ.get("BREAKOWT_COOP_L4", "1") == "1":      # BREAKOWT_COOP_L4=0 plays the first three only
     LEVELS.append(LEVEL4)
+# the order they're played in. A level's number everywhere else in here (lv) is its place in LEVELS, which never
+# changes; its place in ORDER is the number a player sees
+ORDER = list(range(len(LEVELS)))
 
 # level 4: the plant's back door (push bar inside, wedge lever outside), then out through the cut in the south fence
 PLANT_BACK = -35.9      # (world.PLANT_BACK) z of the middle of the plant's back door
@@ -148,6 +151,7 @@ L2_SCRAPE = 26.0
 L3_BOOST = (-19.5, -50.0)       # the brace spot, inside the east fence
 L3_BOOST_OUT = (-16.2, -50.0)   # where the climber comes down, outside
 L3_BOOST_SECS = 1.0             # the climber has to stay against her that long
+BOOST_SPOTS = {"loft": (13.0, 2.4), "dark": L3_BOOST}      # where one cow stands to be climbed on, by level
 L3_BAR = (-16.7, -35.0)         # where the cow outside stands to lift the bar (yard side of the pasture gate)
 # the herd, back as scenery: how many graze the pasture by day, and the stalls they lie in at night
 HERD_DAY = 14
@@ -1595,6 +1599,8 @@ class Coop:
         self.seen_caught = {}       # pid -> how many catches of that cow this copy has already acted on
         self.solo_lift = 0
         self.solo_boost = 0
+        from .cooptally import Tally        # the co-op Moo-dals and best times (every copy keeps its own)
+        self.tally = Tally(g.moodals, [L["key"] for L in LEVELS], self.my_id, self.solo)
 
     # ---------------------------------------------------------------- set-up and tear-down
     def start(self):
@@ -4546,10 +4552,25 @@ class Coop:
                            "A camera saw you! Chuck's coming to look.")
             self.last_cam[i] = state
 
+    def _moos(self):
+        """How many times each cow has mooed: yours under "me" (see cooptally.Tally)."""
+        out = {pid: st.get("moo", 0) for pid, st in self.core.peers().items()}
+        if self.solo:
+            out = {"other": self.core.other.get("moo", 0)}      # (yours to moo with G, whichever cow you're in)
+        out["me"] = self.moo_n
+        return out
+
+    def _by_boost(self):
+        """Whether you're standing about where this level's leg up is given."""
+        spot = BOOST_SPOTS.get(LEVELS[self.level]["key"]) if 0 <= self.level < len(LEVELS) else None
+        p = self.g.player
+        return spot is not None and math.hypot(p.x - spot[0], p.z - spot[1]) < 3.0
+
     def _show(self, dt, gs):
         g = self.g
         lv = gs.get("lv", 0)
         me = self.my_id()
+        self.tally.update(dt, self.t, gs, self._moos(), self._by_boost)
         if lv != self.level and 0 <= lv < len(LEVELS):
             if not self.host and self.level < 0 and lv != self.start_lv:
                 # joined from a different level than the host's: everyone plays the host's
@@ -4586,7 +4607,8 @@ class Coop:
                 g.audio.play("fanfare", vol=0.7)
                 g.audio.play(f"moo_herd_{random.randrange(10)}", vol=0.8)
                 g.player.hop()
-                g.runner.start(self._cleared_card(f"in {_clock(gs.get('tm', 0))}"), name="coop_card")
+                note = f"  \u00b7  {self.tally.note}" if self.tally.note else ""
+                g.runner.start(self._cleared_card(f"in {_clock(gs.get('tm', 0))}{note}"), name="coop_card")
             elif ph == "end":
                 g.runner.start(self._ending(gs.get("tt", 0), sum(gs.get("cg", {}).values())), name="coop_card")
         # once you're out, and once the level's cleared, you stay put (you can still look round) till the next
