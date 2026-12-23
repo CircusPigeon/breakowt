@@ -141,6 +141,13 @@ class OwnLevel:
     def past_exit(self, x, z):
         return False
 
+    def way_out(self):
+        """The middle of the way out, and which way is away from the farm: (x, z, dx, dz)."""
+        return 0.0, 89.5, 0.0, 1.0
+
+    def dress_for_the_road(self, cow, i):
+        """Anything the i'th cow is wearing as they gallop off."""
+
     def hint_lines(self, gs):
         return None
 

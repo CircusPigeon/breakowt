@@ -10,7 +10,7 @@ from .engine.meshbuilder import MeshBuilder
 from .engine.shading import FARM_SHADER
 from .engine.assets import tex
 from . import models
-from .world import in_pond
+from .world import in_pond, terrain_y
 
 EYE = 1.42
 STEP_UP = 0.55          # how high a ledge you walk up (a hop adds about half a metre: enough for a crate)
@@ -106,7 +106,8 @@ class Player:
         self.crouch_toggle = False
         self.galloping = False
         self.stamina = 1.0
-        self.stamina_lock = 0.0
+        self.stamina_lock = 0.0     # out of breath: seconds until she can gallop again
+        self.tether = None          # (x, z, r): how far she can wander (co-op: outside, waiting for the others)
         self.frozen = False
         self.stay_put = False       # can look round but not move or hop (co-op: out of the level, or it's cleared)
         self.look_frozen = False
@@ -250,6 +251,7 @@ class Player:
         self.x, self.y, self.z = float(x), float(y or 0.0), float(z)
         self.vx = self.vz = 0.0
         self.y_vel = 0.0
+        self.tether = None
         self.speed = 0.0            # a teleport isn't walking (the legs, and the speed sent to the other players)
         if yaw is not None:
             self.yaw = float(yaw)
@@ -324,6 +326,7 @@ class Player:
             self.stamina = max(0.0, self.stamina - dt * drain)
             if self.stamina <= 0.02:
                 self.stamina_lock = 1.2
+                g.audio.play("cow_puff", vol=0.7, pitch=random.uniform(0.95, 1.05))
         else:
             self.stamina = min(1.0, self.stamina + dt * 0.22)
         speed = 4.0
@@ -347,10 +350,20 @@ class Player:
         ox, oz = self.x, self.z
         self.x, self.z = g.phys.move(self.x, self.z, self.vx * dt, self.vz * dt, RADIUS, self.y, 1.5, ignore=self.col,
                                      climb=STEP_UP)
+        if self.tether is not None:
+            tx, tz, tr = self.tether
+            d = math.hypot(self.x - tx, self.z - tz)
+            if d > tr:
+                self.x, self.z = tx + (self.x - tx) * tr / d, tz + (self.z - tz) * tr / d
         moved = math.hypot(self.x - ox, self.z - oz)
         self.speed = moved / dt if dt > 0 else 0
         # vertical
         gh, fsurf = g.phys.ground(self.x, self.z, self.y)
+        hill = terrain_y(self.x, self.z)
+        if hill > gh:                   # out on the hills round the farm
+            gh, fsurf = hill, None
+            if self.y_vel <= 0 and gh < self.y < gh + 0.3:
+                self.y = gh             # (walking down one isn't falling)
         if self.y_vel > 0 or self.y > gh + 0.02:
             self.y_vel -= 20.0 * dt
             self.y += self.y_vel * dt

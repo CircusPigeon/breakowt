@@ -13,10 +13,10 @@ from panda3d.core import TransparencyAttrib
 
 from .engine.assets import tex
 from .engine.meshbuilder import MeshBuilder, rot_matrix
-from .engine.shading import FARM_SHADER, no_shadow
+from .engine.shading import FARM_SHADER, GROUND_SHADER, no_shadow
 from .engine.physics import Box
 from .interact import Handler, Interactable
-from . import models
+from . import ground, models
 
 # ---------------------------------------------------------------------------
 # layout constants (meters; x east, z north)
@@ -68,6 +68,26 @@ def terrain_h(x, z):
         d *= k * k * (3 - 2 * k)
     n = 0.55 + 0.25 * math.sin(x * 0.031 + 1.7) * math.cos(z * 0.027) + 0.2 * math.sin((x + z) * 0.05)
     return (1 - math.exp(-d / 45)) * (8 + 26 * n) + (1 - math.exp(-d / 12)) * 1.5 * math.sin(x * 0.2) * math.sin(z * 0.17)
+
+
+TERRAIN, TERRAIN_RES = 300.0, 120       # the ground's mesh: this far each way, in this many squares
+
+
+def terrain_y(x, z):
+    """How high the ground is under your feet: flat on the farm, hills all round it. (On the mesh as it's drawn, which
+    cuts the corners off terrain_h.)"""
+    if -80 < x < 80 and -80 < z < 90:       # (whole squares: one with a corner on a hill slopes all the way in)
+        return 0.0
+    s = 2 * TERRAIN / TERRAIN_RES
+    i, j = math.floor((x + TERRAIN) / s), math.floor((z + TERRAIN) / s)
+    x0, z0 = i * s - TERRAIN, j * s - TERRAIN
+    u, v = (x - x0) / s, (z - z0) / s
+    a, c = terrain_h(x0, z0), terrain_h(x0 + s, z0 + s)
+    if v >= u:
+        d = terrain_h(x0, z0 + s)
+        return a + v * (d - a) + u * (c - d)
+    b = terrain_h(x0 + s, z0)
+    return a + u * (b - a) + v * (c - b)
 
 
 def in_pond(x, z, pad=0.0):
@@ -870,7 +890,7 @@ class World:
             if in_pond(x, z, 1):
                 continue
             g = random.uniform(0.85, 1.12)
-            skip = self._under_roof(x, z)
+            skip = self._under_roof(x, z) or ground.worn(x, z) > 0.45
             for _k in range(5):
                 # draw the numbers even for a skipped tuft, so everything seeded after this stays put
                 h = random.uniform(0.18, 0.42)
@@ -880,7 +900,7 @@ class World:
                     mb.blade(base, h, wd, yaw=yaw, lean=lean,
                              col_bottom=(0.22 * g, 0.36 * g, 0.12 * g, 1), col_top=(0.55 * g, 0.74 * g, 0.3 * g, 1))
 
-    def flowers(self, x0, x1, z0, z1, n, y=0.0):
+    def flowers(self, x0, x1, z0, z1, n, y=0.0, bed=False):
         mb = self.mb("blades")
         for _ in range(n):
             x = random.uniform(x0, x1)
@@ -888,7 +908,7 @@ class World:
             col = random.choice([(1, 0.35, 0.4, 1), (1, 0.85, 0.25, 1), (0.97, 0.97, 1, 1), (0.72, 0.5, 0.95, 1)])
             h = random.uniform(0.28, 0.42)
             yaw = random.uniform(0, 180)
-            if self._under_roof(x, z):
+            if self._under_roof(x, z) or (not bed and ground.worn(x, z) > 0.45):
                 for _k in range(5):
                     random.uniform(-10, 10)     # keep the seeded sequence identical
                 continue
@@ -1113,25 +1133,26 @@ class World:
             k = 0.92 + 0.08 * math.sin(x * 0.07) * math.cos(z * 0.05)
             if y > 3:
                 k *= 0.95
-            return (k, k * 1.02, k * 0.95, 1)
-        self.mb("grass").heightfield(-300, -300, 300, 300, terrain_h, res=120, color_fn=col, uv_density=0.22)
-        d = self.mb("dirt")
-        y = 0.02
-        # driveway & paths
-        d.ground(-3.5, 30, 3.5, 86, y=y, uv_density=0.25)
-        d.ground(-3.5, 86, 3.5, 300, y=y, uv_density=0.25)
-        d.ground(3.5, 20, 58, 26, y=y + 0.002, uv_density=0.25)
-        d.ground(68, 26, 78, 44, y=y + 0.001, uv_density=0.25)     # starts where the next strip ends: overlapping
-                                                                    # strips at one height z-fight (shimmer)
-        d.ground(58, 20, 78, 26, y=y + 0.001, uv_density=0.25)
-        d.ground(-16, -46, 40, -12, y=y, uv_density=0.25)
-        d.ground(-3.5, -12, 3.5, 30, y=y + 0.001, uv_density=0.25)
-        d.ground(40, -46, 56, -30, y=y + 0.001, uv_density=0.25)
-        # muddy patches in the pasture
-        m = self.mb("mud")
-        m.ground(-30, -40, -18, -28, y=y, uv_density=0.3)
-        m.ground(-60, -18, -44, -12, y=y, uv_density=0.3)
-        m.disk((POND[0], 0.03, POND[1]), POND[2] + 1.6, POND[3] + 1.6, segs=32, uv_density=0.3)
+            # some of it's lush, some of it's dry
+            dry = 0.5 + 0.5 * math.sin(x * 0.11 + 2.0 * math.sin(z * 0.047)) * math.cos(z * 0.083 + math.sin(x * 0.061))
+            return (k * (0.86 + 0.24 * dry), k * (1.0 + 0.02 * dry), k * (0.9 - 0.14 * dry), 1)
+        # one sheet: the drive, the yard, the mud and the paths are painted on it by its shader (ground.py)
+        mesh = MeshBuilder().heightfield(-TERRAIN, -TERRAIN, TERRAIN, TERRAIN, terrain_h, res=TERRAIN_RES,
+                                         color_fn=col, uv_density=0.22).build()
+        self.ground = Entity(model=mesh, texture=ground.smooth("grass"), shader=GROUND_SHADER)
+        self.ground.set_shader_input("u_wear", ground.smooth("ground_wear", wrap=False))
+        self.ground.set_shader_input("u_dirt", ground.smooth("dirt"))
+        no_shadow(self.ground)          # (flat, with a low sun: all it shaded was itself, in stripes)
+        self.entities.append(self.ground)
+        # short grass along the edges of the bare ground (its own dice, so nothing else on the farm moves)
+        rng = random.Random(4747)
+        mb = self.mb("blades")
+        for x, z, tall in ground.tufts(self, rng, 5200):
+            g = rng.uniform(0.85, 1.1)
+            for _ in range(4):
+                mb.blade((x + rng.uniform(-0.13, 0.13), 0, z + rng.uniform(-0.13, 0.13)), tall * rng.uniform(0.7, 1.3),
+                         rng.uniform(0.035, 0.06), yaw=rng.uniform(0, 360), lean=rng.uniform(0.1, 0.6),
+                         col_bottom=(0.24 * g, 0.4 * g, 0.13 * g, 1), col_top=(0.5 * g, 0.7 * g, 0.27 * g, 1))
 
     def build_pasture(self):
         x0, x1, z0, z1 = PASTURE
@@ -1540,7 +1561,6 @@ class World:
         we.setTransparency(TransparencyAttrib.MAlpha)
         no_shadow(we)
         self.entities.append(we)
-        self.mb("dirt").ground(rx0, rz0, rx1, rz1, y=0.03, uv_density=0.3)
         cx, cz = coop_at(41, -29.5)
         self.add_ia("coop", (cx, 1.2, cz), 1.5, "Chicken coop")
         gx_, gz_ = coop_at(32, -35)
@@ -2671,8 +2691,7 @@ class World:
         self.phys.add_circle(sx, sz, 3.6, 0, 16)
         self.add_ia("silo", (sx - 3.2, 1.5, sz), 1.5, "Silo")
         # garden gnome + flowerbed by the house corner
-        self.mb("dirt").ground(38, 21, 44, 27, y=0.035, uv_density=0.4)
-        self.flowers(38.2, 43.8, 21.2, 26.8, 40)
+        self.flowers(38.2, 43.8, 21.2, 26.8, 40, bed=True)
         # three big gnomes (a cow looking straight ahead can see them): one fisherman with a fish on his line, one
         # with a bare hook, one with a lantern. Which stands where is decided per playthrough (DayScripts), and
         # Chuck's Friday note says which one has the key in him.
@@ -2716,6 +2735,7 @@ class World:
 
     def build_scenery(self):
         random.seed(12)
+        self.outer_trees = []       # (x, z): nothing stops you walking through them, but the herd goes round
         # trees along the outer fence and scattered outside
         for i in range(70):
             side = random.randrange(4)
@@ -2728,12 +2748,14 @@ class World:
             else:
                 x, z = random.choice([random.uniform(-95, -12), random.uniform(12, 95)]), random.uniform(90, 100)
             self.tree(x, z + 0, random.uniform(0.9, 1.6), collide=False, kind=random.choice(["round", "round", "pine"]))
+            self.outer_trees.append((x, z))
         for i in range(90):
             a = random.uniform(0, 6.28)
             r = random.uniform(120, 250)
             x, z = math.sin(a) * r, math.cos(a) * r
             if abs(x) < 10 and z > 80:
                 continue
+            self.outer_trees.append((x, z))
             h = terrain_h(x, z)
             s = random.uniform(1.2, 2.2)
             kind = random.choice(["round", "pine"])

@@ -139,7 +139,7 @@ def main():
     def walk_to(x, z, secs=20.0, hop=False):
         """The cow you're in walks there with W, turned toward it each frame."""
         for k in range(int(secs * 30)):
-            if p.stay_put:
+            if p.stay_put or p.tether:
                 break               # out of the level: the cow waits there
             dx, dz = x - p.x, z - p.z
             if math.hypot(dx, dz) < 0.8:

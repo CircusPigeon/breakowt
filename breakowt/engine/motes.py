@@ -1,4 +1,5 @@
-"""Floating motes around the camera (visual only): dust and pollen in the daylight, fireflies after dark.
+"""Floating motes around the camera (visual only): a little pollen low over the grass by day, fireflies after dark.
+By day they only show against the light: pale specks all over the sky look like snow.
 
 One draw call: a few hundred camera-facing quads in a single Geom. The vertex shader drifts each mote
 through a box that wraps around the camera, so the field looks fixed in the world wherever you walk.
@@ -25,6 +26,7 @@ uniform vec3 u_cam_right;
 uniform vec3 u_cam_up;
 uniform float u_time;
 uniform float u_night;
+uniform vec3 u_sun;
 uniform vec4 u_rooms[MAX_ROOMS];   // roofed footprints (x0, x1, z0, z1): no fireflies inside a building
 out vec2 corner;
 out float seed;
@@ -40,13 +42,16 @@ void main() {
     vec3 base = s * BOX + drift + wob;
     vec3 rel = mod(base - u_cam + BOX * 0.5, BOX) - BOX * 0.5;
     vec3 wp = u_cam + rel;
-    wp.y = mix(0.25, mix(5.5, 2.4, u_night), s.y) + wob.y * 0.4;
+    wp.y = mix(0.25, mix(1.9, 2.4, u_night), s.y) + wob.y * 0.4;
     float d = length(wp - u_cam);
     fade = (1.0 - smoothstep(BOX * 0.32, BOX * 0.5, length(rel.xz))) * smoothstep(0.5, 1.6, d);
     // a firefly right in front of your face is a big green blob, not a firefly: they keep a few metres off
     fade *= mix(1.0, smoothstep(1.8, 4.0, d), u_night);
-    // at night only some of them are fireflies
-    fade *= mix(1.0, step(seed, 0.42), u_night);
+    // only some of them are fireflies, or pollen
+    fade *= step(seed, mix(0.5, 0.42, u_night));
+    // pollen shines with the sun behind it, and hardly shows from the other side
+    float against = max(dot((wp - u_cam) / max(d, 0.001), u_sun), 0.0);
+    fade *= mix(0.06 + 0.94 * against * against * against, 1.0, u_night);
     // ...and only outdoors: none floating about inside the farmhouse, the cowshed or any other building,
     // whether you're in there or looking in through a door or a window (dust in a barn by day is fine)
     float inside = 0.0;
@@ -76,8 +81,8 @@ void main() {
     if (r > 1.0) discard;
     float a = 1.0 - r;
     a *= a;
-    // day: pale, warm dust catching the light; night: green-gold fireflies that pulse on and off
-    vec3 day = vec3(1.0, 0.94, 0.78) * 0.85 * u_day_light;
+    // day: gold pollen with the light behind it; night: green-gold fireflies that pulse on and off
+    vec3 day = vec3(1.0, 0.8, 0.36) * 0.9 * u_day_light;
     float pulse = pow(0.5 + 0.5 * sin(u_time * (1.1 + seed * 1.4) + seed * 40.0), 4.0);
     vec3 night = vec3(0.78, 1.0, 0.38) * (0.25 + 2.4 * pulse);
     vec3 c = mix(day, night, u_night) * a * fade;
@@ -148,6 +153,7 @@ class Motes:
             return
         self.np.show()
         self.np.setShaderInput("u_night", float(night))
+        self.np.setShaderInput("u_sun", PVec3(*state["sun_vec"]))
         self.np.setShaderInput("u_day_light", float(min(1.0, max(0.0, sun[0] * 0.9))))
         self.np.setShaderInput("u_cam_right", PVec3(right[0], right[1], right[2]))
         self.np.setShaderInput("u_cam_up", PVec3(up[0], up[1], up[2]))

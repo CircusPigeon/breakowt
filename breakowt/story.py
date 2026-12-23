@@ -523,8 +523,7 @@ class Story(DayScripts):
             # every day is open from the start; a chapter sets up what the earlier days would have
             opts.append(("Chapter select", lambda: self.open_title("chapters")))
             opts.append(("Co-op", lambda: self.open_title("coop")))
-            from .moodals import ALL_MOODALS
-            opts.append((f"Moo-dals  ({g.moodals.count_unlocked()} of {len(ALL_MOODALS)})", self._title_moodals))
+            opts.append(("Moo-dals", self._title_moodals))
             opts.append(("Settings", self._title_settings))
             opts.append(("Quit", self._quit))
         elif mode == "confirm":

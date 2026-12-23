@@ -232,8 +232,8 @@ def main():
     s.open_title("main")
     steps(2)
     labels = [b.text.strip() for b in s.title_buttons]
-    md = [i for i, l in enumerate(labels) if l.startswith("Moo-dals")]
-    check(len(md) == 1, f"the title screen has Moo-dals on it ({labels})")
+    md = [i for i, l in enumerate(labels) if l == "Moo-dals"]
+    check(len(md) == 1, f"the title screen has Moo-dals on it, just the word ({labels})")
     if md:
         s.title_buttons[md[0]]._cb()
         steps(2)
@@ -494,7 +494,7 @@ def main():
     layout_check("co-op menu", [ui.modal_root])
     c.close_menu()
     steps(2)
-    # Level cleared: dims the farm behind it, and the next level opens on black again
+    # Level cleared: dims the herd galloping off behind it, and the next level opens on black again
     c._set_phase("clear")
     steps(30)
     check(abs(ui.fade_alpha - coop.CLEARED_DIM) < 0.05 and ui.card_alpha > 0.9,

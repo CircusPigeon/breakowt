@@ -1074,6 +1074,11 @@ class CoatLevel(OwnLevel):
             return [(0.0, 0, 78.0, 1.5, "The main gate")]
         return [(0.0, 0, GATE_Z, 1.5, "Dale")] if sg == 4 else [(0.0, 0, GATE_Z + 3.0, 1.6, "Out")]
 
+    def dress_for_the_road(self, cow, i):
+        if i == 0:                      # it's a very good hat
+            cow.acc.add("chuckhat")
+            cow.build()
+
     def past_exit(self, x, z):
         return self.place_i in (None, 0) and z > OUT_Z + 1.5
 

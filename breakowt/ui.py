@@ -361,6 +361,7 @@ class UI:
         self.bark = txt(self.hud, "", 0, 0.34, 1.05, SPEAKER_COLORS["Chuck"], origin=(0, 0), wrap=70)
 
         # --- meters (bottom-left: the hotbar grows leftwards from the bottom-right corner, so keep clear of it)
+        self.stam_winded = False
         self.stam_bg = Entity(parent=self.hud, model="quad", color=C(0, 0, 0, 0.5), position=(self.L + 0.13, -0.465),
                               scale=(0.2, 0.01))
         self.stam = Entity(parent=self.hud, model="quad", color=C(0.95, 0.85, 0.5, 0.9), position=(self.L + 0.03, -0.465),
@@ -698,7 +699,12 @@ class UI:
                 self.choice_sel, self.choice_result = selected, result
                 self._hl()
 
-    def set_stamina(self, v, visible=True):
+    def set_stamina(self, v, visible=True, winded=False):
+        """The gallop bar. winded: she's run out and is getting her breath back, so it's red, and bigger, till she has."""
+        if winded != self.stam_winded:
+            self.stam_winded = winded
+            self.stam.color = C(0.9, 0.2, 0.12, 0.95) if winded else C(0.95, 0.85, 0.5, 0.9)
+            self.stam.scale_y = self.stam_bg.scale_y = 0.018 if winded else 0.01
         self.stam.scale_x = 0.2 * max(0, v)
         self.stam.enabled = self.stam_bg.enabled = visible and v < 0.99
 

@@ -876,6 +876,11 @@ class HayRun(OwnLevel):
             return [(2.4 if z < 22 else 0.0, 0, z, 1.6, "Up the drive")]
         return [(0.0, 0, GATE_Z, 1.6, "Through the gate")]
 
+    def way_out(self):
+        # (in front of the tractor, wherever it's stopped)
+        tr = self.tr
+        return 0.0, max(OUT_Z, tr.z + 1.0) if tr is not None and tr.z > OUT_Z - 8.0 else OUT_Z, 0.0, 1.0
+
     def past_exit(self, x, z):
         # (while one of you is still inside, the others can go back for her: she can't cross the grid on foot)
         return self.role is None and z > OUT_Z + 2.5 and not self._left_behind()

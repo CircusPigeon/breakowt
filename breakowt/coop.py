@@ -36,7 +36,8 @@ from .items import ITEMS
 from .engine.meshbuilder import MeshBuilder
 from .engine.shading import SHADOW_MASK
 from .npc import Walker, ang_diff
-from .world import BARN, COWSHED, FARM, GATE_PASTURE, GATE_Z, LOFT_Y, PASTURE, coop_at, in_pond
+from .player import RADIUS as PLAYER_R, STEP_UP
+from .world import BARN, COWSHED, FARM, GATE_PASTURE, GATE_Z, LOFT_Y, PASTURE, coop_at, in_pond, terrain_y
 
 COOP_DAY = 100          # what "day" a co-op cow reports, so story-mode tools never mistake it for a day
 FRIEND = "cowleen"      # Moocrates, the story's first friend, sees co-op cows off at each level
@@ -1510,7 +1511,14 @@ CARD_FADE_OUT = 0.35
 CARD_SECS = 3.2
 CARD_FADE_IN = 0.8
 INTRO_SECS = CARD_FADE_OUT + CARD_SECS + CARD_FADE_IN
-CLEARED_DIM = 0.55          # how dark the farm goes behind "Level cleared!"
+CLEARED_DIM = 0.1           # how dark the farm goes behind "Level cleared!"
+CLEAR_SECS = 6.4            # how long the host stays on it: the herd galloping off (_getaway), a fade to black, and a bit
+AWAY_SPEED = 7.0            # how fast they go
+AWAY_LATE = 7.0             # how far out he gets before he's out of puff
+AWAY_CHUCK = {0, 1}         # where Chuck comes running up too late (on the others he doesn't know yet, or thinks they're Dale)
+WAIT_ROOM = 4.0             # a cow who's out has a round patch this big across the middle to wait about in
+COW_ROOM = 1.35             # cows nearer than this (middle to middle) are walking through each other...
+COW_SHOVE = 3.0             # ...so the one walking is eased off again this fast. Slower than a walk: you can squeeze past
 
 
 class Coop:
@@ -1527,6 +1535,9 @@ class Coop:
         self.end_ents = []
         self.moo_n = 0
         self.level = -1
+        self.away, self.away_ents = False, []       # the herd galloping off, once a level's cleared...
+        self.away_light = None                      # ...and at night, a light on them
+        self.walked_t, self.touching = 0.0, set()   # (_shoulder)
         self.start_lv = 0
         # noises this cow made (rocks, knocked-over cans, a hen hit) and things it knocked over, sent to the host
         self.nz_out, self.nz_seq, self.kn_out, self.kn_seq = [], 0, [], 0
@@ -1646,6 +1657,7 @@ class Coop:
         g.player.body.enabled = True
         g.player.frozen = False
         g.player.stay_put = False
+        g.player.tether = None
         g.player.has_bell = False       # bells would give everyone away; co-op cows go without
         # co-op cows start with an empty mouth: rocks from the piles, nothing from the story
         self.inv_saved = g.inv.to_dict()
@@ -1705,8 +1717,10 @@ class Coop:
             destroy(e)
         self.end_ents = []
         self.ending = False
+        self._away_end()
         destroy(self.danger)
         g.player.stay_put = False
+        g.player.tether = None
         for name in ("mark",):                  # the step's marker: co-op's, not the story's
             if getattr(self, name, None) is not None:
                 destroy(getattr(self, name))
@@ -2766,6 +2780,42 @@ class Coop:
                       for t in ([text] if isinstance(text, str) else list(text))]
         self._next_box()
 
+    def _way_out(self):
+        """The middle of this level's way out, and which way is away from the farm: (x, z, dx, dz)."""
+        own = self._own()
+        if own is not None:
+            return own.way_out()
+        if self.level == 1:
+            return L2_OUT_X, L2_STAIR[1], 1.0, 0.0
+        return (0.0, L3_OUT_Z, 0.0, 1.0) if self.level == 2 else (L1_CUT[0], L1_OUT_Z, 0.0, -1.0)
+
+    def _shoulder(self, dt, gs):
+        """Cows don't walk through each other: the one walking is eased off the one she's walked into. It's never a
+        wall, though. Keep walking and you squeeze past, so nobody can shut the others in by standing in a doorway;
+        and a cow who's standing still isn't moved off the latch she's leaning on."""
+        g, p = self.g, self.g.player
+        own, me = self._own(), self.my_id()
+        self.walked_t = 0.6 if p.speed > 0.3 else max(0.0, self.walked_t - dt)
+        if gs.get("ph") != "play" or p.frozen or p.stay_put or self.walked_t <= 0 or (own is not None and own.busy(me, gs)):
+            return
+        for pid, r in self.remotes.items():
+            dx, dz = p.x - r.x, p.z - r.z
+            d = math.hypot(dx, dz)
+            if d >= COW_ROOM or abs(p.y - r.y) > 1.0 or not r.model.enabled or (own is not None and own.busy(pid, gs)):
+                self.touching.discard(pid)
+                continue
+            if pid not in self.touching:
+                self.touching.add(pid)
+                if p.speed > 2.5:
+                    g.audio.play("thump", vol=0.3, pitch=1.5)
+            if d < 0.05:                    # right inside her: off to one side
+                a = math.radians(p.yaw)
+                dx, dz, d = math.cos(a), -math.sin(a), 1.0
+            step = COW_SHOVE * dt * min(1.0, (COW_ROOM - d) / 0.35 + 0.1)
+            p.x, p.z = g.phys.move(p.x, p.z, dx / d * step, dz / d * step, PLAYER_R, p.y, 1.5, ignore=p.col, climb=STEP_UP)
+            p.col.x, p.col.z = p.x, p.z
+            p._apply()
+
     @staticmethod
     def _past_exit(lv, x, z):
         """A cow well past the level's way out (a couple of metres beyond where the host counts her out, so she
@@ -3642,7 +3692,7 @@ class Coop:
             r = self.remotes.get(pid)
             if r is None:
                 r = self.remotes[pid] = self.RemoteCow(pid, st)
-            r.update(dt, st, visible=not self.ending)
+            r.update(dt, st, visible=not (self.ending or self.away))
             if self.level == 3 and not self.ending:
                 self._nose_in(r, dt)
         if own is not None:
@@ -3664,6 +3714,7 @@ class Coop:
                     self.leave("Couldn't reach the co-op host.")
                 return
             self.no_host_t = 0.0
+        self._shoulder(dt, gs)
         self._show(dt, gs)
         self._shop_frame(dt, gs)
         if self.solo:
@@ -4539,7 +4590,7 @@ class Coop:
             if self.phase_t > INTRO_SECS:      # the black title card and its fade back in (_intro_card)
                 self._set_phase("play")
         elif self.phase == "clear":
-            if self.phase_t > 5.0:
+            if self.phase_t > CLEAR_SECS:
                 if level_no(lv) < len(ORDER):
                     self._host_level(ORDER[level_no(lv)])
                     lv = self.gs_level
@@ -4684,6 +4735,8 @@ class Coop:
                 g.runner.stop("coop_card")
                 g.runner.stop("coop_cleared")
                 g.ui.title_card("", "", 0)
+            elif self.away:
+                self._away_end()            # (back to playing with no title in between: somebody's joined)
             if ph == "intro":
                 self.last_card = f"Level {level_no(lv)}: {L['name']}"
                 g.runner.start(self._intro_card(self.last_card, L["sub"]), name="coop_card")
@@ -4695,18 +4748,23 @@ class Coop:
             elif ph == "clear":
                 g.audio.play("fanfare", vol=0.7)
                 g.audio.play(f"moo_herd_{random.randrange(10)}", vol=0.8)
-                g.player.hop()
                 note = f"  \u00b7  {self.tally.note}" if self.tally.note else ""
-                g.runner.start(self._cleared_card(f"in {_clock(gs.get('tm', 0))}{note}"), name="coop_card")
+                g.runner.start(self._getaway(f"in {_clock(gs.get('tm', 0))}{note}"), name="coop_card")
             elif ph == "end":
                 g.runner.start(self._ending(gs.get("tt", 0), sum(gs.get("cg", {}).values())), name="coop_card")
-        # once you're out, and once the level's cleared, you stay put (you can still look round) till the next
-        # level: Ethan's first cow out ran off into the hills while the other was still getting out
+        # once you're out you wait there for the others, with a bit of room to wander about in (Ethan's first cow out ran
+        # off into the hills while the other was still getting out). Once it's cleared you stay put till the next level
         p_ = g.player
         own = self._own()
         past = own.past_exit(p_.x, p_.z) if own is not None else self._past_exit(lv, p_.x, p_.z)
         out_now = ph == "play" and not self.ending and past
-        hold = ph in ("clear", "end") or out_now or (own is not None and own.holding(gs))
+        hold = ph in ("clear", "end") or (own is not None and own.holding(gs))
+        if not out_now:
+            p_.tether = None
+        elif p_.tether is None or math.hypot(p_.x - p_.tether[0], p_.z - p_.tether[1]) > WAIT_ROOM + 1.0:
+            # (from where she is now, outwards: she can't get back in the way of the others)
+            _, _, dx, dz = self._way_out()
+            p_.tether = (p_.x + dx * WAIT_ROOM, p_.z + dz * WAIT_ROOM, WAIT_ROOM)
         if out_now and not getattr(self, "out_note", False):
             self.out_note = True
             g.ui.toast("You're out! Wait here for the others.")
@@ -4769,7 +4827,7 @@ class Coop:
             g.env.flash = ((c.x + math.sin(f) * 0.4, 1.3, c.z + math.cos(f) * 0.4),
                            (math.sin(f) * 0.97, -0.24, math.cos(f) * 0.97), 0.9, 0.96, 24.0, 2.2)
         else:
-            g.env.flash = None
+            g.env.flash = self.away_light
         su = gs.get("su", {}).get(str(me), 0.0)
         chasing_me = len(gs.get("ch", [])) > 7 and gs["ch"][7] == me
         g.ui.set_suspicion(su, "!" if chasing_me else ("?" if su > 0 else ""))
@@ -5074,22 +5132,118 @@ class Coop:
         g.runner.stop("coop_fade")              # the fade-in from the title screen: this card takes over from it
         if g.ui.fade_alpha < 0.99:
             yield from g.fade_out(CARD_FADE_OUT)
+        self._away_end()                        # (the last level's getaway, now nobody can see it stop)
         yield from g.card(big, small, CARD_SECS)
         yield from g.fade_in(CARD_FADE_IN)
 
-    def _cleared_card(self, small):
-        """"Level cleared!" over the farm, dimmed so the words read over a bright sky or a white cow; the next
-        level's intro takes the dim on to black."""
+    def _cast(self):
+        """Everyone in the game: [(id, name)], you first."""
+        cast = [(getattr(self.core, "my_id", 0) or 0, getattr(self.core, "name", None) or "You")]
+        cast += [(pid, st.get("name") or f"Cow {pid}") for pid, st in sorted(self.core.peers().items()) if "x" in st]
+        return cast[:4]
+
+    def _cast_cow(self, pid, name):
+        """One of them, in the coat the others see her in, with her name over her head: (the cow, the name)."""
+        from .net import REMOTE_HIDES
+        m = models.CowModel(hide=REMOTE_HIDES[pid % len(REMOTE_HIDES)], tag="tag_blank", bell=False, horns=pid % 2 == 1)
+        lb = Text(name, parent=m, position=(0, 2.45, 0), origin=(0, 0), scale=9, billboard=True,
+                  color=color.rgba(1, 0.92, 0.55, 1), use_tags=False)       # (a name's only ever a name)
+        lb.hide(SHADOW_MASK)
+        return m, lb
+
+    def _getaway(self, small):
+        """Level cleared: the herd gallops off, seen from in front with the farm behind them and the words over it, and
+        fades out still going. Plays on every machine from the same moment; nothing in it is shared."""
         g = self.g
-        a0, t = g.ui.fade_alpha, 0.0
-        g.runner.start(g.card("Level cleared!", small, 4.5, sting=False), name="coop_cleared")
         from ursina import time
-        while t < 0.4:
-            t += time.dt
-            g.ui.set_fade(a0 + (CLEARED_DIM - a0) * min(1.0, t / 0.4))
+        yield from g.fade_out(0.2)
+        self.away = True
+        self.chuck.set_on(False)
+        own = self._own()
+        x0, z0, dx, dz = self._way_out()
+        dx, dz = self._clear_of_trees(x0, z0, dx, dz)
+        sx, sz = dz, -dx                        # to the right of the way they're going
+        face = math.degrees(math.atan2(dx, dz))
+        at = lambda out, side: (x0 + dx * out + sx * side, z0 + dz * out + sz * side)       # noqa: E731
+        cows = []
+        for i, (pid, name) in enumerate(self._cast()):
+            m, lb = self._cast_cow(pid, "" if self.solo else name)
+            if own is not None:
+                own.dress_for_the_road(m, i)
+            m.rotation_y = face
+            # (cow, how far out, to which side, how fast, when she next jumps for joy)
+            cows.append([m, 3.0 - i * 2.1, (-1.15 if i % 2 == 0 else 1.15) * (1.0 + 0.35 * (i // 2)),
+                         AWAY_SPEED + 0.25 * (i % 2), 0.9 + 0.8 * i])
+            self.away_ents.append(m)
+        late = None
+        if self.level in AWAY_CHUCK:
+            late = models.FarmerModel()
+            late.rotation_y = face
+            self.away_ents.append(late)
+        g.ui.show_hud(False)
+        g.runner.start(g.card("Level cleared!", small, 5.3, sting=False), name="coop_cleared")
+        t, T, hoof, dim = 0.0, 5.5, 0.0, 0.0 if g.env.is_dark else CLEARED_DIM
+        while t < T:
+            dt = min(0.05, time.dt)
+            t += dt
+            hoof -= dt
+            if hoof <= 0:
+                hoof = 0.11
+                g.audio.play(f"step_grass_{random.randrange(4)}", vol=0.35 * max(0.2, 1 - t / T), pitch=random.uniform(0.8, 1.1))
+            for i, c in enumerate(cows):
+                m, _, side, spd, jump = c
+                c[1] += spd * dt
+                air = t - jump
+                y = max(0.0, 4.2 * air - 9.0 * air * air) if air > 0 else 0.0
+                x, z = at(c[1], side)
+                h = terrain_y(x, z)
+                m.position = (x, h + y, z)
+                m.rotation_x = -math.degrees(math.atan(terrain_y(x + dx, z + dz) - h)) + \
+                    ((-14.0 if air < 0.23 else 10.0) if y > 0 else 0.0)
+                m.animate(dt, spd, None)
+            if late is not None:
+                # he gets as far as the fence, and that's as far as he gets
+                run = -8.0 + 5.6 * t
+                x, z = at(min(AWAY_LATE, run), -3.6)
+                late.position = (x, terrain_y(x, z), z)
+                late.animate(dt, 5.0 if run < AWAY_LATE else 0.0, "run" if run < AWAY_LATE else "ow")
+            lead = cows[0][1]
+            cx, cz = at(10.0 + lead * 0.85, 2.6)
+            ax, az = at(lead - 2.0, -0.6)
+            cy, ay = terrain_y(cx, cz) + 1.5, terrain_y(ax, az) + 3.3         # (the words over their heads, not their faces)
+            g.cam_set((cx, cy, cz), (ax, ay, az))
+            if g.env.is_dark:
+                d = math.dist((cx, cy, cz), (ax, ay - 2.3, az))
+                self.away_light = ((cx, cy + 1.0, cz), ((ax - cx) / d, (ay - 3.3 - cy) / d, (az - cz) / d), 0.6, 0.93, 34.0, 1.9)
+            g.ui.set_fade(1.0 + (dim - 1.0) * min(1.0, t / 0.3) if t < T - 0.5 else
+                          dim + (1.0 - dim) * min(1.0, (t - T + 0.5) / 0.45))
             yield None
-        while g.runner.running("coop_cleared"):
-            yield None
+        g.ui.set_fade(1.0)
+
+    def _clear_of_trees(self, x0, z0, dx, dz):
+        """The way out turned a little, if it has to be, so the herd and the view of them don't go through a tree."""
+        best = None
+        for deg in (0, 8, -8, 16, -16, 24, -24, 32, -32):
+            a = math.radians(deg)
+            ux, uz = dx * math.cos(a) - dz * math.sin(a), dx * math.sin(a) + dz * math.cos(a)
+            room = 9.0
+            for tx, tz in self.g.world.outer_trees:
+                out = (tx - x0) * ux + (tz - z0) * uz
+                if -2.0 < out < 56.0:
+                    # (the middle of what has to be clear is between the cows and the camera, off to one side)
+                    room = min(room, abs((tx - x0) * uz - (tz - z0) * ux - 0.8))
+            if best is None or min(room, 4.5) > best[0] + 0.3:
+                best = min(room, 4.5), ux, uz
+        return best[1:]
+
+    def _away_end(self):
+        if not self.away:
+            return
+        self.away, self.away_light = False, None
+        for e in self.away_ents:
+            destroy(e)
+        self.away_ents = []
+        self.g.cam_attach()
 
     def _ending(self, total, caught):
         """Dawn after the last level: the truck rolls in for an empty farm, Chuck finds out, and the cows are
@@ -5099,6 +5253,7 @@ class Coop:
         from .game import aim_camera
         g.audio.play("dun_dun", vol=0.9)
         yield from g.fade_out(0.8)
+        self._away_end()
         self.ending = True
         g.cutscene_start(letterbox=True)
         g.ui.set_prompt(None)
@@ -5123,20 +5278,10 @@ class Coop:
                 w.doors[k].set_open(True, instant=True)
         ents = self.end_ents = []
         # the cows: everyone in the game, in the coats the others saw them in
-        from .net import REMOTE_HIDES
-        me = getattr(self.core, "my_id", 0) or 0
-        cast = [(me, getattr(self.core, "name", None) or "You")]
-        for pid, st in sorted(self.core.peers().items()):
-            if "x" in st:
-                cast.append((pid, st.get("name") or f"Cow {pid}"))
         cows = []
-        for i, (pid, nm) in enumerate(cast[:4]):
-            m = models.CowModel(hide=REMOTE_HIDES[pid % len(REMOTE_HIDES)], tag="tag_blank", bell=False,
-                                horns=pid % 2 == 1)
+        for i, (pid, nm) in enumerate(self._cast()):
+            m, lb = self._cast_cow(pid, nm)
             lane = (-1.0 if i % 2 == 0 else 1.0) * (0.9 + 0.5 * (i // 2))
-            lb = Text(nm, parent=m, position=(0, 2.45, 0), origin=(0, 0), scale=9, billboard=True,
-                      color=color.rgba(1, 0.92, 0.55, 1), use_tags=False)     # (a name's only ever a name)
-            lb.hide(SHADOW_MASK)
             m.enabled = False
             cows.append([m, lane, 81.0 - i * 1.6, 1.75 + 0.05 * i, lb])
             ents.append(m)

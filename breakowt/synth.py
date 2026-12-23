@@ -13,7 +13,7 @@ import numpy as np
 from scipy import signal
 
 SR = 44100
-AUDIO_VERSION = "12"
+AUDIO_VERSION = "13"
 
 _rng = np.random.default_rng(47)
 
@@ -731,6 +731,20 @@ def sfx_shotgun():
 def sfx_punch():
     t = tt(0.35)
     return mix(sfx_thump(0.35, 60), (bandpass(noise(len(t)), 300, 3000) * np.exp(-t / 0.03), 0.5))
+
+
+def sfx_cow_puff():
+    """A cow who's run as far as she can: in, out, in, out, through a big wet nose."""
+    out = np.zeros(int(1.5 * SR))
+    for at, dur, lo, hi, v in ((0.0, 0.2, 700, 2600, 0.45), (0.24, 0.42, 260, 1300, 1.0), (0.76, 0.2, 700, 2600, 0.35),
+                               (1.0, 0.45, 240, 1150, 0.75)):
+        n = int(dur * SR)
+        t = np.arange(n) / SR
+        env = np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 1.4
+        flap = 1 + 0.45 * np.sin(2 * np.pi * 27 * t) if lo < 500 else 1.0       # (her lips, on the way out)
+        out[int(at * SR):int(at * SR) + n] += v * env * flap * (bandpass(noise(n), lo, hi) +
+                                                                (0.25 * np.sin(2 * np.pi * 96 * t) if lo < 500 else 0.0))
+    return out
 
 
 def sfx_boing():
@@ -1855,6 +1869,7 @@ def catalog():
         "shotgun": sfx_shotgun,
         "punch": sfx_punch,
         "boing": sfx_boing,
+        "cow_puff": sfx_cow_puff,
         "gate_smash": sfx_gate_smash,
         "tractor_start": sfx_tractor_start,
         "rooster_crow": rooster_crow,

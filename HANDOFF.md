@@ -42,7 +42,7 @@ rounds below, newest first). This file tracks what the game is now.
 Ethan: "Add the coop moo-dals to the same moodals page including best times ... and you can add controller support. Also,
 we had reports of a font issue on mac. Once all that is done you can add whatever new levels you want!" Then: was the car model ever
 improved (it had only been made bigger), Moo-dals belong on the home screen, and "Can you improve chucks model while you are at it?"
-- **Moo-dals** are on the title screen now, with the count, and no longer in Settings. The page has a tab for the story and one
+- **Moo-dals** are on the title screen now (just the word: Ethan didn't want the count in brackets), and no longer in Settings. The page has a tab for the story and one
   for co-op, with your best time on every level (`cooptally.py`: each copy counts for its own player; solo times are kept apart).
 - **Controller** (`pad.py`): plug one in any time. Text on screen that names a key goes through `pad.PHRASES`, so new text must
   use one of the forms in there (`[E]`, `(E)`, "with WASD"...); tools/test_pad.py finds any that don't. **Never tried with a real
@@ -63,6 +63,21 @@ improved (it had only been made bigger), Moo-dals belong on the home screen, and
   the handkerchief hung down and was a tail when he sat ("Why does chuck have like a tail"). tools/chuckmodel.py checks him.
 - **Text at the top**: Chuck's line drops under the goals if it's too long to go beside them, and messages move under his line
   (`ui._place_bark`, `_under_bark`). uicheck tries both; run it at 1200 800 as well (Ethan's screen is 3:2).
+- **The ground** (Ethan: "the dirt paths and grass could use some work"): `ground.py` paints one picture of the farm from above (dirt,
+  mud, wheel ruts), texgen keeps it with the textures, and `GROUND_SHADER` (the farm's shader with `GROUND` defined) reads it. So a
+  path is a line in `ground.DIRT`, not a brown rectangle; what it sounds like is still `World.build_zones`, and tools/groundcheck.py
+  says if the two disagree. The ground isn't in the sun's shadow map: all it shaded was itself, in stripes, when the sun was low.
+- **"Snow also looks bad"**: there's no snow. What looked like it was the daytime motes, white and all over the sky. They're gold, low
+  and only against the light now (`motes.py`).
+- **The hills are solid** (`world.terrain_y`, the height of the mesh as it's drawn): you used to sink into them.
+- **Out of breath** (Ethan asked what happens): she puffs, the bar goes red, and she can't gallop
+  again for 1.2 seconds. The timing's the same as it was; it just used to happen without a word.
+- **Cows don't walk through each other** in co-op (`Coop._shoulder`): the one walking is eased round, slowly enough to be in the way and
+  never enough to be shut in; a cow who's standing still is never moved (she may be on a button).
+- **How they leave**: the first cow out can wander a few metres (`Player.tether`) while she waits, where she used to stand frozen. When
+  the last is out you watch them gallop off over the hills (`Coop._getaway`), with Chuck running out of puff behind them on the two levels
+  he's awake and chasing. It turns to miss the trees, and at night there's a light on them. tools/bumpcheck.py checks all of these.
+- `gpuprobe`: running out of time, or never getting started, isn't a "no" until it's happened twice (it was saved for good).
 - `MeshBuilder.sphere` does its sums all at once: the same points exactly, ten times quicker.
 - Checks: tools/haycheck.py and tools/coatcheck.py go rule by rule; coopcheck takes COOPCHECK_LEVEL and COOPCHECK_UNTIL (places in
   LEVELS). Run the unit tests **without** BREAKOWT_NET_LOCAL (three netfind tests are about the network) and the game checks with it.

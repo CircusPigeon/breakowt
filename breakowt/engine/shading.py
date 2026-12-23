@@ -89,6 +89,10 @@ uniform float u_shadows;
 uniform float u_shadow_texel;
 in vec4 shadow_coord;
 out vec4 frag;
+#ifdef GROUND
+uniform sampler2D u_wear;       // where the grass is worn away (ground.py says what's in it)
+uniform sampler2D u_dirt;
+#endif
 
 // Low graphics draws no shadow map, and without one the sun lit the inside of every building as if it had no roof:
 // half the barn's walls in full sun next to the other half in shade, the bathroom floor glaring white. The world
@@ -190,10 +194,61 @@ vec3 tonemap(vec3 c) {
     return mix(vec3(l), t, 1.08);
 }
 
+#ifdef GROUND
+// Grass, dirt and mud at a point, from the picture of the farm in u_wear. wet: how much of a puddle it is.
+// It covers half the screen, so it only looks up what shows: no dirt under the grass, no grass on the dirt.
+vec3 ground_colour(vec3 tint, float dist, out float wet) {
+    vec2 p = wpos.xz;
+    vec4 w = texture(u_wear, p / 200.0 + 0.5);
+    float close = 1.0 - smoothstep(14.0, 55.0, dist);
+    float n1 = vnoise2(p * 1.7);
+    float rag = (n1 - 0.5) * 0.13;
+    float worn = max(w.r, w.g);
+    if (close > 0.0 && worn > 0.3 && worn < 0.7) rag += (vnoise2(p * 6.3 + 11.0) - 0.5) * 0.11 * close;
+    float e = w.r - 0.5 + rag, m = w.g - 0.5 + rag;
+    float soft = clamp(fwidth(w.r + w.g + (n1 - 0.5) * 0.13) * 0.8, 0.012, 0.2);
+    // each texture twice, the second time turned and shifted, swapped about in patches: no repeating squares
+    vec2 q = vec2(0.8 * p.x + 0.6 * p.y, 0.8 * p.y - 0.6 * p.x) + 3.7;
+    vec2 px = dFdx(p), py = dFdy(p), qx = dFdx(q), qy = dFdy(q);
+    float swap = smoothstep(0.42, 0.58, vnoise2(p * 0.31));
+    vec3 c = vec3(0.0);
+    wet = 0.0;
+    if (max(e, m) < soft) {
+        c = mix(textureGrad(p3d_Texture0, p * 0.36, px * 0.36, py * 0.36).rgb,
+                textureGrad(p3d_Texture0, q * 0.31, qx * 0.31, qy * 0.31).rgb, swap) * tint;
+        // it's poorest where it's nearly worn through (and lush or dry in big patches: that's in the tint)
+        c = mix(c, c * vec3(1.2, 1.02, 0.76), smoothstep(0.16, 0.5, worn + rag) * 0.8);
+    }
+    if (max(e, m) > -soft) {
+        vec3 dirt = mix(textureGrad(u_dirt, p * 0.27, px * 0.27, py * 0.27).rgb,
+                        textureGrad(u_dirt, q * 0.23, qx * 0.23, qy * 0.23).rgb, swap);
+        // packed pale in the middle; the wheels' two grooves, lit along one side; and the turf stands a little
+        // higher than the dirt, and shades its edge
+        vec2 sunny = (p + normalize(u_sun_dir.xz + vec2(0.001)) * 0.24) / 200.0 + 0.5;
+        dirt *= 0.8 + 0.2 * smoothstep(0.0, 0.4, e) + 0.12 * n1;
+        dirt *= 1.0 - 0.17 * w.b + 0.3 * (w.b - textureLod(u_wear, sunny, 0.0).b) * close;
+        dirt *= mix(0.72, 1.0, smoothstep(0.0, 0.055, e));
+        c = mix(c, dirt, smoothstep(-soft, soft, e));
+        if (m > -soft) {
+            // mud: the same dirt, wet through
+            c = mix(c, dirt * vec3(0.52, 0.47, 0.43) * mix(1.25, 0.9, smoothstep(0.0, 0.3, m)), smoothstep(-soft, soft, m));
+            if (m > 0.24)
+                wet = smoothstep(0.24, 0.36, m) * smoothstep(0.7, 0.84, vnoise2(p * 0.42 + 3.0) + 0.2 * n1);
+        }
+    }
+    return c;
+}
+#endif
+
 void main() {
     // no alpha test here: every world texture is opaque, and a discard anywhere in a shader turns off
     // early depth rejection for everything drawn with it (costly on tile-based mobile GPUs)
+#ifdef GROUND
+    float wet;
+    vec4 base = vec4(ground_colour(p3d_ColorScale.rgb * vcol.rgb, length(wpos - u_cam), wet), 1.0);
+#else
     vec4 base = texture(p3d_Texture0, uv) * p3d_ColorScale * vcol;
+#endif
     vec3 n = normalize(wnorm);
     if (!gl_FrontFacing) n = -n;
     vec3 V = normalize(u_cam - wpos);
@@ -212,9 +267,13 @@ void main() {
     // don't read as one flat colour (world-space, so it costs no texture memory)
     if (u_water <= 0.0) {
         float up = smoothstep(0.55, 0.9, n.y) * lit_k;
+#ifdef GROUND
+        base.rgb *= mix(1.0, 0.82 + 0.34 * vnoise2(wpos.xz * 0.15), up);
+#else
         float patchy = vnoise2(wpos.xz * 0.11) * 0.65 + vnoise2(wpos.xz * 0.37) * 0.35;
         float speck = vnoise2(wpos.xz * 3.1);
         base.rgb *= mix(1.0, 0.8 + 0.34 * patchy + 0.1 * (speck - 0.5), up);
+#endif
     }
     float ndl_raw = dot(n, u_sun_dir);
     // wrapped diffuse: a softer terminator, the painterly look
@@ -292,6 +351,14 @@ void main() {
         float spec = pow(max(dot(R, u_sun_dir), 0.0), 180.0);
         col += u_sun_disc * spec * 2.2 * u_water * sun_visibility(out_sun);
     }
+#ifdef GROUND
+    if (wet > 0.0) {
+        // puddles: a bit of sky lying about
+        float fr = pow(1.0 - max(V.y, 0.0), 3.0);
+        vec3 up = mix(u_sky_hor, u_sky_top, clamp(V.y * 1.6, 0.0, 1.0));
+        col = mix(col * (1.0 - 0.25 * wet), up * mix(0.6, 1.0, vis), wet * (0.1 + 0.5 * fr));
+    }
+#endif
     col = tonemap(col);
     float dist = length(wpos - u_cam);
     float f = clamp((dist - u_fog.x) / max(u_fog.y - u_fog.x, 0.01), 0.0, 1.0);
@@ -325,10 +392,20 @@ def _variant(src, shadows):
     return src.replace("#version 140\n", "#version 140\n#define SHADOWS 1\n", 1) if shadows else src
 
 
+def _ground(src):
+    return src.replace("#version 140\n", "#version 140\n#define GROUND 1\n", 1)
+
+
 FARM_SHADER = Shader(name="farm_shader", language=Shader.GLSL, vertex=_variant(VERT, True),
                      fragment=_variant(FRAG, True),
                      default_input={"texture_scale": (1, 1), "texture_offset": (0, 0),
                                     "u_unlit": 0.0, "u_emissive": 0.0, "u_sway": 0.0, "u_water": 0.0})
+
+# the farm's ground: the same lighting, with its colours painted from a picture (ground.py, World.build_ground)
+GROUND_SHADER = Shader(name="ground_shader", language=Shader.GLSL, vertex=_variant(VERT, True),
+                       fragment=_ground(_variant(FRAG, True)),
+                       default_input={"texture_scale": (1, 1), "texture_offset": (0, 0),
+                                      "u_unlit": 0.0, "u_emissive": 0.0, "u_sway": 0.0, "u_water": 0.0})
 
 SHADOWS_SUPPORTED = True
 
@@ -339,6 +416,8 @@ def set_shadow_support(ok):
     SHADOWS_SUPPORTED = bool(ok)
     FARM_SHADER.vertex, FARM_SHADER.fragment = _variant(VERT, ok), _variant(FRAG, ok)
     FARM_SHADER.compiled = False
+    GROUND_SHADER.vertex, GROUND_SHADER.fragment = _variant(VERT, ok), _ground(_variant(FRAG, ok))
+    GROUND_SHADER.compiled = False
 
 
 DEPTH_VERT = """

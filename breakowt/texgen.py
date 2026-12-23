@@ -10,7 +10,7 @@ import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-TEX_VERSION = "21"
+TEX_VERSION = "22"
 _rng = np.random.default_rng(1987)
 
 FONT_DIRS = [r"C:\Windows\Fonts", "/usr/share/fonts/truetype/dejavu", "/Library/Fonts",
@@ -84,36 +84,44 @@ def wrap_draw(img: Image.Image, draw_fn):
 # --------------------------------------------------------------------------
 
 def tex_grass():
-    n = tile_noise(256, 2.2) * 0.6 + tile_noise(256, 0.8) * 0.4
-    a = colorize(n, (70, 120, 40), (125, 175, 70))
-    img = to_img(a)
+    n = tile_noise(512, 1.2)
+    img = to_img(colorize(n, (72, 112, 42), (98, 142, 56)))
     d = ImageDraw.Draw(img)
-    for _ in range(900):
-        x, y = _rng.uniform(0, 256, 2)
-        l = _rng.uniform(3, 8)
-        ang = _rng.uniform(-0.5, 0.5) - math.pi / 2
-        c = tuple(int(v) for v in _rng.choice([(60, 110, 35), (140, 190, 80), (95, 150, 50)]))
-        for ox in (-256, 0, 256):
-            for oy in (-256, 0, 256):
-                d.line([(x + ox, y + oy), (x + ox + math.cos(ang) * l, y + oy + math.sin(ang) * l)], fill=c, width=1)
+    shades = [(68, 107, 40), (79, 122, 45), (90, 135, 51), (101, 146, 57), (114, 157, 65)]
+    for shade in shades:                    # the darkest first: the light ones lie on top
+        for _ in range(3000 if shade is not shades[-1] else 1300):
+            x, y = _rng.uniform(0, 512, 2)
+            # mostly lying the way the mower went, near enough
+            ln, ang = _rng.uniform(6, 15), math.pi / 2 + _rng.normal(0, 0.55)
+            c = tuple(int(v * _rng.uniform(0.94, 1.06)) for v in shade)
+            dx, dy = math.cos(ang) * ln, math.sin(ang) * ln
+            for ox in ((0,) if 14 < x < 498 else (-512, 0, 512)):
+                for oy in ((0,) if 14 < y < 498 else (-512, 0, 512)):
+                    d.line([(x + ox, y + oy), (x + ox + dx, y + oy + dy)], fill=c, width=2)
     return img
 
 
 def tex_dirt():
-    n = tile_noise(256, 2.0) * 0.7 + tile_noise(256, 0.5) * 0.3
-    img = to_img(colorize(n, (105, 78, 50), (150, 115, 78)))
+    n = tile_noise(512, 1.6) * 0.55 + tile_noise(512, 0.4) * 0.45
+    img = to_img(colorize(n, (112, 84, 56), (158, 124, 86)))
     d = ImageDraw.Draw(img)
-    for _ in range(160):
-        x, y = _rng.uniform(0, 256, 2)
-        r = _rng.uniform(0.8, 2.6)
-        v = _rng.uniform(85, 165)
-        c = (int(v), int(v * 0.86), int(v * 0.7))
-        sh = (int(v * 0.55), int(v * 0.45), int(v * 0.35))
-        for ox in (-256, 0, 256):
-            for oy in (-256, 0, 256):
-                d.ellipse([x + ox - r + 0.6, y + oy - r + 0.8, x + ox + r + 0.6, y + oy + r + 0.8], fill=sh)
-                d.ellipse([x + ox - r, y + oy - r, x + ox + r, y + oy + r], fill=c)
+    for k in range(2600):
+        x, y = _rng.uniform(0, 512, 2)
+        r = _rng.uniform(0.6, 1.4) if k > 70 else _rng.uniform(1.8, 4.2)      # grit, and a few stones
+        flat, v = _rng.uniform(0.65, 1.0), _rng.uniform(100, 172)
+        c, sh = (int(v), int(v * 0.86), int(v * 0.7)), (int(v * 0.55), int(v * 0.45), int(v * 0.35))
+        for ox in ((0,) if 8 < x < 504 else (-512, 0, 512)):
+            for oy in ((0,) if 8 < y < 504 else (-512, 0, 512)):
+                px, py = x + ox, y + oy
+                if r > 1.0:
+                    d.ellipse([px - r + 0.7, py - r * flat + 1.0, px + r + 0.7, py + r * flat + 1.0], fill=sh)
+                d.ellipse([px - r, py - r * flat, px + r, py + r * flat], fill=c)
     return img
+
+
+def tex_ground_wear():
+    from . import ground
+    return ground.paint()
 
 
 def tex_mud():
@@ -1464,7 +1472,7 @@ def tex_atlas():
 
 def all_textures():
     t = {
-        "grass": tex_grass, "dirt": tex_dirt, "mud": tex_mud, "gravel": tex_gravel, "wood": tex_wood,
+        "ground_wear": tex_ground_wear, "grass": tex_grass, "dirt": tex_dirt, "mud": tex_mud, "gravel": tex_gravel, "wood": tex_wood,
         "wood_dark": tex_wood_dark, "barn_red": tex_barn_red, "floorboards": tex_floorboards, "siding": tex_siding,
         "fence_wood": tex_fence_wood, "hay": tex_hay, "concrete": tex_concrete, "metal": tex_metal,
         "metal_rust": tex_metal_rust, "shingles": tex_shingles, "stone": tex_stone, "wallpaper": tex_wallpaper,

@@ -24,7 +24,12 @@ def _signature():
     # probe2: shadows moved off Panda's sampler2DShadow light struct onto our own packed-depth map,
     # and the scene now renders through an offscreen buffer; machines that failed probe1 get re-tested
     # probe3: a feature also fails if the frame comes out black (a driver can fail without crashing)
-    return f"{platform.system()}|{platform.machine()}|{platform.processor()}|probe3"
+    # probe4: the painted ground's shader is tried too, and running out of time is no longer taken for a "no"
+    if sys.platform == "win32":
+        # what platform.machine() says depends on whether Windows answers it in time
+        env = os.environ.get
+        return f"Windows|{env('PROCESSOR_ARCHITECTURE')}|{env('PROCESSOR_IDENTIFIER')}|probe4"
+    return f"{platform.system()}|{platform.machine()}|{platform.processor()}|probe4"
 
 
 def _cache_path():
@@ -54,13 +59,21 @@ def supported(feature, force=False):
     if not force and feature in d:
         return bool(d[feature])
     ok = _run_probe(feature)
-    d.update({"signature": sig, feature: ok})
+    d["signature"] = sig
+    late = f"{feature}_late"
+    if ok is None and not d.get(late):
+        # a computer that's only just woken up can take a minute over this. Do without for now, and ask again next
+        # time; if it's late then as well, that's a no (or every start would wait for it)
+        d[late] = True
+    else:
+        d[feature] = bool(ok)
+        d.pop(late, None)
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(d, indent=1))
     except OSError:
         pass
-    return ok
+    return bool(ok)
 
 
 def cached(feature):
@@ -88,6 +101,7 @@ PASSED = 42
 
 
 def _run_probe(feature):
+    """True: it drew the farm. False: it didn't. None: it never got as far as trying."""
     flags = 0
     if sys.platform == "win32":
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -98,7 +112,7 @@ def _run_probe(feature):
         r = subprocess.run(cmd, cwd=str(ROOT),
                            capture_output=True, text=True, timeout=60, creationflags=flags)
     except (OSError, subprocess.TimeoutExpired):
-        return False
+        return None
     return r.returncode == PASSED
 
 
@@ -132,6 +146,12 @@ def _probe_main(feature):
             print("PROBE-FAIL", flush=True)
             os._exit(1)
     Entity(model=MeshBuilder().box((0, 0, 5), (2, 2, 2)).build(), shader=shading.FARM_SHADER)
+    from ursina import Texture
+    from PIL import Image
+    ground = Entity(model=MeshBuilder().box((0, -2, 5), (9, 1, 9)).build(), shader=shading.GROUND_SHADER,
+                    texture=Texture(Image.new("RGB", (4, 4), (90, 140, 60))))
+    for name in ("u_wear", "u_dirt"):
+        ground.set_shader_input(name, Texture(Image.new("RGB", (4, 4), (140, 110, 80))))
     camera.position = (0, 0, 0)
     for _ in range(6):
         env.update(1 / 60)

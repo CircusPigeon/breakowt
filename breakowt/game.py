@@ -1241,7 +1241,8 @@ class Game(Entity):
             p.pitch += (wp - p.pitch) * min(1, dt * 5)
         self.player.update(dt)
         self.player.sync_body(dt, self.cam_free and self.vehicle is None and not self.player.driving
-                              and not getattr(self.story, "ending_active", False))
+                              and not getattr(self.story, "ending_active", False)
+                              and not (self.coop is not None and self.coop.away))
         if self.vehicle is not None:
             self.vehicle.update(dt)
         self.farmer.update(dt)
@@ -1287,7 +1288,7 @@ class Game(Entity):
             self.target = None
             self.ui.set_prompt(None)
         # meters
-        self.ui.set_stamina(p.stamina, self.controls_enabled())
+        self.ui.set_stamina(p.stamina, self.controls_enabled(), p.stamina_lock > 0)
         f = self.farmer
         state = f.marker_state
         self.ui.set_suspicion(f.susp if f.visible else 0.0, state if f.visible else "")
@@ -1314,7 +1315,7 @@ class Game(Entity):
         lis = camera.world_position
         self.audio.update(dt, (lis.x, lis.y, lis.z), p.yaw)
         if self.state == "coop":
-            self.ui.set_stamina(p.stamina, self.controls_enabled())
+            self.ui.set_stamina(p.stamina, self.controls_enabled(), p.stamina_lock > 0)
 
     def _update_herd(self, dt):
         cam = camera.world_position
