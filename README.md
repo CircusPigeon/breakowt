@@ -69,26 +69,30 @@ last checkpoint, quit). Press **H** any time you're stuck for a hint.
 
 ## Controls
 
-| Key | Does |
-|---|---|
-| W A S D / arrow keys | walk |
-| Mouse | look |
-| Shift | gallop (uses stamina) |
-| C or hold Ctrl | sneak |
-| Space | hop (onto a crate, if you mean it) |
-| E | interact / talk |
-| Left click | headbutt (also nudges crates along) |
-| Right click | back-kick (hits what's behind you) |
-| Q | use what's in your mouth: throw it, fire it, set it down, put it on (nothing selected: throw a rock) |
-| M | moo |
-| 1-9, 0 / scroll wheel | pick an item: everything you carry is on the bar (press its number again to put it away) |
-| Tab or J | journal, inventory and map |
-| H | hint |
-| Esc | pause |
-| F11 | fullscreen on/off |
-| F12 | screenshot |
+| Key | Controller | Does |
+|---|---|---|
+| W A S D / arrow keys | left stick | walk |
+| Mouse | right stick | look |
+| Shift | click the left stick | gallop (uses stamina) |
+| C or hold Ctrl | B | sneak |
+| Space | A | hop (onto a crate, if you mean it) |
+| E | X | interact / talk |
+| Left click | RT | headbutt (also nudges crates along) |
+| Right click | LT | back-kick (hits what's behind you) |
+| Q | RB | use what's in your mouth: throw it, fire it, set it down, put it on (nothing selected: throw a rock) |
+| R | LB | throw a rock, or what's in your mouth if it can be thrown |
+| M | Y | moo |
+| 1-9, 0 / scroll wheel | D-pad left / right | pick an item: everything you carry is on the bar (press its number again to put it away) |
+| Tab or J | View | journal, inventory and map |
+| H | D-pad up | hint |
+| Esc | Menu | pause |
+| F11 |  | fullscreen on/off |
+| F12 |  | screenshot |
 
-In the tractor: W/S throttle, A/D steer.
+In the tractor: W/S throttle, A/D steer (controller: RT forward, LT back, left stick steers).
+
+A controller can be plugged in at any time. Whatever the game asks you to press is shown as its button while you're using it, and as a key when
+you go back to the keyboard. Look speed, inverted look and vibration are under Settings > Controller.
 
 ## Good to know
 

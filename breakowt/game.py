@@ -20,6 +20,7 @@ from .engine.meshbuilder import MeshBuilder
 from .interact import Handler, InteractionSystem, Interactable
 from .items import ITEMS, SLOT_KEYS, Inventory
 from .npc import FRIENDS, HerdCow, Hen, NPCCow
+from .pad import JOIN, MENU, PLAY, TALK, WHEEL, Devices, Pad, spin
 from .farmer import Farmer
 from .player import Player, REUSABLE, THROWABLE
 from .ui import UI, C, CREAM, BRASS, DIM
@@ -145,6 +146,10 @@ class Game(Entity):
         self.herd_i = 0
         self.music_zone = None
         self.fullscreen = not getattr(args, "windowed", False)
+        self.pad = Pad(Devices())
+        self._pad_listed = False        # whether the controller was going through a list last frame
+        self._from_pad = False
+        self._shook = 0.0
         self.ui = UI(self, fonts)
         self.world = World(self)
         roofed = ("barn", "coop", "cowshed", "house", "processing", "shed")
@@ -256,10 +261,10 @@ class Game(Entity):
     # ------------------------------------------------------------------
     def set_mouse(self, locked):
         mouse.locked = locked
-        mouse.visible = not locked
+        mouse.visible = not locked and not self.pad.active
         # Ursina ray-picks the scene under the cursor every frame (and walks every entity when it
         # misses). With the cursor locked for looking around nothing is clickable, so skip it.
-        mouse.update_step = 10 ** 9 if locked else 1
+        mouse.update_step = 10 ** 9 if locked or self.pad.active else 1
 
     # ------------------------------------------------------------------
     # graphics quality
@@ -353,7 +358,8 @@ class Game(Entity):
                  "quality": self.quality, "fov": self.player.fov_base,
                  "camera_bob": self.player.camera_bob, "camera_roll": self.player.camera_roll,
                  "camera_shake": self.player.camera_shake, "sprint_fov": self.player.sprint_fov,
-                 "reading_scale": self.ui.reading_scale}
+                 "reading_scale": self.ui.reading_scale,
+                 "pad_speed": self.pad.speed, "pad_invert": self.pad.invert, "pad_rumble": self.pad.rumble_on}
             write_json(SAVE_DIR / "settings.json", d)
             return True
         except OSError as error:
@@ -371,6 +377,8 @@ class Game(Entity):
                 setattr(self.player, name, min(1.0, max(0.0, float(d.get(name, 1.0)))))
             self.player.sprint_fov = bool(d.get("sprint_fov", True))
             self.ui.reading_scale = min(1.3, max(1.0, float(d.get("reading_scale", 1.0))))
+            self.pad.speed = min(2.5, max(0.3, float(d.get("pad_speed", 1.0))))
+            self.pad.invert, self.pad.rumble_on = bool(d.get("pad_invert", False)), bool(d.get("pad_rumble", True))
             q = d.get("quality")
             if q in QUALITY:
                 self.quality = q
@@ -1206,6 +1214,7 @@ class Game(Entity):
             self.prune_entity_updates()
         if self.state == "loading":
             return
+        self._pad_update(dt)
         self.ui.update(dt)
         self.audio.talk_duck_target = 0.55 if self.in_dialogue else 1.0
         if self.state == "title":
@@ -1326,9 +1335,76 @@ class Game(Entity):
             self.audio.music_play(want, 0.8 if want == "music_stealth" else 0.7, fade=2.5)
 
     # ------------------------------------------------------------------
+    # the controller
+    # ------------------------------------------------------------------
+    def _pad_map(self):
+        """What the controller's buttons are just now: (button -> key, whether there's a list or a page to go through)."""
+        if self.ui.modal is not None or self.state == "title":
+            return MENU, True
+        if self.in_dialogue:
+            return TALK, bool(self.ui.choice_root.enabled)
+        if self.controls_enabled() or self.vehicle is not None:
+            return PLAY, False
+        return TALK, False
+
+    def _pad_update(self, dt):
+        """Once a frame: what's been pressed goes to input() as the key it stands for. (The sticks are read by whatever
+        they move: Player.update, Tractor.update.)"""
+        pad = self.pad
+        was, had = pad.active, pad.connected
+        if was and abs(mouse.velocity[0]) + abs(mouse.velocity[1]) > 0.004:
+            pad.active = False
+        pressed = pad.update(dt)
+        if pad.active != was:
+            self._pad_switched()
+        if was and had and not pad.connected and self.ui.modal is None and self.state in ("play", "coop"):
+            self._pad_press("escape")           # unplugged, or its battery's gone, in the middle of something
+        going = pad.held_direction(dt)
+        for b in pressed:
+            keys, listed = self._pad_map()
+            if b == "l3" and keys is PLAY:
+                pad.gallop = not pad.gallop
+            elif b in ("up", "down", "left", "right") and listed:
+                continue                        # (held_direction has it)
+            elif b in keys and not (b in ("lt", "rt") and self.vehicle is not None):     # (they're its pedals)
+                self._pad_press(keys[b])
+        keys, listed = self._pad_map()
+        if listed and not self._pad_listed:
+            pad.hush()
+        elif listed and going:
+            self._pad_press(MENU[going])
+        self._pad_listed = listed
+        shake = max(self.player.shake, self.vehicle.shake if self.vehicle is not None else 0.0)
+        if shake > self._shook + 0.01:
+            pad.rumble(0.25 + shake, 0.1 + shake * 0.4)
+        self._shook = shake
+
+    def _pad_press(self, key):
+        self._from_pad = True
+        try:
+            if self.ui.modal == "password" and key in ("left arrow", "right arrow"):
+                key = "backspace" if key == "left arrow" else WHEEL[0].lower()
+            self.input(key)
+        finally:
+            self._from_pad = False
+
+    def _pad_switched(self):
+        """From the keyboard and mouse to the controller, or back: the words on screen change with it, and the pointer
+        goes away or returns."""
+        self.set_mouse(mouse.locked)
+        self.ui.keys_changed()
+        if self.state == "title":
+            self.story.title_pad()
+
+    # ------------------------------------------------------------------
     # input
     # ------------------------------------------------------------------
     def input(self, key):
+        if key.startswith("gamepad"):
+            return              # Ursina's own idea of a controller, which only sees one that was there at the start
+        if not self._from_pad and self.pad.active and not key.endswith((" up", " hold")):
+            self.pad.active = False
+            self._pad_switched()
         if key == "f11":
             self.toggle_fullscreen()
             return
@@ -1458,7 +1534,7 @@ class Game(Entity):
                 ui.close_modal()
                 self.set_mouse(True)
         elif m in ("pause", "settings", "shop", "menu", "moodals"):
-            if m in ("pause", "menu") and ui.menu_input(key):
+            if (ui.menu_input if m in ("pause", "menu") else ui.ring_input)(key):
                 return
             if key == "escape":
                 st = getattr(ui, "_modal_state", {}) or {}

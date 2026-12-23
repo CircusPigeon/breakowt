@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import math
+import weakref
 
 from PIL import Image, ImageDraw
 from panda3d.core import TextNode
-from ursina import Button, Entity, Quad, Text, Texture, camera, color, destroy, mouse, window
+from ursina import Button, Entity, Quad, Slider, Text, Texture, camera, color, destroy, mouse, window
 
 from .engine.assets import tex
+from .pad import spin
 from . import texgen
 
 C = color.rgba
@@ -77,6 +79,16 @@ def panel(parent, x, y, w, h, col=PANEL, radius=0.02, origin=(0, 0), z=0):
                   position=(x, y, z), color=col, origin=origin)
 
 
+# the controller, once there's a game (UI sets it): while it's what's being played with, words on screen that name a key
+# name its button instead. WText does that for everything; whatever measures or wraps its words first asks say()
+PAD = None
+_keyed: dict = {}           # the texts on screen that name a key: id -> a weak reference
+
+
+def say(s):
+    return PAD.words(s) if PAD is not None and isinstance(s, str) else s
+
+
 _GLYPH_W: dict = {}
 _MEASURE_NODES: dict = {}
 
@@ -107,6 +119,7 @@ def text_width(s, scale=1.0, font=None):
 
 def wrap_to(s, width, scale=1.0, font=None):
     """Word-wrap s (keeping its own line breaks) so no line is wider than `width` at this scale."""
+    s = say(s)
     out = []
     for para in s.split("\n"):
         line = ""
@@ -185,11 +198,17 @@ class WText(Text):
     _wrap_chars = None
 
     def _set_wrapped(self, value):
-        sig = (value, self._wrap_chars, id(getattr(self, "_font", None)), tuple(getattr(self, "_origin", ()) or ()),
+        said = say(value)
+        sig = (value, said, self._wrap_chars, id(getattr(self, "_font", None)), tuple(getattr(self, "_origin", ()) or ()),
                getattr(self, "_line_height", 1), self.use_tags)
         if sig == getattr(self, "_wt_sig", None) and getattr(self, "raw_text", None) is getattr(self, "_wt_raw", 0):
             return
-        shown = drawable(value, getattr(self, "_font", None))
+        if said != value or (PAD is not None and PAD.names_key(value)):
+            self._wt_value = value              # to say again when a controller's picked up or put down
+            _keyed[id(self)] = weakref.ref(self)
+        elif id(self) in _keyed:
+            del _keyed[id(self)]
+        shown = drawable(said, getattr(self, "_font", None))
         Text.text_setter(self, wrap_str(shown, self._wrap_chars) if self._wrap_chars else shown)
         self._wt_sig, self._wt_raw = sig, self.raw_text
 
@@ -283,9 +302,12 @@ def banner_y(left):
 
 class UI:
     def __init__(self, g, fonts):
-        global YELLOW_FONT
+        global YELLOW_FONT, PAD
+        PAD = g.pad
+        _keyed.clear()
         self.g = g
         self.fonts = fonts
+        self._ring, self._ring_on, self._ring_i = None, None, 0
         YELLOW_FONT = fonts.get("title")
         self.reading_scale = 1.0
         self.aspect = window.aspect_ratio
@@ -519,8 +541,24 @@ class UI:
         if getattr(self, "hud_shade", None) is not None:
             self.hud_shade.scale_y = max(0.2, 0.5 - y + 0.06)
 
+    def keys_changed(self):
+        """A controller's been picked up or put down: every text that names a key says it the other way."""
+        for k, ref in list(_keyed.items()):
+            t = ref()
+            if t is None or t.is_empty():
+                _keyed.pop(k, None)
+            else:
+                t.text = t._wt_value
+        st = self._modal_state or {}
+        if PAD.active:
+            if self.modal in ("pause", "menu") and st.get("buttons") and st.get("sel") is None:
+                self._menu_hl(0)
+        elif self._ring is not None and not self._ring.is_empty():
+            destroy(self._ring)
+
     def set_prompt(self, text):
         if text:
+            text = say(text)
             self.prompt.text = text
             w = max(0.22, text_width(text, 1.05) + 0.06)
             self.prompt_bg.scale = (w, 0.045)
@@ -535,7 +573,7 @@ class UI:
 
     def popup_sub(self, text, dur=None):
         n = len(text)
-        text = wrap_to(text, 1.15, 1.05)
+        text = wrap_to(say(text), 1.15, 1.05)
         self.popup._wrap_chars = None
         self.popup.text = text
         lines = text.split("\n")
@@ -873,7 +911,7 @@ class UI:
     def close_modal(self):
         if self.modal_root is not None:
             destroy(self.modal_root)
-        self.modal_root = None
+        self.modal_root = self._ring = None         # (the ring was on it)
         if self.modal == "journal":
             self.hud.enabled = self.hud_visible
         self.modal = None
@@ -1148,6 +1186,9 @@ class UI:
         st = self._modal_state
         if key == "backspace":
             st["text"] = st["text"][:-1]
+        elif key in ("up arrow", "down arrow"):     # typing with a controller
+            st["text"] = spin(st["text"], 1 if key == "up arrow" else -1)
+            self.g.audio.play("type", vol=0.5)
         elif key == "enter":
             st["result"] = st["text"]
         elif key == "escape":
@@ -1168,14 +1209,16 @@ class UI:
     CTRL_ROW = 0.034        # one line of the controls panel
     CTRL_SCALE = 0.85
 
-    def controls_layout(self, rows):
+    def controls_layout(self, rows, ncols=None):
         """Columns for a controls list: [(x, [(key, action), ...]), ...], the panel's width, and its height."""
         n = len(rows)
-        ncols = 1 if n <= 4 else (2 if n <= 10 else 3)
+        ncols = ncols or (1 if n <= 4 else (2 if n <= 10 else 3))
         per = -(-n // ncols)
         cols = [rows[i * per:(i + 1) * per] for i in range(ncols)]
         sc = self.CTRL_SCALE
         gap, pad, colgap = 0.018, 0.04, 0.05
+        if ncols == 3 and PAD.active:
+            colgap = 0.03               # (a controller's names for things are longer)
         widths = []
         for col in cols:
             kw = max(text_width(k, sc) for k, _ in col)
@@ -1189,10 +1232,10 @@ class UI:
             x += cw + colgap
         return out, w, h
 
-    def controls_panel(self, parent, rows, top):
+    def controls_panel(self, parent, rows, top, ncols=None):
         """The controls, compact: a key and what it does, in columns, on a panel whose top edge is at `top`.
         The same panel in single player and co-op (each mode passes its own keys). Returns its height."""
-        cols, w, h = self.controls_layout(rows)
+        cols, w, h = self.controls_layout(rows, ncols)
         panel(parent, 0, top - h / 2, w, h, col=C(0.08, 0.07, 0.06, 0.92), z=0.05)
         txt(parent, "CONTROLS", 0, top - 0.03, 0.9, HEAD, origin=(0, 0), font=self.fonts.get("ui"), heading=True)
         sc = self.CTRL_SCALE
@@ -1207,6 +1250,8 @@ class UI:
         """Generic vertical menu. options: list of (label, callback). controls: [(key, what it does)] shown on a
         panel under the menu (the pause menus)."""
         r = self.open_modal(name)
+        if controls:
+            controls = PAD.rows(controls)
         Entity(parent=r, model="quad", color=C(0, 0, 0, 0.55), scale=(3, 2), z=0.1)
         h = 0.2 + len(options) * 0.07
         ch = self.controls_layout(controls)[2] if controls else 0.0
@@ -1225,6 +1270,8 @@ class UI:
             b.on_click = cb
             buttons.append(b)
         self._modal_state = {"back": back, "buttons": buttons, "sel": None}
+        if PAD.active:
+            self._menu_hl(0)            # there's no pointer to pick with: start on the first
 
     def _menu_hl(self, i):
         st = self._modal_state
@@ -1244,8 +1291,11 @@ class UI:
             self._menu_hl(len(bs) - 1 if sel is None else (sel - 1) % len(bs))
         elif key in ("s", "down arrow", "scroll down"):
             self._menu_hl(0 if sel is None else (sel + 1) % len(bs))
-        elif key in ("enter", "space", "e") and sel is not None:
-            bs[sel].on_click()
+        elif key in ("enter", "space", "e"):
+            if sel is None:
+                self._menu_hl(0)
+            else:
+                bs[sel].on_click()
         else:
             return False
         self.g.audio.play("blip", vol=0.3)
@@ -1292,6 +1342,80 @@ class UI:
             destroy(e)
             self._next_banner()
 
+    # the screens with no list to go down: arrows (or a controller) move a ring about their buttons and sliders
+    RINGED = ("settings", "shop", "moodals")
+
+    def _ringables(self):
+        """What the ring can sit on, on the open screen: [(entity, x, y, w, h)], tabs first."""
+        out = []
+        for e in self.modal_root.children:
+            if isinstance(e, Slider):
+                out.append((e, e.x + 0.1625, e.y, 0.355, 0.034))
+            elif isinstance(e, Button) and e.enabled and e.on_click is not None:
+                out.append((e, e.x, e.y, e.scale_x, e.scale_y))
+        return out
+
+    def ring_show(self):
+        """Put the ring round whatever has it (a screen that's been rebuilt, a tab turned, keeps its place)."""
+        items = self._ringables()
+        if self.modal not in self.RINGED or not items:
+            return None
+        if self._ring_on != self.modal:
+            self._ring_on, self._ring_i = self.modal, 0
+        self._ring_i = min(self._ring_i, len(items) - 1)
+        e, x, y, w, h = items[self._ring_i]
+        if self._ring is not None and not self._ring.is_empty():
+            destroy(self._ring)
+        edge = 0.007
+        self._ring = panel(self.modal_root, x, y, w + 2 * edge, h + 2 * edge, col=CREAM, radius=0.2, z=0.0)
+        return items
+
+    def ring_input(self, key):
+        """Arrows move the ring to the next thing that way, or a slider along; Enter presses it. LB / RB (Page Up and
+        Page Down) turn the tabs. True if the key was for it."""
+        turn = {"page up": -1, "page down": 1}.get(key)
+        if turn:
+            pick, keys = self._modal_state.get("tabs") or (None, [])
+            if pick is None:
+                return False
+            tab = keys[(keys.index(self._modal_state["tab"]) + turn) % len(keys)]
+            pick(tab)
+            self._ring_i = keys.index(tab)
+        elif key in ("up arrow", "down arrow", "left arrow", "right arrow"):
+            fresh = self._ring is None or self._ring.is_empty()
+            items = self.ring_show()
+            if not items:
+                return False
+            if not fresh:               # (the first press only shows where it is)
+                e, x, y, w, h = items[self._ring_i]
+                dx, dy = {"up": (0, 1), "down": (0, -1), "left": (-1, 0), "right": (1, 0)}[key.split()[0]]
+                if dx and isinstance(e, Slider):
+                    e.value = max(e.min, min(e.max, e.value + dx * (e.step or (e.max - e.min) / 20)))
+                    e.on_value_changed()
+                else:
+                    best = None
+                    for i, (_, ox, oy, _, _) in enumerate(items):
+                        along = (ox - x) * dx + (oy - y) * dy
+                        if along > 0.01:
+                            cost = along + 3.0 * abs((ox - x) * dy + (oy - y) * dx) * (0.15 if dy else 1.0)
+                            if best is None or cost < best[0]:
+                                best = (cost, i)
+                    if best is not None:
+                        self._ring_i = best[1]
+        elif key in ("enter", "space", "e"):
+            if self._ring is None or self._ring.is_empty():
+                self.ring_show()
+                return True
+            e = self._ringables()[self._ring_i][0]
+            if not isinstance(e, Slider):
+                e.on_click()
+        else:
+            return False
+        if self.modal in self.RINGED:
+            self.ring_show()
+        self.g.audio.play("blip", vol=0.3)
+        return True
+
     def _tabs(self, r, tabs, tab, w, y, pick):
         """A row of tabs across a screen w wide: tabs is [(label, key), ...], pick(key) opens one."""
         n = len(tabs)
@@ -1335,7 +1459,8 @@ class UI:
         bb = Button(parent=r, z=-0.02, text="Back", position=(0, -0.468), scale=(0.3, 0.045), color=PANEL_LIGHT, radius=0.25)
         bb.text_size = 0.9
         bb.on_click = on_close
-        self._modal_state = {"back_cb": on_close, "tab": tab}
+        self._modal_state = {"back_cb": on_close, "tab": tab,
+                             "tabs": (lambda key: self.open_moodals(g, on_close, key), ["story", "coop"])}
 
     def _moodal_column(self, r, md, rows, x, top):
         for i, (mid, name, desc, reward, hidden) in enumerate(rows):
@@ -1382,15 +1507,15 @@ class UI:
         """moodals: from the title screen only, a callback that opens the Moo-dals screen (a button by Back). The
         in-game pause menus have no Moo-dals: they live in the main menu's Settings."""
         r = self.open_modal("settings")
-        from ursina import Slider
         g = self.g
         w = min(1.1, self.aspect - 0.12)
         left = -w / 2 + 0.05
         Entity(parent=r, model="quad", color=C(0, 0, 0, 0.6), scale=(3, 2), z=0.1)
         Entity(parent=r, model=Quad(radius=0.02, aspect=w / 0.91), scale=(w, 0.91), color=PANEL, z=0.05)
         txt(r, "Settings", 0, 0.425, 1.8, HEAD, origin=(0, 0.5), font=self.fonts.get("title"), heading=True)
-        self._tabs(r, [("Sound & display", "sound"), ("Comfort & reading", "comfort")], tab, w - 0.09, 0.34,
-                   lambda key: self.open_settings(on_close, key, moodals))
+        turn = lambda key: self.open_settings(on_close, key, moodals)       # noqa: E731
+        self._tabs(r, [("Sound & display", "sound"), ("Comfort & reading", "comfort"), ("Controller", "pad")],
+                   tab, w - 0.09, 0.34, turn)
 
         def slider(label, y, lo, hi, value, step, setter, unit=""):
             txt(r, label, left, y, 0.95, CREAM, origin=(-0.5, 0))
@@ -1451,6 +1576,14 @@ class UI:
                        scale=(0.4, 0.045), color=PANEL_LIGHT, z=-0.02, radius=0.2)
             fb.text_size = 0.9
             fb.on_click = g.toggle_fullscreen
+        elif tab == "pad":
+            from .game import CONTROLS, control_rows
+            slider("Look speed", 0.265, 0.3, 2.5, PAD.speed, 0.1, lambda value: setattr(PAD, "speed", value))
+            cycle("Invert look", 0.202, PAD, "invert", [False, True], ["Off", "On"])
+            cycle("Vibration", 0.139, PAD, "rumble_on", [False, True], ["Off", "On"])
+            self.controls_panel(r, PAD.rows(control_rows(CONTROLS), always=True), 0.095, ncols=2)
+            if not PAD.connected:
+                txt(r, "No controller found. Plug one in any time.", 0, -0.285, 0.9, DIM, origin=(0, 0))
         else:
             slider("Field of view", 0.265, 60, 110, g.player.fov_base, 5,
                    lambda value: setattr(g.player, "fov_base", value), "°")
@@ -1480,7 +1613,8 @@ class UI:
                 g.save_settings()
                 moodals()
             mb.on_click = _moodals
-        self._modal_state = {"back_cb": _back, "tab": tab, "close_cb": on_close, "moodals_cb": moodals}
+        self._modal_state = {"back_cb": _back, "tab": tab, "close_cb": on_close, "moodals_cb": moodals,
+                             "tabs": (turn, ["sound", "comfort", "pad"])}
 
     def open_shop(self, title, entries, clovers, on_buy, on_close):
         """entries: list of (key, label, price, desc, owned)."""
@@ -1669,6 +1803,8 @@ class UI:
     # ------------------------------------------------------------------
     def update(self, dt):
         self._update_banner(dt)
+        if PAD.active and self.modal in self.RINGED and (self._ring is None or self._ring.is_empty()):
+            self.ring_show()
         # the counter line can be switched on or off directly (clover_text.enabled): keep the toasts under it
         sig = (self.compass_on, self.counter_shown())
         if sig != getattr(self, "_tr_sig", None):

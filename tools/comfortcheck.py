@@ -42,7 +42,7 @@ def main():
     for scale in (1.0, 1.3):
         ui.reading_scale = scale
         suffix = f"{size[0]}x{size[1]}_{int(scale * 100)}"
-        for tab in ("sound", "comfort"):
+        for tab in ("sound", "comfort", "pad"):
             ui.open_settings(lambda: None, tab)
             ui.aspect -= 0.01
             ui.relayout()

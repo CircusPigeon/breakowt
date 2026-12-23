@@ -20,6 +20,7 @@ from .interact import Handler, Interactable
 from .items import ITEMS
 from .stock import STOCK_ITEMS
 from .npc import FRIENDS, HERD_NAMES
+from .pad import JOIN, spin
 from .ui import C, CREAM, BRASS, DIM, PANEL, PANEL_LIGHT, gradient_quad, makeover_ui, txt
 from . import models
 
@@ -563,6 +564,7 @@ class Story(DayScripts):
             self.title_field = InputField(default_value=getattr(self, "coop_addr", ""), parent=r, x=-A / 2 + 0.3,
                                           y=0.1, scale=(0.46, 0.054), limit_content_to="0123456789.:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ- ")
             self.title_field.active = True
+            txt(r, "Type it, then press Enter.", -A / 2 + 0.09, 0.062, 0.8, DIM)
             opts.append(("Join", self._coop_join))
             opts.append(("Back", lambda: self.open_title("coop_how")))
         else:
@@ -573,7 +575,7 @@ class Story(DayScripts):
         self.title_buttons = []
         gap = 0.075 if len(opts) <= 7 else 0.064
         bh = 0.054
-        top = 0.1 - (gap if mode == "coop_join" else 0.0)
+        top = 0.1 - (gap + 0.035 if mode == "coop_join" else 0.0)
         for i, (label, cb) in enumerate(opts):
             b = Button(parent=r, text=label, x=-A / 2 + 0.3, y=top - i * gap, scale=(0.46, bh),
                        color=PANEL_LIGHT, radius=0.25, text_origin=(-0.5, 0))
@@ -591,7 +593,7 @@ class Story(DayScripts):
             self.title_buttons.append(b)
         self.title_sel = 0
         # nothing is lit until the mouse is over a button or a key picks one
-        self._title_hl(None)
+        self._title_hl(0 if self.g.pad.active else None)
         Text("F11 fullscreen", parent=r, x=A / 2 - 0.03, y=-0.46, scale=0.8, color=DIM, origin=(0.5, 0))
         from .engine.buildinfo import VERSION, build_id
         Text(f"v{VERSION}  {build_id()}".strip() + ("   (playtest: keeping notes)" if self.g.log else ""), parent=r, x=-A / 2 + 0.03, y=-0.46, scale=0.8, color=DIM, origin=(-0.5, 0))
@@ -638,6 +640,11 @@ class Story(DayScripts):
                 if k != i:
                     b.color = C(0.13, 0.1, 0.08, 0.82)
         self.title_lit = i
+
+    def title_pad(self):
+        """A controller's been picked up (or put down) on the title screen."""
+        if self.title_buttons and self.g.pad.active and getattr(self, "title_lit", None) is None:
+            self._title_hl(0)
 
     def _title_unhover(self, i):
         # leaving a button for empty space clears the highlight; moving onto a neighbour re-lights it
@@ -689,6 +696,8 @@ class Story(DayScripts):
 
     def title_input(self, key):
         if self.g.ui.modal in ("settings", "moodals"):
+            if self.g.ui.ring_input(key):
+                return
             if key == "escape":
                 st = getattr(self.g.ui, "_modal_state", {}) or {}
                 if st.get("back_cb"):
@@ -703,6 +712,12 @@ class Story(DayScripts):
                 self._coop_join()
             elif key == "escape":
                 self.open_title("coop")
+            elif self.g.pad.active and key.endswith("arrow"):
+                f = self.title_field
+                way = key.split()[0]
+                f.text = (f.text[:-1] if way == "left" else f.text + JOIN[0] if way == "right" else
+                          spin(f.text, 1 if way == "up" else -1, JOIN))
+                self.g.audio.play("type", vol=0.5)
             return
         n = len(self.title_buttons)
         lit = getattr(self, "title_lit", None)

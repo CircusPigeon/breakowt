@@ -287,6 +287,12 @@ class Player:
             self.yaw += mv[0] * 42 * self.sensitivity
             self.pitch -= mv[1] * 42 * self.sensitivity * (-1 if self.invert_y else 1)
             self.pitch = max(-75.0, min(70.0, self.pitch))
+        pad = g.pad
+        if controls and not self.look_frozen and pad.stick != (0.0, 0.0):
+            tgt = g.target if g.coop is None else g.coop.target
+            right, up = pad.look(dt, 1.0 if tgt is None or self.galloping else 0.6)
+            self.yaw += right
+            self.pitch = max(-75.0, min(70.0, self.pitch - up))
         # input
         ix = iz = 0.0
         want_gallop = False
@@ -296,6 +302,9 @@ class Player:
             ix = max(-1, min(1, ix))
             iz = max(-1, min(1, iz))
             want_gallop = (held_keys["shift"] or held_keys["left shift"]) and iz > 0
+            if ix == 0 and iz == 0:
+                ix, iz = pad.move
+                want_gallop = pad.gallop and iz > 0.3
             if self.stay_put:
                 ix = iz = 0.0
                 want_gallop = False
@@ -304,6 +313,7 @@ class Player:
             self.crouching = self.crouch_toggle and not self.frozen
         mag = math.hypot(ix, iz)
         moving = mag > 0.01
+        amble = min(1.0, max(0.25, mag))        # a stick pushed part of the way is a slower walk
         if moving:
             ix, iz = ix / mag, iz / mag
         # stamina
@@ -322,7 +332,7 @@ class Player:
         elif self.crouching:
             speed = 1.9
         carry = g.carry_slow()
-        speed *= carry
+        speed *= carry * amble
         self.in_water = in_pond(self.x, self.z)
         if self.in_water:
             speed *= 0.55

@@ -121,8 +121,12 @@ class Tractor:
         if controls:
             thr = (held_keys["w"] + held_keys["up arrow"]) - (held_keys["s"] + held_keys["down arrow"])
             steer = (held_keys["d"] + held_keys["right arrow"]) - (held_keys["a"] + held_keys["left arrow"])
-            thr = max(-1, min(1, thr))
-            steer = max(-1, min(1, steer))
+            pad = g.pad
+            thr = max(-1, min(1, thr + pad.triggers[1] - pad.triggers[0] + pad.move[1]))
+            steer = max(-1, min(1, steer + pad.move[0]))
+            right, up = pad.look(dt)
+            self.look_yaw = max(-110, min(110, self.look_yaw + right))
+            self.look_pitch = max(-30, min(45, self.look_pitch - up))
             if mouse.locked:
                 mv = mouse.velocity
                 self.look_yaw = max(-110, min(110, self.look_yaw + mv[0] * 42 * g.player.sensitivity))
