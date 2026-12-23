@@ -1,4 +1,4 @@
-"""2.5D collision: axis-aligned boxes and vertical cylinders on an XZ grid,
+"""2.5D collision: axis-aligned boxes, vertical cylinders and doors standing open on an XZ grid,
 walkable floor regions (flat or ramps), named zones and line-of-sight tests.
 """
 from __future__ import annotations
@@ -35,6 +35,40 @@ class Circle:
     solid: bool = True
     tag: str = ""
     owner: object = None
+
+
+@dataclass(eq=False)
+class Leaf:
+    """A door standing open, or on its way: an upright panel at any angle, from its hinge (x, z) along (dx, dz). Not
+    given x0 or r, since what looks through the shapes for a box or a cylinder tells them apart by those."""
+    x: float
+    z: float
+    length: float
+    dx: float = 1.0
+    dz: float = 0.0
+    half: float = 0.08      # half its thickness
+    y0: float = 0.0
+    y1: float = 3.0
+    enabled: bool = False
+    sight: bool = True
+    solid: bool = True
+    tag: str = ""
+    swinging: bool = False
+
+    def swing(self, dx, dz, moving=False):
+        d = math.hypot(dx, dz)
+        self.dx, self.dz, self.swinging = dx / d, dz / d, moving
+
+    def turn(self, deg, sign=1, moving=False):
+        """The same for a model lying along x (sign: which way) with this rotation_y. Ajar doesn't count as open."""
+        a = math.radians(deg)
+        self.swing(math.cos(a) * sign, -math.sin(a) * sign, moving)
+        self.enabled = abs(deg) > 5.0
+
+    def off(self, x, z):
+        """From the nearest point of the panel's middle line to (x, z)."""
+        t = min(self.length, max(0.0, (x - self.x) * self.dx + (z - self.z) * self.dz))
+        return x - self.x - self.dx * t, z - self.z - self.dz * t
 
 
 @dataclass(eq=False)
@@ -117,6 +151,10 @@ class Physics:
     def add_circle(self, x, z, r, y0=0.0, y1=2.0, **kw) -> Circle:
         c = Circle(x, z, r, y0, y1, **kw)
         return self._insert(c, x - r, x + r, z - r, z + r)
+
+    def add_leaf(self, x, z, length, y0=0.0, y1=3.0, **kw) -> Leaf:
+        s = Leaf(x, z, length, y0=y0, y1=y1, **kw)
+        return self._insert(s, x - length, x + length, z - length, z + length)     # wherever it swings to
 
     def add_dynamic(self, x, z, r, y0=0.0, y1=1.6, **kw) -> Circle:
         c = Circle(x, z, r, y0, y1, **kw)
@@ -221,6 +259,18 @@ class Physics:
                             x += sx * dist
                             z += sz * dist
                         moved = True
+                elif isinstance(s, Leaf):
+                    dx, dz = s.off(x, z)
+                    d = math.hypot(dx, dz)
+                    if d < r + s.half:
+                        if d < 1e-6:            # right on its line: out to one side
+                            dx, dz, d = -s.dz, s.dx, 1.0
+                            push = r + s.half
+                        else:
+                            push = r + s.half - d
+                        x += dx / d * push
+                        z += dz / d * push
+                        moved = True
                 else:
                     dx, dz = x - s.x, z - s.z
                     d2 = dx * dx + dz * dz
@@ -276,6 +326,9 @@ class Physics:
                 pz = min(max(z, s.z0), s.z1)
                 if (x - px) ** 2 + (z - pz) ** 2 < r * r:
                     return True
+            elif isinstance(s, Leaf):
+                if math.hypot(*s.off(x, z)) < r + s.half:
+                    return True
             else:
                 if (x - s.x) ** 2 + (z - s.z) ** 2 < (r + s.r) ** 2:
                     return True
@@ -301,6 +354,14 @@ class Physics:
                 if tmin > tmax:
                     return None
         return tmin
+
+    @classmethod
+    def _seg_leaf(cls, p0, p1, s: Leaf):
+        """The same against a door panel: turned to lie along the first axis, it's a box."""
+        def turn(p):
+            x, z = p[0] - s.x, p[2] - s.z
+            return x * s.dx + z * s.dz, p[1], z * s.dx - x * s.dz
+        return cls._seg_box(turn(p0), turn(p1), Box(0.0, s.length, -s.half, s.half, s.y0, s.y1))
 
     @staticmethod
     def _seg_circle(p0, p1, c: Circle):
@@ -339,7 +400,8 @@ class Physics:
                 continue
             if not sight_only and not s.solid:
                 continue
-            t = self._seg_box(p0, p1, s) if isinstance(s, Box) else self._seg_circle(p0, p1, s)
+            t = (self._seg_box if isinstance(s, Box) else self._seg_leaf if isinstance(s, Leaf) else
+                 self._seg_circle)(p0, p1, s)
             if t is not None and (best is None or t < best):
                 best = t
         if include_dynamic:

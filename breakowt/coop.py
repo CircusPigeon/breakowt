@@ -36,7 +36,7 @@ from .items import ITEMS
 from .engine.meshbuilder import MeshBuilder
 from .engine.shading import SHADOW_MASK
 from .npc import Walker, ang_diff
-from .player import RADIUS as PLAYER_R, STEP_UP
+from .player import EYE, EYE_SNEAK, RADIUS as PLAYER_R, STEP_UP
 from .world import BARN, COWSHED, FARM, GATE_PASTURE, GATE_Z, LOFT_Y, PASTURE, coop_at, in_pond, terrain_y
 
 COOP_DAY = 100          # what "day" a co-op cow reports, so story-mode tools never mistake it for a day
@@ -400,6 +400,7 @@ class CoopChuck(Walker):
         self.arrive_cb = None
         self.step_t = 0.0
         self.cone = make_view_cone()
+        self.glide = netproto.Glide(angles=(2,))    # (on a guest's screen: where the host says he is, smoothly)
         self.home = None            # (x0, x1, z0, z1): where a cow's allowed to be, so he pays her no mind
         self.set_on(False)
 
@@ -726,12 +727,10 @@ class CoopChuck(Walker):
             self.col.enabled = True
         x, z, yaw, spd, pose_i, mark, torch = blk[:7]
         if not host:
-            k = min(1.0, dt * 10)
-            if math.hypot(x - self.x, z - self.z) > 10:
-                self.x, self.z = x, z
-            self.x += (x - self.x) * k
-            self.z += (z - self.z) * k
-            self.yaw += ang_diff(yaw, self.yaw) * k
+            at = getattr(self.g.coop.core, "game_at", None)
+            if at is not None:
+                x, z, yaw = self.glide.follow(at, (x, z, yaw), dt)
+            self.x, self.z, self.yaw = x, z, yaw
             self._apply()
         pose = self.POSES[pose_i] if 0 <= pose_i < len(self.POSES) else "idle"
         self.pose = pose
@@ -1294,6 +1293,11 @@ def make_water_butt(x, z):
     return _ent(mb, position=(x, 0, z))
 
 
+PLANK_UP = 1.92         # carried: just clear of the tallest pair of horns
+PLANK_SLIDE = 3.0       # and how fast it slides over your head (m/s) and comes round (degrees a second), at most
+PLANK_TURN = 180.0
+
+
 def make_plank():
     mb = MeshBuilder()
     mb.soft_box((0, 0, 0), (0.55, 0.09, 4.8), radius=0.03, color=(0.66, 0.5, 0.32, 1), uv_rect=models.WHITE)
@@ -1475,7 +1479,7 @@ class SoloCore:
     def set_local(self, state):
         pass
 
-    def set_game(self, d):
+    def set_game(self, d, at=None):
         self.game = d
 
     def set_text(self, d):
@@ -1555,7 +1559,8 @@ class Coop:
         self.ents = []
         self.plates = []
         self.sack_ents = []
-        self.plank_ent = None
+        self.plank_ent, self.plank_t = None, 0.0    # (and how long it's been up on their heads)
+        self.plank_off = None       # where it is over you, while you're carrying it
         self.lever = None
         self.bale_ents = []
         self.bale_cols = []
@@ -2102,7 +2107,8 @@ class Coop:
             p = make_plate(L3_LEVER[0] - 1.6, L3_LEVER[1], 1.3, "Gate lever")
             self.plates.append(p)
             self.ents += [self.lever, p]
-            self.plank_ent = make_plank()
+            self.plank_ent, self.plank_t, self.plank_off = make_plank(), 0.0, None
+            self.plank_ent.position, self.plank_ent.rotation_y = (L3_PLANK[0], 0.06, L3_PLANK[1]), 90.0
             self.ents.append(self.plank_ent)
             self.ents.append(make_flag(-3.0, L3_OUT_Z + 3))
         elif lv == 3:
@@ -3654,7 +3660,7 @@ class Coop:
             own.local(dt, (self.gs if self.host else core.game) or {})
         core.set_local({"x": p.x, "y": p.y, "z": p.z, "yaw": p.yaw, "spd": 0.0 if p.frozen else p.speed,
                         "crouch": p.crouching, "gallop": p.galloping, "bell": p.has_bell, "disguise": False,
-                        "day": COOP_DAY, "moo": self.moo_n, "bq": self.bq,
+                        "day": COOP_DAY, "moo": self.moo_n, "bq": self.bq, "at": netproto.ms(self.t),
                         "nz": [e[:5] for e in self.nz_out if self.t - e[5] < 3.0],
                         "kn": [e[:2] for e in self.kn_out if self.t - e[2] < 3.0],
                         **(own.send() if own is not None else {})})
@@ -3701,7 +3707,7 @@ class Coop:
             self._host_update(dt, peers)
             self._clovers_host(peers)
             # the words (objectives, notes) go in a packet of their own: too long for the game block
-            core.set_game({k: v for k, v in self.gs.items() if k not in netproto.TEXT_KEYS})
+            core.set_game({k: v for k, v in self.gs.items() if k not in netproto.TEXT_KEYS}, netproto.ms(self.t))
             core.set_text({k: self.gs[k] for k in netproto.TEXT_KEYS if k in self.gs})
             gs = self.gs
         else:
@@ -3925,7 +3931,7 @@ class Coop:
                    "bp": [[x, z, LOFT_Y, 0.0] for x, z in L2_BALES], "fall": [0.0] * len(L2_BALES),
                    "bq_seen": dict(self._bq_now()), "own_seen": dict(self._bq_now()),
                    # level 3
-                   "look": 0, "lever_t": 0.0, "plank": [L3_PLANK[0], L3_PLANK[1], 90.0, 0], "laid": 0,
+                   "look": 0, "lever_t": 0.0, "plank": [L3_PLANK[0], L3_PLANK[1], 90.0, 0], "carry": [], "laid": 0,
                    "open_t": 0.0, "opens": 0, "out": [], "flood": 1, "fuse_t": 0.0,
                    # level 4
                    "back": 0, "bopen": 0, "wedge_t": 0.0, "wedged": 0, "truck": L4_TRUCK, "out4": []}
@@ -4437,8 +4443,11 @@ class Coop:
                           if pid not in self.invuln and p.get("y", 0.0) < 1.0)
             near = [pid for d, pid in near if d < 3.0]
             if len(near) >= need and need >= 1:
-                a = players[near[0]]
-                b = players[near[1]] if need >= 2 else a
+                # whoever has it keeps it, and always the same end: going by who's nearest, two cows are as near as each
+                # other all the way, so they swapped ends every other moment and it tried to spin
+                had = [pid for pid in st["carry"] if pid in near]
+                st["carry"] = sorted((had + [pid for pid in near if pid not in had])[:min(need, 2)])
+                a, b = players[st["carry"][0]], players[st["carry"][-1]]
                 mx, mz = (a["x"] + b["x"]) / 2, (a["z"] + b["z"]) / 2
                 dx, dz = mx - pk[0], mz - pk[1]
                 d = math.hypot(dx, dz)
@@ -4450,7 +4459,7 @@ class Coop:
                     pk[2] = math.degrees(math.atan2(b["x"] - a["x"], b["z"] - a["z"]))
                 pk[3] = 1
             else:
-                pk[3] = 0
+                pk[3], st["carry"] = 0, []
             if math.hypot(pk[0] - L3_GRID[0], pk[1] - L3_GRID[1]) < 3.5:
                 pk[3] = 2
                 st["laid"] = 1
@@ -4646,7 +4655,7 @@ class Coop:
                        "bo": list(st["order"]), "bx": st["lost"], "lk": st["look"]})
         elif lv == 2:
             gs.update({"bo3": [st["boost"], st.get("boost_last", -1)], "br": st["bar"], "fl": st["flood"], "lk": st["look"], "ld": int(st["laid"]), "ot": round(st["open_t"], 1),
-                       "pk": [round(v, 2) for v in st["plank"][:3]] + [st["plank"][3]]})
+                       "pk": [round(v, 2) for v in st["plank"][:3]] + [st["plank"][3]], "pc": list(st["carry"])})
         elif lv == 3:
             gs.update({"bk": st["back"], "wd": st["wedged"]})
         else:
@@ -4662,6 +4671,47 @@ class Coop:
         if r is None:
             return None
         return r.x, r.y, r.z, r.yaw
+
+    def _draw_plank(self, dt, x, z, yaw, s, carry):
+        """The plank: on the ground, on top of two cows' heads (over your eyes, not across them), or over the grid.
+        Carried, it goes by where those two are drawn on this screen, you being one of them: where the host has it is
+        a moment old, and it jerked about over your own head. It's long and heavy, so it takes a moment to come round
+        when the other one cuts a corner close by you."""
+        e = self.plank_ent
+        y = 0.06
+        if s == 2:
+            x, y, z, yaw = 0.0, 0.12, 82.5, 0.0
+        elif s == 1:
+            y = PLANK_UP
+            ends = [self._pos_of(pid) for pid in carry]
+            if len(ends) == 2 and None not in ends:
+                (ax, ay, az, _), (bx, by, bz, _) = ends
+                mx, mz = (ax + bx) / 2, (az + bz) / 2
+                # (gallop off with it and it gets left behind: then it's where the host says)
+                slip = max(0.0, min(1.0, (math.hypot(mx - x, mz - z) - 1.5) / 1.5))
+                x, z = mx + (x - mx) * slip, mz + (z - mz) * slip
+                if math.hypot(bx - ax, bz - az) > 0.3:
+                    yaw = math.degrees(math.atan2(bx - ax, bz - az))
+                for pid in carry:           # (a cow who's sneaking is a little lower)
+                    y -= 0.04 * (max(0.0, EYE - self.g.player.eye) / (EYE - EYE_SNEAK) if pid == self.my_id() else
+                                 self.remotes[pid].model.crouch)
+        self.plank_t = self.plank_t + dt if s == 1 else 0.0
+        # up onto their heads, and down again, takes a moment; once it's up it's fixed to them
+        k = max(min(1.0, dt * 12), min(1.0, max(0.0, self.plank_t - 0.3) / 0.3))
+        cx, cy, cz = e.position
+        nx, nz = cx + (x - cx) * k, cz + (z - cz) * k
+        turn = ((yaw - e.rotation_y + 90.0) % 180.0 - 90.0) * k         # (either end will do for the front)
+        me = self._pos_of(self.my_id()) if s == 1 and self.my_id() in carry else None
+        if me is not None and self.plank_off is not None and self.plank_t > 0.6:
+            ox, oz = self.plank_off                     # where it was over you a frame ago
+            sx, sz = nx - me[0] - ox, nz - me[2] - oz
+            d, most = math.hypot(sx, sz), PLANK_SLIDE * dt
+            if most < d < 3.0:
+                nx, nz = me[0] + ox + sx / d * most, me[2] + oz + sz / d * most
+            turn = max(-PLANK_TURN * dt, min(PLANK_TURN * dt, turn))
+        self.plank_off = None if me is None else (nx - me[0], nz - me[2])
+        e.position = (nx, cy + (y - cy) * k, nz)
+        e.rotation_y += turn
 
     def _show_cams(self, dt, cm):
         g = self.g
@@ -4888,12 +4938,15 @@ class Coop:
                 if self.cshed_col in self.cols:
                     self.cols.remove(self.cshed_col)
                 g.phys.remove(self.cshed_col)
+                self.cshed_leaves = [g.phys.add_leaf(hx, -12.1, 5.95, 0.0, 3.4) for hx in (-58.0, -46.0)]
+                self.cols += self.cshed_leaves
                 g.audio.play("wood_crack", vol=0.6, pos=(-52, 1.5, -12), rng=40)
                 g.audio.play("door_creak", vol=0.8, pitch=0.7, pos=(-52, 1.5, -12), rng=50)
                 g.ui.toast("The cowshed's open. Now the pasture gate.")
             if self.cshed_open:
-                for leaf, a in zip(cs["leaves"], (100.0, -100.0)):
+                for i, (leaf, a) in enumerate(zip(cs["leaves"], (100.0, -100.0))):
                     leaf.rotation_y += (a - leaf.rotation_y) * min(1.0, dt * 3)
+                    self.cshed_leaves[i].turn(leaf.rotation_y, 1 - 2 * i)
         if lv == 1 and getattr(self, "trough", None) is not None:
             self._show_trough(dt, gs)
         if lv == 2 and getattr(self, "drop_bar", None) is not None:
@@ -5045,20 +5098,12 @@ class Coop:
             pk = gs.get("pk", [])
             if self.plank_ent is not None and len(pk) == 4:
                 x, z, yaw, s = pk
+                self._draw_plank(dt, x, z, yaw, s, gs.get("pc") or [])
                 if s == 2:
-                    self.plank_ent.position = (0.0, 0.12, 82.5)
-                    self.plank_ent.rotation_y = 0
                     if w.colliders["cattle_grid"].enabled:
                         w.colliders["cattle_grid"].enabled = False
                         g.audio.play("ding", vol=0.6)
                         g.ui.toast("Plank's down. Everyone out!")
-                else:
-                    tgt = (x, 1.35 if s == 1 else 0.06, z)
-                    cur = self.plank_ent.position
-                    k = min(1.0, dt * 12)
-                    self.plank_ent.position = (cur[0] + (tgt[0] - cur[0]) * k, cur[1] + (tgt[1] - cur[1]) * k,
-                                               cur[2] + (tgt[2] - cur[2]) * k)
-                    self.plank_ent.rotation_y += ang_diff(yaw, self.plank_ent.rotation_y) * k
             fl = bool(gs.get("fl", 1))
             if fl != self.flood_on:
                 was = self.flood_on

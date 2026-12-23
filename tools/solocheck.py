@@ -191,8 +191,25 @@ def main():
     g.input("f")
     steps(2)
     gx, gz = coop.L3_GRID
-    run(bot.walk(gx - 1.0, gz, route=[(-22.0, 77.0), (-10.0, 78.0)], tol=0.6, timeout=90))
+    seen = []                       # the plank as it's drawn while it's carried: x, z, which way it lies, and you
+
+    def carried(walk):
+        for _ in walk:
+            yield
+            if c().gs["pk"][3] == 1 and c().plank_t > 0.8:
+                e = c().plank_ent
+                seen.append((e.x, e.z, e.rotation_y, g.player.x, g.player.z))
+            else:
+                seen.append(None)
+
+    run(carried(bot.walk(gx - 1.0, gz, route=[(-22.0, 77.0), (-10.0, 78.0)], tol=0.6, timeout=90)))
     check(until(lambda: c().st.get("laid"), 300), "carried the plank to the grid with the other cow following")
+    pairs = [(a, b) for a, b in zip(seen, seen[1:]) if a and b]
+    # (she walks up to 0.13 m a frame, and the cows' line swings as they go round a corner)
+    jerk = max((math.hypot((b[0] - b[3]) - (a[0] - a[3]), (b[1] - b[4]) - (a[1] - a[4])) for a, b in pairs), default=9.0)
+    turn = max((abs((b[2] - a[2] + 180) % 360 - 180) for a, b in pairs), default=99.0)
+    check(len(pairs) > 100 and jerk < 0.12 and turn < 8.0,
+          f"the plank goes along with you, steadily ({len(pairs)} frames: {jerk * 100:.0f} cm and {turn:.0f} degrees at most)")
     harness.shot(app, str(Path(shots) / "solo_4_plank"))
     # the farmhouse fuse box: hold it and the yard light over the lever goes out
     check(bool(c().gs.get("fl")), "the yard light over the lever starts on")

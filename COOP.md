@@ -195,6 +195,11 @@ that block. The words (the checklist and the notes under it) are too long for th
 packet of their own four times a second, and straight away when they change; a guest sees them whole. Guests
 only send their cow's position and how many times they've mooed.
 
+Places that come 20 times a second look jerky if you slide towards the newest, so everything that moves on somebody else's
+computer (the other cows, Chuck for a guest, a tractor you aren't driving) goes through `netproto.Glide`: it's drawn where it
+was a tenth of a second ago, between the two places either side of then. Something two cows hold, like the plank, is drawn
+from where those two are on your screen, not from the host's block.
+
 - `breakowt/coop.py`: the game itself, co-op Chuck, Moocrates, and levels 1, 2, 5 and 6. `ORDER` is the order they're
   played in; a level keeps its place in `LEVELS` for good, since best times and the tools go by it.
 - `breakowt/cooplevel.py`: what a level with a file of its own can answer (`OwnLevel`), and stamping. `coophay.py` and

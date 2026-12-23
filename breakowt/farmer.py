@@ -483,7 +483,7 @@ class Farmer(Walker):
                 continue
             if abs(ang_diff(math.degrees(math.atan2(cx - ex, cz - ez)), self.facing())) > self.fov / 2:
                 continue
-            if not g.phys.line_of_sight((ex, ey, ez), (cx, 1.2, cz), (self.col, d.col)):
+            if not g.phys.line_of_sight((ex, ey, ez), (cx, 1.2, cz), (self.col, d.col, d.leaf)):
                 continue
             d.player_opened = False
             self.say(random.choice(DOOR_LINES.get(key, DOOR_LINES["_"])), force=dist < 20)

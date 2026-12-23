@@ -160,14 +160,15 @@ class Tractor:
         dx, dz = fx * self.speed * dt, fz * self.speed * dt
         # smash through gates and doors that are in the way
         self._check_smash(fx, fz)
-        # a tractor rolls over cattle grids and through barrels, buckets and milk cans
-        from .engine.physics import Circle
+        # a tractor rolls over cattle grids and through barrels, buckets and milk cans, and a door it has just burst
+        # open is on its way out of its way
+        from .engine.physics import Circle, Leaf
         ignored = []
         grid = g.world.colliders.get("cattle_grid")
         if grid is not None and grid.enabled:
             ignored.append(grid)
         for sh in g.phys.nearby(self.x - 3, self.x + 3, self.z - 3, self.z + 3):
-            if isinstance(sh, Circle) and sh.enabled and sh.r <= 0.6:
+            if sh.enabled and (sh.swinging if isinstance(sh, Leaf) else isinstance(sh, Circle) and sh.r <= 0.6):
                 ignored.append(sh)
         for sh in ignored:
             sh.enabled = False

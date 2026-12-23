@@ -17,7 +17,7 @@ import random
 
 from ursina import Entity, camera, destroy
 
-from . import models
+from . import models, netproto
 from .cooplevel import CALL_KEYS, GO, OUT_OF_SIGHT, OwnLevel
 from .engine.assets import tex
 from .engine.meshbuilder import MeshBuilder
@@ -226,6 +226,7 @@ class HayRun(OwnLevel):
         self.body = []
         self.smash = 0              # 1 the barn's doors, 2 the gate: what this copy's driven through
         self.eye = EYE_UP
+        self.glide, self.glide_of = None, None      # somebody else's driving, smoothly (and whose)
         self.heading = None         # which way the tractor pointed last frame: you turn with it
         self.eyed_t = 0.0
 
@@ -696,7 +697,14 @@ class HayRun(OwnLevel):
             tr.update(dt)
         else:
             tr.active = False
+            # somebody else is driving: go by what she says herself, with her own times. (What the host says is hers too,
+            # a moment older, and it's no ride at all on the back of something that goes along in jerks)
+            says = c.core.peers().get(wh) or {} if on and wh >= 0 else {}
             k = min(1.0, dt * 12)
+            if says.get("tc") and says.get("at") is not None:
+                if self.glide_of != wh:
+                    self.glide, self.glide_of = netproto.Glide(angles=(2,)), wh
+                tc, k = self.glide.follow(says["at"], says["tc"][:4], dt), min(1.0, dt * 30)
             far = math.hypot(tc[0] - tr.x, tc[1] - tr.z) > 8.0
             x, z = (tc[0], tc[1]) if far else (tr.x + (tc[0] - tr.x) * k, tr.z + (tc[1] - tr.z) * k)
             tr.place(x, z, tc[2] if far else tr.yaw + ang_diff(tc[2], tr.yaw) * k)

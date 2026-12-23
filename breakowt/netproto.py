@@ -13,6 +13,7 @@ the score, and sends that along with the positions as a small "game" block (set_
 from __future__ import annotations
 
 import json
+import math
 import socket
 import time
 
@@ -26,7 +27,7 @@ MAX_PACKET = 1400
 
 # what each player's state carries; anything else in a packet is ignored
 STATE_KEYS = ("x", "y", "z", "yaw", "spd", "crouch", "gallop", "bell", "disguise", "day", "name", "moo", "nz", "kn", "bq", "tc",
-              "cl")
+              "cl", "at")
 NOISE_KINDS = ("thrown", "crash", "hen", "splat", "glass", "pickup", "bell")    # co-op: noises a cow made that the host's Chuck should hear
 MAX_GAME_BYTES = 900   # the host's co-op block has to fit in one packet next to the positions
 MAX_GAME_STR = 80      # and no one string in it may be longer
@@ -37,6 +38,75 @@ MAX_TEXT_BYTES = 1200
 MAX_TEXT_STR = 240
 MAX_TEXT_ROWS = 16
 TEXT_HZ = 4.0
+
+
+def ms(now):
+    """A clock's time as whole milliseconds, for a packet (round again after a day or so)."""
+    return int(now * 1000) % 100_000_000
+
+
+def clean_ms(v):
+    return v if isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 100_000_000 else None
+
+
+class Glide:
+    """Something moving on somebody else's computer, drawn smoothly on this one.
+
+    Places come 20 times a second at best, not evenly, and sliding towards the newest one goes in lurches: fast when it
+    comes, slower till the next. So each comes with the time it was sent, and what's drawn is where the thing was LATE
+    seconds ago, part way between the two places either side of then. Late by a steady amount doesn't show.
+    Both ends go by the game's own time (the dt it moves everything else by), not the time on the wall: that's read at
+    a slightly different point in every frame, which is enough to make a cow walking beside you shiver.
+    What's fed in is (x, z, anything else...); angles: which of them are in degrees and go the short way round."""
+    LATE = 0.1
+    JUMP = 15.0         # metres a second: faster than that and it was put there (sent back to the start), so no sliding
+
+    def __init__(self, angles=()):
+        self.angles = angles
+        self.track, self.off = [], None
+        self.t = 0.0                        # this end's time
+
+    def follow(self, at, vals, dt):
+        """Once a frame, with the newest there is: where to draw it."""
+        self.t += dt
+        self.feed(at, vals, self.t)
+        return self.at(self.t)
+
+    def feed(self, at, vals, now):
+        t = at / 1000.0
+        if self.track:
+            last = self.track[-1][0]
+            if last - 2.0 < t <= last:
+                return                      # the same one again, or an older one that took the long way
+            if not last < t < last + 5.0:
+                self.track, self.off = [], None
+        self.track.append((t, tuple(vals)))
+        del self.track[:-8]
+        # their clock against ours, by the packets that came quickest (one held up on the way isn't a slower clock)
+        off = now - t
+        self.off = off if self.off is None else self.off + (off - self.off) * (0.08 if off < self.off else 0.01)
+
+    def at(self, now):
+        """Where to draw it now, or None if nothing's come yet."""
+        tr = self.track
+        if not tr:
+            return None
+        # (never far from the newest, whatever the clocks do: a long hitch, or one computer that can't keep up)
+        t = min(max(now - self.off - self.LATE, tr[-1][0] - 0.3), tr[-1][0] + self.LATE)
+        self.off = now - self.LATE - t
+        if len(tr) == 1 or t <= tr[0][0]:
+            return list(tr[0][1])
+        i = 1
+        while i < len(tr) - 1 and tr[i][0] < t:
+            i += 1
+        (ta, a), (tb, b) = tr[i - 1], tr[i]
+        if math.hypot(b[0] - a[0], b[1] - a[1]) > self.JUMP * (tb - ta):
+            return list(b if t > ta else a)
+        k = (t - ta) / (tb - ta)            # (past 1 if there's nothing newer: on the way it was going, for a moment)
+        out = [p + (q - p) * k for p, q in zip(a, b)]
+        for j in self.angles:
+            out[j] = a[j] + ((b[j] - a[j] + 180.0) % 360.0 - 180.0) * k
+        return out
 
 
 def clean_state(d):
@@ -57,6 +127,8 @@ def clean_state(d):
     for k in ("day", "moo"):
         if isinstance(d.get(k), int) and not isinstance(d.get(k), bool) and abs(d[k]) < 1 << 30:
             out[k] = d[k]
+    if clean_ms(d.get("at")) is not None:   # when this was, by the sender's own clock (see Glide)
+        out["at"] = d["at"]
     if isinstance(d.get("name"), str):
         out["name"] = d["name"][:24]
     # co-op: the cow's last E on something the host decides (a hay bale, the wire cutters): [seq, id, x, z, yaw]
@@ -185,6 +257,7 @@ class NetCore:
             self.players[0] = {"addr": None, "seen": clock(), "seq": 0, "state": None}
         self.events = []                   # ("joined"/"left"/"full", id) for the game to show
         self.last_heard = None
+        self.game_at = None                # (and when it was so, by the host's clock)
         self.game = None                   # co-op: the host's game block (host: what we send; join: what came)
         self.text = None                   # co-op: the host's words (host: what we send; join: the last that came)
         self._text_t = -1e9
@@ -198,13 +271,14 @@ class NetCore:
     def set_local(self, state):
         self.local = clean_state(state)
         self.local["name"] = self.name
+        self.local.setdefault("at", ms(self.clock()))
 
-    def set_game(self, d):
-        """Host only: the co-op game block to send with every world update."""
+    def set_game(self, d, at=None):
+        """Host only: the co-op game block to send with every world update (at: when it was so, as in a state)."""
         g = clean_game(d) if isinstance(d, dict) else None
         if g is not None and len(encode(g)) > MAX_GAME_BYTES:
             g = None                       # never let it push the packet over; the next one will be smaller
-        self.game = g
+        self.game, self.game_at = g, ms(self.clock()) if at is None else at
 
     def set_text(self, d):
         """Host only: the co-op's words (objective rows, the retry note), sent on their own a few times a second
@@ -275,7 +349,7 @@ class NetCore:
             others = {k: v for k, v in table.items() if k != str(pid)}
             msg = {"t": "world", "seq": self.seq, "you": pid, "p": others}
             if self.game is not None:
-                msg["g"] = self.game
+                msg["g"], msg["at"] = self.game, self.game_at
             self._to(p["addr"], msg)
         if self.text is not None and now - self._text_t >= 1.0 / TEXT_HZ:
             self._text_t = now
@@ -330,7 +404,7 @@ class NetCore:
                 self.game.update(self.text)
         elif t == "world" and isinstance(msg.get("p"), dict):
             if isinstance(msg.get("g"), dict):
-                self.game = clean_game(msg["g"])
+                self.game, self.game_at = clean_game(msg["g"]), clean_ms(msg.get("at"))
                 if self.text:
                     self.game.update(self.text)
             seen = set()

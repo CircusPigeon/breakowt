@@ -28,6 +28,7 @@ from .world import GATE_Z, HOUSE, HOUSE_Y, KX
 BACK_DOOR = (68.0, 41.0)
 FRONT_DOOR = (56.0, 30.0)
 BATH_DOOR = (64.6, 42.0)
+BATH_OPEN = -100.0          # it opens into the bathroom: out in the hall it would fill it from wall to wall
 TUB = (63.3, 1.0, 47.3)
 BOOTS_AT = (63.6, 41.45)
 PEG = (KX - 0.24, 31.42)
@@ -715,7 +716,8 @@ class CoatLevel(OwnLevel):
         self.glow = models.part(None, mb)
         self.glow.set_shader_input("u_unlit", 1.0)
         self.bcol = g.phys.add_box(63.9, 65.9, BATH_DOOR[1] - 0.12, BATH_DOOR[1] + 0.12, HOUSE_Y, HOUSE_Y + 2.3)
-        c.cols.append(self.bcol)
+        self.bleaf = g.phys.add_leaf(63.9, BATH_DOOR[1], 2.02, HOUSE_Y, HOUSE_Y + 2.3)       # ...and standing open
+        c.cols += [self.bcol, self.bleaf]
         c.ents += [self.peg, self.boots, self.bdoor, self.glow]
         # Dale, leaning on the wrong side of the gate, and what he came in
         self.dale = Dale(g, (DALE_AT[0], 0.0, DALE_AT[1]), DALE_AT[2])
@@ -1116,8 +1118,9 @@ class CoatLevel(OwnLevel):
                     g.audio.play("question", vol=0.35)
             was["sing"] = so[0]
         # out of the bath: the door, and what he's wearing
-        self.bdoor.rotation_y += ((78.0 if ba else 0.0) - self.bdoor.rotation_y) * min(1.0, dt * 5)
+        self.bdoor.rotation_y += ((BATH_OPEN if ba else 0.0) - self.bdoor.rotation_y) * min(1.0, dt * 5)
         self.bcol.enabled = not ba
+        self.bleaf.turn(self.bdoor.rotation_y)
         self.glow.enabled = not ba
         c.chuck.model.set_outfit("underwear" if ba else "day")
         fd = int(bool(gs.get("fd") or ba))

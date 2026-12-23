@@ -74,6 +74,17 @@ improved (it had only been made bigger), Moo-dals belong on the home screen, and
   again for 1.2 seconds. The timing's the same as it was; it just used to happen without a word.
 - **Cows don't walk through each other** in co-op (`Coop._shoulder`): the one walking is eased round, slowly enough to be in the way and
   never enough to be shut in; a cow who's standing still is never moved (she may be on a button).
+- **The plank jerked about** (Ethan: "moving the wooden beam together looked really choppy"). Two things. The host named its ends by which
+  cow was nearest the middle, and side by side online that changes with every step, so it swapped ends and spun half round, a time or two
+  a second: whoever has it keeps her end now. (It never happened practising alone or on a test's fake clock: try movement with two real
+  clocks.) And it slid after the host's block, where now it's fixed to the two cows (`Coop._draw_plank`). The other cows,
+  Chuck and the tractor lurched as well on a friend's screen: `netproto.Glide` (tools/test_glide.py). It was at eye level as well ("cutting
+  thru eye level"): it rests on top of their heads now, `PLANK_UP`. solocheck watches it.
+- **Open doors are solid** (Ethan: "you can clip thru the barn doors in the level where they are open"). Every door dropped its box when
+  it opened and had nothing in its place. Now it has a `physics.Leaf`, a panel that swings with it (`Door._swing`; the cowshed's and the
+  bathroom's do it for themselves), shoves whoever's in the way, and can't be seen through; Chuck's paths go round one that's open
+  (`World.edge_leaves`). The bathroom door opens inwards: solid, it filled the hall. Run tools/doorcheck.py after adding or moving a
+  door, or anything near one (tools/test_leaf.py for the panel itself).
 - **How they leave**: the first cow out can wander a few metres (`Player.tether`) while she waits, where she used to stand frozen. When
   the last is out you watch them gallop off over the hills (`Coop._getaway`), with Chuck running out of puff behind them on the two levels
   he's awake and chasing. It turns to miss the trees, and at night there's a light on them. tools/bumpcheck.py checks all of these.

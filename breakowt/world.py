@@ -240,7 +240,7 @@ def crisp_sign_texture(t, aniso=8, lod_bias=-0.35):
 
 
 class Door:
-    """A hinged door/gate with a collider that follows its open state."""
+    """A hinged door/gate: a box across the doorway while it's shut, and a panel that swings with it while it isn't."""
 
     def __init__(self, world, key, hinge, length, along="x", sign=1, height=2.2, thick=0.12, y0=0.0,
                  texture="wood", color=C_WHITE, open_angle=100, locked=False, model_fn=None, tex_in=None, in_dir=1):
@@ -289,6 +289,8 @@ class Door:
         else:
             z0, z1 = sorted((z, z + sign * length))
             self.col = world.phys.add_box(x - 0.15, x + 0.15, z0, z1, y0, y0 + height, tag=key)
+        # open, it's still a door: you can't walk through it. (Shut again, the box takes over at once.)
+        self.leaf = world.phys.add_leaf(x, z, length, y0, y0 + height, tag=key + "_open")
 
     @property
     def is_open(self):
@@ -308,11 +310,19 @@ class Door:
         if instant:
             self.angle = self.target
         self.col.enabled = not open_
+        self._swing()
+
+    def _swing(self):
+        # (a door along z is one along x turned -90 degrees)
+        self.leaf.turn(self.angle - (0.0 if self.along == "x" else 90.0), self.sign,
+                       moving=abs(self.angle - self.target) > 0.01)
+        self.leaf.enabled = self.is_open and abs(self.angle) > 5.0
 
     def update(self, dt):
         if abs(self.angle - self.target) > 0.01:
             d = self.target - self.angle
             self.angle += max(-dt * 160, min(dt * 160, d))
+            self._swing()
         self.pivot.rotation_y = self.angle
 
 
@@ -2949,6 +2959,11 @@ class World:
         for c in gates.values():
             c.enabled = False
         self.edge_gates: dict[tuple, list] = {}
+        self.edge_leaves: dict[tuple, list] = {}        # the open doors in an edge's way: skipped while they stand open
+        doors = list(self.doors.values())
+        for d in doors:
+            d.leaf.turn(d.open_angle - (0.0 if d.along == "x" else 90.0), d.sign)
+            d.leaf.enabled = False
         for i in range(n):
             for j in range(i + 1, n):
                 a, b = nodes[i], nodes[j]
@@ -2964,8 +2979,14 @@ class World:
                     if crossed:
                         self.edge_gates[(i, j)] = crossed
                         self.edge_gates[(j, i)] = crossed
+                    in_way = [d.leaf for d in doors if d.leaf.y0 < max(a[1], b[1]) + 1.7 and
+                              _seg_near_leaf(a, b, d.leaf, 0.45)]
+                    if in_way:
+                        self.edge_leaves[(i, j)] = self.edge_leaves[(j, i)] = in_way
         for k, c in gates.items():
             c.enabled = saved[k]
+        for d in doors:
+            d._swing()
         # the ramp
         ib = nodes.index((31.4, 0, -7.5))
         it = nodes.index((31.4, L, 5.2))
@@ -3097,6 +3118,8 @@ class World:
                 blockers = self.edge_gates.get((cur, nb))
                 if blockers and any(b.enabled and b.tag not in through for b in blockers):
                     continue
+                if any(lf.enabled for lf in self.edge_leaves.get((cur, nb), ())):
+                    continue
                 if (cur, nb) in banned:
                     continue
                 c = cost[cur] + math.dist(N[cur], N[nb])
@@ -3126,6 +3149,13 @@ class World:
         self.chimes.rotation_z = math.sin(self.t * 1.3) * 4
         for pb in self.pushables.values():
             pb.update(dt)
+
+
+def _seg_near_leaf(a, b, leaf, r):
+    """Does the XZ segment a->b pass within r of the open door?"""
+    n = max(1, int(math.dist((a[0], a[2]), (b[0], b[2])) / 0.2))
+    return any(math.hypot(*leaf.off(a[0] + (b[0] - a[0]) * k / n, a[2] + (b[2] - a[2]) * k / n)) < r + leaf.half
+               for k in range(n + 1))
 
 
 def _seg_hits_box(a, b, box, r=0.0):
