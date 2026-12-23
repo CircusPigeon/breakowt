@@ -10,7 +10,7 @@ import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-TEX_VERSION = "19"
+TEX_VERSION = "20"
 _rng = np.random.default_rng(1987)
 
 FONT_DIRS = [r"C:\Windows\Fonts", "/usr/share/fonts/truetype/dejavu", "/Library/Fonts",
@@ -1277,6 +1277,18 @@ def tex_sign_deerstand():
     return img
 
 
+def tex_hay_tag():
+    """The label on the bale across the tractor's bonnet, right in front of whoever's driving, and Chuck's answer."""
+    img = Image.new("RGB", (640, 400), (246, 240, 222))
+    d = ImageDraw.Draw(img)
+    d.rectangle([10, 10, 629, 389], outline=(190, 40, 35), width=10)
+    d.rectangle([20, 20, 619, 104], fill=(190, 40, 35))
+    centered(d, (30, 22, 610, 102), "WARNING", font(IMPACT, 66), (250, 246, 232))
+    centered(d, (34, 112, 606, 262), "DO NOT STACK ABOVE\nDRIVER'S EYE LEVEL", font(BOLD, 50), (40, 36, 32), spacing=8)
+    centered(d, (40, 276, 600, 372), "Dale is tall.  -C", font(HANDB, 58), (40, 60, 150), stroke=1)
+    return img
+
+
 def tex_plant_board():
     img = Image.new("RGB", (768, 320), (245, 245, 240))
     d = ImageDraw.Draw(img)
@@ -1458,7 +1470,7 @@ def all_textures():
         "sticky_pot": lambda: tex_sticky("Moved it.\nSpare key is in\nthe GNOME.\n-Chuck", (200, 255, 200)),
         "sticky_keypad": lambda: tex_sticky("BACK DOOR CODE:\nthe year of the\nbest day of\nmy life! -C",
                                             (255, 225, 160)),
-        "sign_deerstand": tex_sign_deerstand, "plant_board": tex_plant_board,
+        "sign_deerstand": tex_sign_deerstand, "hay_tag": tex_hay_tag, "plant_board": tex_plant_board,
         "label_fence": lambda: tex_tape("FENCE"), "label_house": lambda: tex_tape("HOUSE"),
         "label_shed": lambda: tex_tape("SHED LIGHT"),
         "sticky_fuses": lambda: tex_sticky("ELECTRICIAN SAYS\nEVERY LABEL ON\nHERE IS WRONG.\nNot paying $80\n"

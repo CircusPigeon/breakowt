@@ -1,6 +1,6 @@
 """Co-op host + guest check, every level: two real copies of the game, both started from the title menus.
 
-    xvfb-run -a python tools/coopjoin.py [--levels 1,2,3,4] [--shots DIR]
+    xvfb-run -a python tools/coopjoin.py [--levels 1,3] [--shots DIR]
 
 For each level the host goes Co-op > Level select > that level > Host a game, and the guest goes Co-op > Level
 select > a DIFFERENT level > Join a game > address > Join (the guest's own pick must not matter: the host's level
@@ -32,6 +32,12 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 PORT = 47474            # the menus host on the default port, so the test does too
+
+
+def no(lv):
+    """The number a player sees for a level (lv is its place in coop.LEVELS)."""
+    from breakowt.coop import level_no
+    return level_no(lv)
 
 
 def click(g, label):
@@ -122,14 +128,14 @@ def player(role, lv, tmp, shots, size):
 
     def check(name, ok, detail=""):
         res[name] = [bool(ok), detail]
-        print(f"  {role:4s} level {lv + 1}: {name}: {'OK' if ok else 'FAIL'} {detail}", flush=True)
+        print(f"  {role:4s} level {no(lv)}: {name}: {'OK' if ok else 'FAIL'} {detail}", flush=True)
 
     g.story.open_title("coop")
     harness.step(app, 2)
     click(g, "Level select")
     harness.step(app, 2)
     pick = lv if role == "host" else (lv + 1) % n
-    click(g, f"Level {pick + 1}:")
+    click(g, f"Level {no(pick)}:")
     harness.step(app, 2)
     if role == "host":
         click(g, "Host a game")
@@ -175,17 +181,17 @@ def player(role, lv, tmp, shots, size):
         os._exit(1)
     c = g.coop
     harness.step(app, 30)
-    want = f"Level {lv + 1}: {L['name']}"
+    want = f"Level {no(lv)}: {L['name']}"
     check("host's level", gs_of(c).get("lv") == lv and c.level == lv, f"gs lv {gs_of(c).get('lv')}, built {c.level}")
-    check("HUD title", g.ui.day_text.text == L["name"] and f"Level {lv + 1} of" in g.ui.day_sub.text,
+    check("HUD title", g.ui.day_text.text == L["name"] and f"Level {no(lv)} of" in g.ui.day_sub.text,
           f"{g.ui.day_text.text!r} / {g.ui.day_sub.text!r}")
     check("title card", c.last_card == want, repr(c.last_card))
     check("no menu over the title card", not menu_over_card)
     # the objective list: the guest's is the host's, every row whole (long rows used to be cut at 80 characters)
     if role == "host":
-        put(tmp / f"ob_L{lv + 1}.json", json.dumps(gs_of(c).get("ob") or []))
-    elif wait_file(tmp / f"ob_L{lv + 1}.json", 30, app):
-        want_ob = json.loads((tmp / f"ob_L{lv + 1}.json").read_text())
+        put(tmp / f"ob_L{no(lv)}.json", json.dumps(gs_of(c).get("ob") or []))
+    elif wait_file(tmp / f"ob_L{no(lv)}.json", 30, app):
+        want_ob = json.loads((tmp / f"ob_L{no(lv)}.json").read_text())
         for _ in range(90):
             if gs_of(c).get("ob") == want_ob:
                 break
@@ -202,10 +208,10 @@ def player(role, lv, tmp, shots, size):
     check("music", mus in (wanted, "music_stealth") and have_file, f"{mus}")
     if shots:
         Path(shots).mkdir(parents=True, exist_ok=True)
-    ok, why = chuck_drawn(app, g, harness, save=str(Path(shots) / f"L{lv + 1}_{role}_chuck.png") if shots else None)
+    ok, why = chuck_drawn(app, g, harness, save=str(Path(shots) / f"L{no(lv)}_{role}_chuck.png") if shots else None)
     check("Chuck drawn", ok, why)
     if shots:
-        harness.shot(app, str(Path(shots) / f"L{lv + 1}_{role}"))
+        harness.shot(app, str(Path(shots) / f"L{no(lv)}_{role}"))
 
     # items online
     if role == "host":
@@ -329,17 +335,18 @@ def player(role, lv, tmp, shots, size):
 
 def main():
     import argparse
+    from breakowt import coop
     ap = argparse.ArgumentParser()
-    ap.add_argument("--levels", default="1,2,3,4")
+    ap.add_argument("--levels", default="", help="by number, as a player sees them: 1,3 (all of them if not given)")
     ap.add_argument("--shots", default=None)
     ap.add_argument("--size", default="800x450")
     a = ap.parse_args()
     py = sys.executable
     fails = []
     total = 0
-    for lv in [int(v) - 1 for v in a.levels.split(",")]:
-        tmp = tempfile.mkdtemp(prefix=f"coopjoin_L{lv + 1}_")
-        print(f"level {lv + 1}:", flush=True)
+    for lv in [coop.ORDER[int(v) - 1] for v in a.levels.split(",")] if a.levels else coop.ORDER:
+        tmp = tempfile.mkdtemp(prefix=f"coopjoin_L{no(lv)}_")
+        print(f"level {no(lv)}:", flush=True)
         args = [str(lv), tmp, a.shots or "", a.size]
         h = subprocess.Popen([py, "-B", __file__, "host"] + args, cwd=str(ROOT))
         j = subprocess.Popen([py, "-B", __file__, "join"] + args, cwd=str(ROOT))
@@ -355,7 +362,7 @@ def main():
             for name, (ok, detail) in r.items():
                 total += 1
                 if not ok:
-                    fails.append(f"level {lv + 1} {role}: {name} {detail}")
+                    fails.append(f"level {no(lv)} {role}: {name} {detail}")
     print("COOPJOIN", "OK" if not fails else "FAILED", f"({total - len(fails)}/{total})", flush=True)
     for f in fails:
         print("  ", f)

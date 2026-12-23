@@ -535,23 +535,25 @@ class Story(DayScripts):
             opts.append(("Start over" if d == 1 else f"Start on {DAYS[d]['name']}", lambda: self.new_game(d)))
             opts.append(("Back", lambda: self.open_title(back)))
         elif mode == "coop":
-            Text("Two to four cows, one farm, four levels. Play with friends, or both cows yourself.",
+            from .coop import ORDER
+            many = {4: "four", 5: "five", 6: "six"}.get(len(ORDER), str(len(ORDER)))
+            Text(f"Two to four cows, one farm, {many} levels. Play with friends, or both cows yourself.",
                  parent=r, x=-A / 2 + 0.09, y=0.17, scale=0.9, color=CREAM, origin=(-0.5, 0))
             opts.append(("New game", lambda: self._coop_pick(0, "coop")))
             opts.append(("Level select", lambda: self.open_title("coop_levels")))
             opts.append(("Back", lambda: self.open_title("main")))
         elif mode == "coop_levels":
-            from .coop import LEVELS
+            from .coop import LEVELS, ORDER
             Text("Pick a level.", parent=r, x=-A / 2 + 0.09, y=0.17, scale=0.9, color=CREAM, origin=(-0.5, 0))
-            for n, L in enumerate(LEVELS):
+            for i, n in enumerate(ORDER):
                 # n is bound now (n=n): a bare closure would read the loop variable later, after the button
                 # loop below has reused names, which is how every level once opened level 3
-                opts.append((f"Level {n + 1}: {L['name']}", (lambda n=n: self._coop_pick(n, "coop_levels"))))
+                opts.append((f"Level {i + 1}: {LEVELS[n]['name']}", (lambda n=n: self._coop_pick(n, "coop_levels"))))
             opts.append(("Back", lambda: self.open_title("coop")))
         elif mode == "coop_how":
-            from .coop import LEVELS
+            from .coop import LEVELS, level_no
             lv = self.coop_level
-            Text(f"Level {lv + 1}: {LEVELS[lv]['name']}. How do you want to play it?", parent=r,
+            Text(f"Level {level_no(lv)}: {LEVELS[lv]['name']}. How do you want to play it?", parent=r,
                  x=-A / 2 + 0.09, y=0.17, scale=0.9, color=CREAM, origin=(-0.5, 0))
             opts.append(("Host a game", (lambda lv=lv: self._coop_host(lv))))
             opts.append(("Join a game", (lambda: self.open_title("coop_join"))))

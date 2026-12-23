@@ -16,7 +16,7 @@ from breakowt.pad import MENU, NAMES, PLAY, REPEAT_FIRST, TALK, Pad, spin  # noq
 KEYISH = re.compile(r"\[(?:E|Q|R|M|H|C|F|G|Tab|Space|Enter|Esc|Shift)\]|\b(?:WASD|Shift|Tab|Esc|Enter|Space|Ctrl)\b|[Cc]lick|"
                     r"\bmouse\b|\barrow keys?\b|\bwheel\b|(?<![\w'\"-])[EQRHCFGMJ](?![\w'.\-:])")
 # ... and what looks like one and isn't
-NOT_KEYS = ("Personal Space", "Click. Ol' Bessie's empty", "'A + H, 1998'", "chin on the wheel", "grinding wheel", "Invert mouse Y",
+NOT_KEYS = ("Personal Space", "Click. Ol' Bessie's empty", "'A + H, 1998'", "the wheel", "grinding wheel", "Invert mouse Y",
             "mouse down", "%Y%m%d")
 
 

@@ -188,6 +188,7 @@ class Bot:
 
     # ---------------------------------------------------------------- the plan
     def run(self):
+        from breakowt import coop
         g = self.g
         lv_seen = -1
         yield from self.wait_until(lambda: self.gs().get("ph") in ("intro", "play"), 90, "the first level")
@@ -195,6 +196,8 @@ class Bot:
             gs = self.gs()
             if g.coop is None:
                 self.say("back at the title")
+                if os.environ.get("COOPCHECK_UNTIL") and lv_seen >= 0:
+                    self.taken.add("ending")        # (the host had only been asked to play this far)
                 return
             ph, lv = gs.get("ph"), gs.get("lv", 0)
             if ph == "end":
@@ -210,9 +213,13 @@ class Bot:
                 continue
             if lv != lv_seen:
                 lv_seen = lv
-                self.say(f"level {lv + 1} starts, time so far {gs.get('tt')}")
+                if str(lv) == os.environ.get("COOPCHECK_UNTIL"):       # just the levels before this one
+                    self.taken.add("ending")
+                    self.say("as far as asked")
+                    return
+                self.say(f"level {coop.level_no(lv)} starts, time so far {gs.get('tt')}")
             try:
-                yield from (self.level1, self.level2, self.level3, self.level4)[lv]()
+                yield from self.PLANS[lv](self)
             except Caught:
                 self.say("caught by Chuck, back to the start")
                 yield from self.frames(10)
@@ -848,6 +855,134 @@ class Bot:
             self.taken.add("l4_out")
             self.overview("4_out_overview", (10, 8, -88), (10, 0, -72))
         yield from self.wait_until(lambda: gs().get("ph") != "play" or gs().get("lv") != 3, 30, "the level to end")
+
+
+    # ---------------------------------------------------------------- The Hay Run
+    # out of the barn, round into the drive, and up it through the gaps between the churns
+    HAY_ROAD = [(22.0, -17.0), (15.0, -25.0), (5.5, -22.0), (2.6, -12.0), (2.4, 14.0), (0.0, 22.0), (-2.2, 30.0),
+                (0.0, 38.0), (2.2, 46.0), (0.6, 54.0), (0.0, 61.0), (0.0, 72.0), (0.0, 94.0)]
+
+    def drive(self, pts, slow=None, run=False):
+        """At the wheel, through each of pts, with the real keys. slow(): ease off for as long as it says so."""
+        from ursina import held_keys
+        from breakowt.npc import ang_diff
+        tr = self.c._own().tr
+        t, stuck = 0.0, 0.0
+        try:
+            for i, (x, z) in enumerate(pts):
+                while math.hypot(tr.x - x, tr.z - z) > 2.2 and not (abs(tr.x - x) < 3 and tr.z > z > 0):
+                    if self.c._own().role != "driver" or self.gs().get("ph") != "play":
+                        return
+                    off = ang_diff(math.degrees(math.atan2(x - tr.x, z - tr.z)), tr.yaw)
+                    top = 9.0 if run or z > 80 else (3.0 if abs(off) > 25 else 5.0)
+                    if slow is not None and slow():
+                        top = 0.0
+                    held_keys["w"] = int(tr.speed < top)
+                    held_keys["s"] = int(tr.speed > top + 1.0)
+                    held_keys["d"], held_keys["a"] = int(off > 3), int(off < -3)
+                    yield
+                    t += DT
+                    stuck = stuck + DT if top > 0 and abs(tr.speed) < 0.4 else 0.0
+                    if stuck > 2.0:                     # nose against something: back off and have another go
+                        for _ in range(int(FPS * 1.6)):
+                            held_keys["w"], held_keys["s"] = 0, 1
+                            yield
+                        stuck = 0.0
+                    if t > 240:
+                        raise TimeoutError(f"{self.role}: the tractor's stuck at ({tr.x:.1f},{tr.z:.1f}) for {x, z}")
+        finally:
+            for k in "wasd":
+                held_keys[k] = 0
+
+    def level_hay(self):
+        from breakowt import coop, coophay
+        gs, p, g = self.gs, self.g.player, self.g
+        host = self.role == "host"
+        me = self.me()
+        own = self.c._own()
+        lv = gs().get("lv")
+        gone = lambda: gs().get("lv") != lv or gs().get("ph") != "play"
+        if host:
+            if own.role != "driver":
+                yield from self.walk(*own.tr.at(-2.4 if own.tr.at(-2.4, 0)[0] < 30 else 2.4, 0.0), tol=0.7, timeout=90)
+                yield from self.frames(3)
+                g.input("e")
+                yield from self.wait_until(lambda: own.role == "driver" or gone(), 5, "a place at the wheel")
+                self.say("at the wheel")
+                if "hay_seat" not in self.taken:
+                    self.taken.add("hay_seat")
+                    yield from self.frames(15)
+                    self.shot("h_seat_flat")
+            if not gs().get("on"):
+                kicks = lambda: ((self.other() or {}).get("cl") or [0])[0]
+                k0 = kicks()
+                yield from self.wait_until(lambda: gone() or kicks() > k0, 60, "a kick from behind")
+                g.input("space")
+                yield from self.wait_until(lambda: gone() or gs().get("on"), 4, "the engine")
+                self.say("running")
+            if not gs().get("db"):
+                yield from self.drive([(22.0, -17.0)])
+            yield from self.wait_until(lambda: gone() or any(r != -1 for r in gs().get("rd") or [0]), 90, "a lookout")
+            if "hay_drive" not in self.taken:
+                self.taken.add("hay_drive")
+                yield from self.frames(30)
+                self.shot("h_seat_lookout")
+            road = [q for q in self.HAY_ROAD if q[1] > own.tr.z or own.tr.z < -12 and q[0] < own.tr.x - 1 or q[1] > 0]
+            road = [q for q in road if q[1] > own.tr.z + 1 or own.tr.z < -12]
+            yield from self.drive(road)
+            self.say("things hit:", gs().get("nh"))
+            if not gone():
+                g.input("e")
+                yield from self.frames(10)
+                yield from self.walk(0.0, coophay.OUT_Z + 2.0, direct=True)
+        else:
+            if not gs().get("on") and own.role is None:
+                yield from self.wait_until(lambda: gone() or gs().get("wh", -1) != -1, 60, "a driver")
+                yield from self.walk(*own.tr.at(-2.6, -4.6), tol=0.8)
+                at = lambda: own.tr.at(0.0, coophay.LOAD[1] - 0.75)
+                yield from self.walk(*at(), tol=0.5, direct=True)
+                from ursina import held_keys
+                shot, own.t_kick = False, 0.0
+                while not gone() and not gs().get("on"):        # and lean on it
+                    x, z = at()
+                    far = math.hypot(p.x - x, p.z - z)
+                    p.yaw = math.degrees(math.atan2(x - p.x, z - p.z)) if far > 0.35 else own.tr.yaw
+                    held_keys["w"] = int(far > 0.35)
+                    if gs()["tc"][3] > 1.0 and not shot:
+                        shot = True
+                        self.shot("h_shove", face=(own.tr.x, own.tr.z))
+                    if "kick" in (own.cue(gs()) or "") and own.t_kick < self.c.t:
+                        own.t_kick = self.c.t + 1.0
+                        g.input("space")
+                    yield
+                held_keys["w"] = 0
+            if own.role is None:
+                yield from self.wait_until(lambda: gone() or gs().get("db") and abs(gs()["tc"][3]) < 0.3, 60,
+                                           "the tractor to stop outside")
+                yield from self.walk(*own.tr.at(0.0, -5.2), tol=0.8)
+                yield from self.frames(3)
+                g.input("e")
+                yield from self.wait_until(lambda: gone() or own.role is not None, 5, "a place on the hay")
+                self.say("up on the hay")
+                if "hay_up" not in self.taken:
+                    self.taken.add("hay_up")
+                    yield from self.frames(15)
+                    self.shot("h_on_the_hay")
+                g.input("a")
+            while not gone() and own.role is not None:
+                ch = self.chuck()
+                near = bool(ch) and math.hypot(ch[0] - p.x, ch[1] - p.z) < 34.0
+                p.crouch_toggle = near or p.z > 76.0
+                if near and "hay_flat" not in self.taken:
+                    self.taken.add("hay_flat")
+                    yield from self.frames(15)
+                    self.shot("h_lying_flat")
+                yield
+            if not gone():
+                yield from self.walk(0.0, coophay.OUT_Z + 2.0, direct=True)
+        yield from self.wait_until(gone, 40, "the level to end")
+
+    PLANS = (level1, level2, level3, level4, level_hay)
 
 
 class Pace:

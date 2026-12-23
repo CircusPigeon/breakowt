@@ -57,7 +57,8 @@ _KEY = "E|Q|R|M|H|C|F|G"
 # (pattern, what to put): the ways the game's words mention a key. tools/test_pad.py reads every string in the source
 # for a mention these miss
 PHRASES = [
-    (r"\[Esc\] menu", "[{start}] menu"),
+    (r"\[Esc\] menu", "[{start}] menu"), (r"\[WASD\]", "[Left stick]"), (r"\bwith WASD\b", "with the left stick"),
+    (r"\bSpace lets\b", "{a} lets"),
     (r"\[(" + "|".join(sorted(KEYS, key=len, reverse=True)) + r")\]", lambda m: f"[{KEYS[m.group(1)]}]"),
     (r"\bC or Ctrl\b", "{b}"), (r"\(Space\)", "({a})"), (r": C,", ": {b},"), (r"\. Tab\.", ". {back}."),
     (rf"\(({_KEY})\)", lambda m: f"({KEYS[m.group(1)]})"),

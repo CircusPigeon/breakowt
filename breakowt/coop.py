@@ -29,7 +29,8 @@ import traceback
 
 from ursina import Entity, Text, camera, color, destroy, scene
 
-from . import models, netproto
+from . import coophay, models, netproto
+from .cooplevel import OUT_OF_SIGHT
 from .interact import Interactable
 from .items import ITEMS
 from .engine.meshbuilder import MeshBuilder
@@ -123,9 +124,19 @@ LEVEL4 = dict(
             "and it turns to you."]])
 if os.environ.get("BREAKOWT_COOP_L4", "1") == "1":      # BREAKOWT_COOP_L4=0 plays the first three only
     LEVELS.append(LEVEL4)
-# the order they're played in. A level's number everywhere else in here (lv) is its place in LEVELS, which never
-# changes; its place in ORDER is the number a player sees
-ORDER = list(range(len(LEVELS)))
+# the levels with a file of their own (cooplevel.OwnLevel), by the same number: what's in here asks them for the rest
+OWN = {}
+if len(LEVELS) == 4:
+    for _own in (coophay.HayRun,):
+        OWN[len(LEVELS)] = _own
+        LEVELS.append(_own.DATA)
+# the order they're played in, one long day of it. A level's number everywhere else in here (lv) is its place in
+# LEVELS, which never changes; its place in ORDER is the number a player sees
+ORDER = [n for n in (0, 1, 4, 2, 3) if n < len(LEVELS)]
+
+
+def level_no(lv):
+    return ORDER.index(lv) + 1
 
 # level 4: the plant's back door (push bar inside, wedge lever outside), then out through the cut in the south fence
 PLANT_BACK = -35.9      # (world.PLANT_BACK) z of the middle of the plant's back door
@@ -263,7 +274,7 @@ CAMS = {
         dict(x=33.0, z=-57.5, h=4.0, yaw=175.0, sweep=55.0, period=12.0, phase=math.pi)],   # a pole by the track
 }
 
-SKY = {"morning": "morning", "noon": "noon", "night": "night"}
+SKY = {"morning": "morning", "noon": "noon", "overcast": "overcast", "night": "night"}
 BURLAP = (0.72, 0.6, 0.4, 1)
 WOODC = (0.55, 0.38, 0.22, 1)
 DARKWOOD = (0.36, 0.25, 0.15, 1)
@@ -330,6 +341,7 @@ SIGHT_NIGHT = 8.5                       # ... at night without a torch, only wha
 SUSP_NEAR, SUSP_FAR = 2.4, 1.0          # how fast he makes you out (per second, fully seen), within 8 m / to 20 m
 FAR_FROM = 20.0                         # beyond this it takes him longer the farther you are
 NOTICE_AT = 0.25                        # suspicion where he stops and stares
+HID_NEAR = coophay.HID_NEAR             # hidden in something, but not from as close as this
 MUFFLE = 0.5                            # a wall between Chuck and a noise: it carries this fraction as far
 
 
@@ -459,6 +471,8 @@ class CoopChuck(Walker):
         d = math.hypot(dx, dz)
         if self.wipe > 0 and d > 1.0:
             return 0.0, d
+        if p.get("hid") and (d > HID_NEAR or p["hid"] == OUT_OF_SIGHT):
+            return 0.0, d           # inside something he's no reason to look into (a load of hay)
         if d < 2.0:
             return 1.0, d
         ang = abs(ang_diff(math.degrees(math.atan2(dx, dz)), self.yaw))
@@ -994,6 +1008,13 @@ CLOVER_R = 1.1              # how close a cow walks to one to pick it up
 _HIDEOUT = (-71.8, -27.5, 90.0)          # (Story.FRIEND_SPOTS["mooriarty"])
 SHOP_SPOT = {"cutters": _HIDEOUT, "loft": _HIDEOUT, "dark": _HIDEOUT, "truck": _HIDEOUT}
 SHOP_COW = "mooriarty"      # Epicowrus
+for _lv, _own in OWN.items():
+    _key = _own.DATA["key"]
+    RUN_REACH.append(_own.RUN_REACH)
+    LEVEL_MUSIC[_key], COOP_CLOVERS[_key], COOP_TALK[_key] = _own.MUSIC, _own.CLOVERS, _own.TALK
+    SHOP_SPOT[_key] = _HIDEOUT
+    if _own.BOOST is not None:
+        BOOST_SPOTS[_key] = _own.BOOST
 COOP_SHOP = ("rock_pouch", "rubber_chicken", "tincan", "coffee")
 COOP_SHOP_DESC = {"coffee": "Gallop twice as long for the rest of this level. Drink it here."}
 COOP_BOUGHT = ("rubber_chicken", "tincan")      # bought things you carry into co-op (the moustache and shells only
@@ -1023,6 +1044,8 @@ CHUCK_LINES = {
     "gate_at": "Stays shut. Darn cows.",
     "kick_at": "My boards! Which one of you did this?",
 }
+for _own in OWN.values():
+    CHUCK_LINES.update(_own.LINES)
 CHUCK_LINE_KEYS = sorted(CHUCK_LINES)
 THROWN = ("rock", "tincan", "rubber_chicken", "cowbell", "boot", "shoes", "egg", "bottle")    # how long Chuck looks about where each happened
 RINGS_SECS, RINGS_FADE = 25.0, 3.0     # how long the standing-spot rings show after a hint, and their fade out
@@ -1512,6 +1535,7 @@ class Coop:
         self.cl, self.cl_seq, self.last_cl = [], 0, 0
         self.glass_ents = {}
         self.last_card = ""
+        self.owns = {}              # the levels with files of their own, once they've been played (_own)
         self.ents = []
         self.plates = []
         self.sack_ents = []
@@ -1718,9 +1742,21 @@ class Coop:
         if note:
             g.ui.toast(note)
 
+    def _own(self, lv=None):
+        """The level, if it's one with a file of its own (cooplevel.OwnLevel); None for the four that live in here.
+        lv: the one you're on, unless you say."""
+        lv = self.level if lv is None else lv
+        if lv not in OWN:
+            return None
+        if lv not in self.owns:
+            self.owns[lv] = OWN[lv](self, lv)
+        return self.owns[lv]
+
     def _clear_level(self):
         g = self.g
         w = g.world
+        if self._own() is not None:
+            self._own().clear()
         w.set_wire_patch(False)         # the south fence's wire patch, whole again for the next level (or the story)
         self.hooks = []
         self.cshed = None
@@ -2065,6 +2101,8 @@ class Coop:
             w.set_wire_patch(True)
             self.last_bk = 0
             self.last_wd = 0
+        else:
+            self._own(lv).build()
         self._build_cams(lv)
         self.level = lv
         self.last_bales = None
@@ -2274,6 +2312,8 @@ class Coop:
         p = g.player
         line, on = None, None
         play = gs.get("ph") == "play" and not self.ending and g.controls_enabled()
+        if play and self._own() is not None:
+            line = self._own().cue(gs)
         if play:
             for x, z, r, key, fn, off, undone in self.stand_list:
                 if (r(p.x, p.z) if callable(r) else math.hypot(p.x - x, p.z - z) < r) and p.y < 1.0:
@@ -2389,10 +2429,14 @@ class Coop:
 
     def _bale_action(self, gs):
         """What E would do right now with something the host decides, for the prompt and the key: a bale on
-        level 2 (("down", x, z, yaw, onto_steps) or ("up",)), the wire cutters on level 1 (("cutters",)), or None."""
+        level 2 (("down", x, z, yaw, onto_steps) or ("up",)), the wire cutters on level 1 (("cutters",)), whatever a
+        level with its own file says (("own", code, prompt)), or None."""
         g = self.g
         p = g.player
         me = self.my_id()
+        if self._own() is not None:
+            act = self._own().action(gs)
+            return None if act is None else ("own", *act)
         if self.level == 2:
             pen = PASTURE[0] < p.x < PASTURE[1] and PASTURE[2] < p.z < PASTURE[3]
             if not gs.get("br") and gs.get("ph") == "play" and not pen and \
@@ -2516,7 +2560,8 @@ class Coop:
         g = self.g
         key = LEVELS[lv]["key"]
         spots = []
-        if key in ("cutters", "loft"):
+        own = self._own(lv)
+        if key in ("cutters", "loft") or (own is not None and own.HERD == "graze"):
             rnd = random.Random(4700 + lv)
             x0, x1, z0, z1 = PASTURE
             keep = [(f[0], f[1], 6.0) for f in (CS_BAR, CS_BOLT, L1_RESPAWN[:2], LEVELS[lv]["friend"][:2],
@@ -2541,7 +2586,7 @@ class Coop:
                 if g.phys.blocked_at(x, z, 1.3):
                     continue
                 spots.append((x, z, rnd.uniform(0, 360), rnd.random() < 0.2))
-        elif key == "dark":
+        elif key == "dark" or (own is not None and own.HERD == "stalls"):
             spots = [(x, z, yaw, z > 0) for x, z, yaw in HERD_STALLS]
         self.herd_on = []
         for i, h in enumerate(g.herd):
@@ -2737,6 +2782,8 @@ class Coop:
         """What Moocrates says about the step you're on (a step you're back on, like the gate he shut, has its own)."""
         L = LEVELS[self.level]
         sg = gs.get("sg", 0)
+        if self._own() is not None and self._own().hint_lines(gs):
+            return self._own().hint_lines(gs)
         if self.level == 0 and sg == 1 and gs.get("g1"):
             return L["again"][1]
         hints = L["hints"]
@@ -2746,6 +2793,8 @@ class Coop:
         """The current step's spots, for H's rings: (x, y, z, r, label), one ring per cow where the step takes two.
         Only this step's: nothing for one that's done or still to come."""
         lv, sg = self.level, gs.get("sg", 0)
+        if self._own() is not None:
+            return self._own().spots(gs)
         out = []
         if lv == 0:
             if sg == 0:
@@ -3164,7 +3213,7 @@ class Coop:
         g = self.g
         ui = g.ui
         L = LEVELS[self.level] if 0 <= self.level < len(LEVELS) else None
-        sub = f"Level {self.level + 1}: {L['name']}" if L else "Co-op"
+        sub = f"Level {level_no(self.level)}: {L['name']}" if L else "Co-op"
         if not self.solo:
             sub += "  ·  the game keeps going"
         opts = [("Resume", self.close_menu),
@@ -3182,7 +3231,7 @@ class Coop:
         others = "" if self.solo else " for everyone"
         g.ui.close_modal()
         g.ui.open_menu("RESTART LEVEL?", [("Restart", self._restart_level), ("Cancel", self._back_to_menu)],
-                       subtitle=f"Level {self.level + 1}: {L['name']}, from the start{others}", name="menu")
+                       subtitle=f"Level {level_no(self.level)}: {L['name']}, from the start{others}", name="menu")
         g.ui._modal_state["back_cb"] = self._back_to_menu
 
     def _restart_level(self):
@@ -3225,6 +3274,9 @@ class Coop:
         if key in ("enter", "left mouse down") and getattr(self, "box_t", 0.0) > 0:
             self._next_box()            # skip on to Moocrates' next box (or clear the last one)
             return
+        own = self._own()
+        if own is not None and own.key(key, (self.gs if self.host else self.core.game) or {}):
+            return
         if self.solo and key in ("tab", "f", "g"):
             self._solo_key(key)
             return
@@ -3244,7 +3296,9 @@ class Coop:
         elif key == "e":
             gs = (self.gs if self.host else self.core.game) or {}
             act = self._bale_action(gs)
-            if act is not None:
+            if act is not None and act[0] == "own":
+                own.ask(act[1])
+            elif act is not None:
                 self.bq_n += 1
                 x, z, yaw = (act[1], act[2], act[3]) if act[0] == "down" else (p.x, p.z, p.yaw)
                 self.bq = [self.bq_n, self.my_id(), round(x, 2), round(z, 2), round(yaw, 1)]
@@ -3403,7 +3457,8 @@ class Coop:
                 st["shut"], st["shutting"] = 1, 0
                 self._chuck_line("gate_at", (x, 0.0, z))
             return
-        if what in ("glass", "pickup", "bell", "hen", "kick"):
+        if what in ("glass", "pickup", "bell", "hen", "kick") or \
+                (self._own() is not None and f"{what}_at" in self._own().LINES):
             self._chuck_line(f"{what}_at", (x, 0.0, z))
         if what == "glass":
             ch.sweep_t = NOISE_LINGER["glass"]
@@ -3539,11 +3594,15 @@ class Coop:
         self.esc_t = max(0.0, self.esc_t - dt)
         core = self.core
         p = g.player
+        own = self._own()
+        if own is not None:
+            own.local(dt, (self.gs if self.host else core.game) or {})
         core.set_local({"x": p.x, "y": p.y, "z": p.z, "yaw": p.yaw, "spd": 0.0 if p.frozen else p.speed,
                         "crouch": p.crouching, "gallop": p.galloping, "bell": p.has_bell, "disguise": False,
                         "day": COOP_DAY, "moo": self.moo_n, "bq": self.bq,
                         "nz": [e[:5] for e in self.nz_out if self.t - e[5] < 3.0],
-                        "kn": [e[:2] for e in self.kn_out if self.t - e[2] < 3.0]})
+                        "kn": [e[:2] for e in self.kn_out if self.t - e[2] < 3.0],
+                        **(own.send() if own is not None else {})})
         try:
             core.poll()
         except OSError:
@@ -3581,6 +3640,8 @@ class Coop:
             r.update(dt, st, visible=not self.ending)
             if self.level == 3 and not self.ending:
                 self._nose_in(r, dt)
+        if own is not None:
+            own.place_others(dt, (self.gs if self.host else core.game) or {})
         if self.host:
             self._host_update(dt, peers)
             self._clovers_host(peers)
@@ -3628,7 +3689,10 @@ class Coop:
             self.trail = []
             g.ui.toast(f"You're cow {self.active + 1} now.")
         elif key == "f":
-            if self.follow:
+            own = self._own()
+            if own is not None and own.busy(1 - self.active, self.gs):
+                g.ui.toast("Your other cow's got her hooves full.")
+            elif self.follow:
                 self.follow = False
                 g.ui.toast("Your other cow stays put.")
             elif math.hypot(o["x"] - p.x, o["z"] - p.z) > 8.0 or abs(o["y"] - p.y) > 1.0:
@@ -3647,6 +3711,8 @@ class Coop:
         o = self.core.other
         p = self.g.player
         o["spd"] = 0.0
+        if self._own() is not None and self._own().busy(1 - self.active, self.gs):
+            self.follow = False
         if not (self.follow and o):
             return
         tr = self.trail
@@ -3743,6 +3809,8 @@ class Coop:
                 self.trail = []
                 self.g.ui.toast("Your other cow's over the fence. Tab to her and lift the bar off the gate.")
             self.solo_boost = n3
+        if self._own(lv) is not None:
+            self._own(lv).solo_after(gs)
 
     # ---------------------------------------------------------------- host: the rules
     def _run_noise(self, dt, players, lv):
@@ -3799,7 +3867,7 @@ class Coop:
                    "lift": 0, "lift_t": 0.0, "lift_pid": -1, "up": [],
                    "bales": [-1] * len(L2_BALES), "order": [], "lost": 0,
                    "bp": [[x, z, LOFT_Y, 0.0] for x, z in L2_BALES], "fall": [0.0] * len(L2_BALES),
-                   "bq_seen": dict(self._bq_now()),
+                   "bq_seen": dict(self._bq_now()), "own_seen": dict(self._bq_now()),
                    # level 3
                    "look": 0, "lever_t": 0.0, "plank": [L3_PLANK[0], L3_PLANK[1], 90.0, 0], "laid": 0,
                    "open_t": 0.0, "opens": 0, "out": [], "flood": 1, "fuse_t": 0.0,
@@ -3816,8 +3884,10 @@ class Coop:
             ch.start_patrol(L2_ROUTE, night=False)
         elif lv == 2:
             ch.start_patrol(L3_ROUTE, night=True, torch=False)
-        else:
+        elif lv == 3:
             ch.start_patrol(L4_ROUTE, night=True, torch=True)
+        else:
+            self._own(lv).host_start()
         self._set_phase(phase)
 
     def _catch(self, pid):
@@ -3837,6 +3907,8 @@ class Coop:
                     st["bp"][i] = [p["x"], p["z"], 0.0, st["bp"][i][3]]
         if pid in st.get("up", []):
             st["up"].remove(pid)
+        if self._own(self.gs_level) is not None:
+            self._own(self.gs_level).caught(pid, p)
 
     def _near(self, p, xz, r):
         return math.hypot(p["x"] - xz[0], p["z"] - xz[1]) < r
@@ -4463,8 +4535,8 @@ class Coop:
                 self._set_phase("play")
         elif self.phase == "clear":
             if self.phase_t > 5.0:
-                if lv + 1 < len(LEVELS):
-                    self._host_level(lv + 1)
+                if level_no(lv) < len(ORDER):
+                    self._host_level(ORDER[level_no(lv)])
                     lv = self.gs_level
                 else:
                     self._set_phase("end")
@@ -4472,8 +4544,18 @@ class Coop:
             if self.phase == "play":
                 self.lt += dt
             self._last_players = players
+            own = self._own(lv)
+            if own is not None:
+                if self.phase == "play":
+                    for pid, p in players.items():
+                        q = p.get("bq")         # an E on something the level decides: each one once
+                        if q and len(q) > 4 and q[1] == pid and q[0] > st["own_seen"].get(pid, 0):
+                            st["own_seen"][pid] = q[0]
+                            own.asked(pid, int(q[4]), p)
+                own.senses(players)
             self.chuck.host_update(dt, players, self.invuln, self._catch)
-            ob, done = (self._level1, self._level2, self._level3, self._level4)[lv](dt, players, n, need)
+            rules = own.host if own is not None else (self._level1, self._level2, self._level3, self._level4)[lv]
+            ob, done = rules(dt, players, n, need)
             if self.phase == "play":
                 self._host_cams(dt, players)
             if done and self.phase == "play":
@@ -4511,6 +4593,8 @@ class Coop:
                        "pk": [round(v, 2) for v in st["plank"][:3]] + [st["plank"][3]]})
         elif lv == 3:
             gs.update({"bk": st["back"], "wd": st["wedged"]})
+        else:
+            gs.update(self._own(lv).block())
         self.gs = gs
 
     # ---------------------------------------------------------------- everyone: draw what the host says
@@ -4574,7 +4658,7 @@ class Coop:
         if lv != self.level and 0 <= lv < len(LEVELS):
             if not self.host and self.level < 0 and lv != self.start_lv:
                 # joined from a different level than the host's: everyone plays the host's
-                self.join_note = f"The host is playing Level {lv + 1}: {LEVELS[lv]['name']}, so you are too."
+                self.join_note = f"The host is playing Level {level_no(lv)}: {LEVELS[lv]['name']}, so you are too."
             self._build_level(lv)
             g.player.teleport(*self._spawn(lv, me or 0))
             self.seen_caught = {k: v for k, v in (gs.get("cg") or {}).items()}     # a new level: old catches are done
@@ -4596,7 +4680,7 @@ class Coop:
                 g.runner.stop("coop_cleared")
                 g.ui.title_card("", "", 0)
             if ph == "intro":
-                self.last_card = f"Level {lv + 1}: {L['name']}"
+                self.last_card = f"Level {level_no(lv)}: {L['name']}"
                 g.runner.start(self._intro_card(self.last_card, L["sub"]), name="coop_card")
             elif ph == "play":
                 self.line_at = self.t + 0.7     # Moocrates speaks once the title's gone, not over it
@@ -4614,8 +4698,10 @@ class Coop:
         # once you're out, and once the level's cleared, you stay put (you can still look round) till the next
         # level: Ethan's first cow out ran off into the hills while the other was still getting out
         p_ = g.player
-        out_now = ph == "play" and not self.ending and self._past_exit(lv, p_.x, p_.z)
-        hold = ph in ("clear", "end") or out_now
+        own = self._own()
+        past = own.past_exit(p_.x, p_.z) if own is not None else self._past_exit(lv, p_.x, p_.z)
+        out_now = ph == "play" and not self.ending and past
+        hold = ph in ("clear", "end") or out_now or (own is not None and own.holding(gs))
         if out_now and not getattr(self, "out_note", False):
             self.out_note = True
             g.ui.toast("You're out! Wait here for the others.")
@@ -4635,7 +4721,8 @@ class Coop:
         if self.quiet or g.ui.modal is not None:
             g.ui.set_prompt(None)           # (nothing to press E on behind the shop or the menu)
         elif bale is not None:
-            g.ui.set_prompt("[E] Take the wire cutters" if bale[0] == "cutters" else
+            g.ui.set_prompt(bale[2] if bale[0] == "own" else
+                            "[E] Take the wire cutters" if bale[0] == "cutters" else
                             "[E] Lift the bar off the gate" if bale[0] == "bar" else
                             "[E] Pick up the hay bale" if bale[0] == "up" else
                             ("[E] Put the bale on the steps" if bale[4] else "[E] Put the bale down"))
@@ -4947,6 +5034,8 @@ class Coop:
             if self.lever is not None:
                 want = 35.0 if wd else (0.0 if len(pl) > 1 and pl[1] else -35.0)
                 self.lever.arm.rotation_x += (want - self.lever.arm.rotation_x) * min(1.0, dt * 6)
+        if own is not None:
+            own.show(dt, gs)
         self.carry_mul = 0.6 if carrying_me else 1.0
         self._show_cams(dt, gs.get("cm", []))
         # HUD
@@ -4954,7 +5043,7 @@ class Coop:
         L = LEVELS[lv]
         tm = gs.get("tm", 0)
         # (the title font has no middle dot on some systems: it drew as a box between "Co-op" and the name)
-        g.ui.set_day(L["name"], f"Co-op  ·  Level {lv + 1} of {len(LEVELS)}  ·  {_clock(tm)}")
+        g.ui.set_day(L["name"], f"Co-op  ·  Level {level_no(lv)} of {len(ORDER)}  ·  {_clock(tm)}")
         lines = []
         for row in gs.get("ob", []) or []:
             if isinstance(row, (list, tuple)) and row and isinstance(row[0], str):

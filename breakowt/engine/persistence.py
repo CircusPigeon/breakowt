@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
 import uuid
 
 
@@ -23,6 +24,18 @@ def read_json(path):
     return data if data is not None else _read(path.with_suffix(path.suffix + ".bak"))
 
 
+def _swap_in(name, path, tries=6):
+    """os.replace, given a few more goes: on Windows a virus scanner or the search indexer opens a file just after
+    it's written, and for those few milliseconds nobody else may replace it."""
+    for i in range(tries):
+        try:
+            return os.replace(name, path)
+        except PermissionError:
+            if i == tries - 1:
+                raise
+            time.sleep(0.01 * 2 ** i)       # 0.31 s in all, at the very worst
+
+
 def _replace(path, payload):
     fd, name = tempfile.mkstemp(prefix="." + path.name + ".", suffix=".tmp", dir=path.parent)
     try:
@@ -30,7 +43,7 @@ def _replace(path, payload):
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(name, path)
+        _swap_in(name, path)
     finally:
         if os.path.exists(name):
             os.unlink(name)

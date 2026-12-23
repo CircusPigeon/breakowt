@@ -43,10 +43,11 @@ def main():
     harness.step(app, 20)
     fails = []
     n = 0
+    # (i is its place in LEVELS; no, the number the player sees, is its place in the order they're played)
     runs = [(m, lab, i, way) for m, lab in (("solo", "Single player"), ("host", "Host a game"))
-            for i in range(len(coop.LEVELS)) for way in (("new", "select") if i == 0 else ("select",))]
+            for i in coop.ORDER for way in (("new", "select") if i == 0 else ("select",))]
     for mode, label, i, way in runs:
-            L = coop.LEVELS[i]
+            L, no = coop.LEVELS[i], coop.level_no(i)
             n += 1
             g.story.open_title("coop")
             harness.step(app, 2)
@@ -55,16 +56,16 @@ def main():
             else:
                 click(g, "Level select")
                 harness.step(app, 2)
-                click(g, f"Level {i + 1}:")
+                click(g, f"Level {no}:")
             harness.step(app, 2)
             if g.story.title_mode != "coop_how":
-                fails.append(f"{mode}: picking level {i + 1} went to {g.story.title_mode}, not how-to-play")
+                fails.append(f"{mode}: picking level {no} went to {g.story.title_mode}, not how-to-play")
                 continue
             # the Join page is reachable from here and its Back comes back here
             click(g, "Join a game")
             harness.step(app, 2)
             if g.story.title_mode != "coop_join":
-                fails.append(f"{mode} level {i + 1}: Join a game went to {g.story.title_mode}")
+                fails.append(f"{mode} level {no}: Join a game went to {g.story.title_mode}")
             click(g, "Back")
             harness.step(app, 2)
             click(g, label)
@@ -89,10 +90,10 @@ def main():
                     break
             c = g.coop
             if c is None:
-                fails.append(f"{mode} level {i + 1}: co-op never started")
+                fails.append(f"{mode} level {no}: co-op never started")
                 continue
             gs = c.gs
-            want = f"Level {i + 1}: {L['name']}"
+            want = f"Level {no}: {L['name']}"
             got = []
             if gs.get("lv") != i:
                 got.append(f"host state lv={gs.get('lv')}")
@@ -103,7 +104,7 @@ def main():
                     got.append("showed the waiting lobby")
                 if menu_over_card:
                     got.append("Esc opened the menu over the level title")
-                if g.ui.day_text.text != L["name"] or f"Level {i + 1} of" not in g.ui.day_sub.text:
+                if g.ui.day_text.text != L["name"] or f"Level {no} of" not in g.ui.day_sub.text:
                     got.append(f"HUD title {g.ui.day_text.text!r} / {g.ui.day_sub.text!r}")
                 if c.last_card != want:
                     got.append(f"title card {c.last_card!r}")
@@ -113,9 +114,9 @@ def main():
                 mus = coop.LEVEL_MUSIC.get(L["key"], "music_pasture")
                 if g.audio.music_name not in (mus, "music_stealth"):
                     got.append(f"music {g.audio.music_name!r}, not {mus!r}")
-            print(f"{mode:5s} level {i + 1} ({way}): " + ("OK" if not got else "FAIL " + "; ".join(got)), flush=True)
+            print(f"{mode:5s} level {no} ({way}): " + ("OK" if not got else "FAIL " + "; ".join(got)), flush=True)
             if got:
-                fails.append(f"{mode} level {i + 1} ({way}): " + "; ".join(got))
+                fails.append(f"{mode} level {no} ({way}): " + "; ".join(got))
             c.leave()
             harness.step(app, 30)
     print("COOPMENU", "OK" if not fails else "FAILED", f"({n - len(fails)}/{n})", flush=True)

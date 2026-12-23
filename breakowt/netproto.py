@@ -16,7 +16,7 @@ import json
 import socket
 import time
 
-PROTOCOL = 2            # 2: the co-op's words (objectives, notes) come in their own "text" packet
+PROTOCOL = 3            # 2: the co-op's words (objectives, notes) come in their own "text" packet; 3: The Hay Run
 DEFAULT_PORT = 47474
 MAX_PLAYERS = 4
 SEND_HZ = 20.0
@@ -24,7 +24,8 @@ TIMEOUT = 5.0          # a player we haven't heard from in this long has left
 MAX_PACKET = 1400
 
 # what each player's state carries; anything else in a packet is ignored
-STATE_KEYS = ("x", "y", "z", "yaw", "spd", "crouch", "gallop", "bell", "disguise", "day", "name", "moo", "nz", "kn", "bq")
+STATE_KEYS = ("x", "y", "z", "yaw", "spd", "crouch", "gallop", "bell", "disguise", "day", "name", "moo", "nz", "kn", "bq", "tc",
+              "cl")
 NOISE_KINDS = ("thrown", "crash", "hen", "splat", "glass", "pickup", "bell")    # co-op: noises a cow made that the host's Chuck should hear
 MAX_GAME_BYTES = 900   # the host's co-op block has to fit in one packet next to the positions
 MAX_GAME_STR = 80      # and no one string in it may be longer
@@ -62,6 +63,16 @@ def clean_state(d):
     if isinstance(q, list) and len(q) == 5 and all(isinstance(v, int) and not isinstance(v, bool) for v in q[:2]) \
             and all(isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) < 1e5 for v in q[2:]):
         out["bq"] = [q[0], q[1], float(q[2]), float(q[3]), float(q[4])]
+    # the driver's word for where the tractor is: [x, z, facing, speed, bumps, what it's gone through]
+    q = d.get("tc")
+    if isinstance(q, list) and len(q) == 6 and all(isinstance(v, (int, float)) and not isinstance(v, bool) and v == v
+                                                   and abs(v) < 1e5 for v in q):
+        out["tc"] = [float(v) for v in q[:4]] + [int(v) for v in q[4:]]
+    # a stamp of the hoof: [how many she's made, which: left, right, go, whoa]
+    q = d.get("cl")
+    if isinstance(q, list) and len(q) == 2 and all(isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 1 << 30
+                                                   for v in q):
+        out["cl"] = list(q)
     # the last few noises this cow made (a rock landing, a can knocked over, a hen hit): [seq, x, z, reach, kind]
     if isinstance(d.get("nz"), list):
         nz = []

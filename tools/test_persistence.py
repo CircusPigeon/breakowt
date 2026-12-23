@@ -70,6 +70,19 @@ class SaveTests(unittest.TestCase):
         self.assertEqual(read_json(self.backup), original)
         self.assertEqual(list(self.path.parent.glob("*.tmp")), [])
 
+    def test_a_file_windows_wont_let_go_of_yet_is_tried_again(self):
+        real, refusals = os.replace, [PermissionError(13, "Access is denied")] * 3
+
+        def busy(src, dst):
+            if refusals:
+                raise refusals.pop()
+            return real(src, dst)
+        with patch("breakowt.engine.persistence.os.replace", side_effect=busy), \
+                patch("breakowt.engine.persistence.time.sleep"):
+            write_json(self.path, {"day": 3})
+        self.assertEqual(read_json(self.path), {"day": 3})
+        self.assertEqual(list(self.path.parent.glob("*.tmp")), [])
+
     def test_failed_first_save_leaves_no_partial_files(self):
         with patch("breakowt.engine.persistence.os.replace", side_effect=OSError("full disk")):
             with self.assertRaises(OSError):
