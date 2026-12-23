@@ -423,6 +423,24 @@ def main():
     check(cb is not None and ctr is not None and ctr[3] <= cb[1] + 0.002,
           f"co-op: the counter line sits under the compass (compass {cb}, counter {ctr})")
     layout_check("co-op HUD (level 1)", [ui.hud], extra=[("compass", cb)], skip=(ui.compass,))
+    # Chuck singing in the bath, over the shop's first message: his line ran into it. A short one, and a long one
+    for line, note in (("~ I got a farm, and my name's Chuck. ~", "a short line"),
+                       ("Without my bucket I am naked before the world! I'm staying in here!", "a long line")):
+        for first in ("the line", "the message"):
+            for t in ui.toasts:
+                t[1] = 0.0
+            ui.bark_t = 0.01
+            steps(20)
+            say, tell = lambda: ui.bark_line(line), lambda: ui.toast(  # noqa: E731
+                "Epicowrus sells his things from his hay bale hideout, as in the story. Golden Clovers lie about the farm: "
+                "walk into one to pick it up.", icon="clover")
+            for f in ((say, tell) if first == "the line" else (tell, say)):
+                f()
+                steps(2)
+            tell()
+            steps(20)
+            layout_check(f"co-op HUD, {note} from Chuck and two messages, {first} first", [ui.hud],
+                         extra=[("compass", cb)], skip=(ui.compass,))
     ui.clover_text.enabled = False
     ui.set_counter("")
 

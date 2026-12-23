@@ -321,6 +321,7 @@ class UI:
         self.modal = None
         self.modal_root = None
         self.toasts = []
+        self.obj_box = (0.0, 0.0)       # the goals list, top left: its right edge and its bottom
         self.popup_t = 0.0
         self.bark_t = 0.0
         self.flash_t = 0.0
@@ -519,7 +520,7 @@ class UI:
     OBJ_W = 0.6         # how wide the objectives list on the HUD may get
 
     def set_objectives(self, lines):
-        y = 0.38
+        y, right = 0.38, self.L
         for i, t in enumerate(self.obj_texts):
             t._wrap_chars = None
             if i < len(lines) and y > -0.05:
@@ -536,10 +537,30 @@ class UI:
                     t.font = want
                 t.x, t.y = self.L + 0.03 + indent, y
                 y -= 0.034 * (body.count("\n") + 1)
+                right = max(right, t.x + t.width * t.scale_x)
             else:
                 t.text = ""
         if getattr(self, "hud_shade", None) is not None:
             self.hud_shade.scale_y = max(0.2, 0.5 - y + 0.06)
+        self.obj_box = (right, y)
+        self._place_bark()
+
+    def _place_bark(self):
+        """Chuck's line goes across the top; under the goals if it's too long to go beside them."""
+        w, h = self.bark_bg.scale_x, self.bark_bg.scale_y
+        right, bottom = self.obj_box
+        y = 0.34
+        if -w / 2 < right + 0.015 and y - h / 2 < 0.4 and bottom < y + h / 2:
+            y = min(y, bottom - h / 2 - 0.005)
+        self.bark.y = self.bark_bg.y = y
+
+    def _under_bark(self, top, w, h):
+        """Where a toast's top goes: `top`, or under Chuck's line if it's wide enough to run into it."""
+        b = self.bark_bg
+        if self.bark_t > 0 and self.R - 0.03 - w < b.scale_x / 2 + 0.015 and \
+                top - h < b.y + b.scale_y / 2 + 0.01 and top > b.y - b.scale_y / 2 - 0.01:
+            return b.y - b.scale_y / 2 - 0.012
+        return top
 
     def keys_changed(self):
         """A controller's been picked up or put down: every text that names a key says it the other way."""
@@ -591,6 +612,12 @@ class UI:
         self.bark_bg.scale = (max(text_width(ln, 1.05) for ln in lines) + 0.06, 0.034 * len(lines) + 0.025)
         self.bark_bg.enabled = True
         self.bark_t = dur if dur else max(2.5, 1.2 + len(text) * 0.05)
+        self._place_bark()
+        top = self.toast_top
+        for e, _, th, tw in self.toasts:        # (moved at once: sliding there, they'd cross it)
+            top = self._under_bark(top, tw, th)
+            e.y = min(e.y, top - th / 2)
+            top -= th + 0.012
 
     def toast(self, text, icon=None, col=None):
         """A note in the top-right corner, its box sized to the text (wrapped onto a second line if it's long)."""
@@ -603,13 +630,16 @@ class UI:
         tw = max(text_width(ln) for ln in text.split("\n"))
         w = tw + 2 * pad + icon_w
         h = 0.05 + (lines - 1) * 0.027
-        top = self.toast_top - sum(t[2] + 0.012 for t in self.toasts)
+        top = self.toast_top
+        for t in self.toasts:
+            top = self._under_bark(top, t[3], t[2]) - t[2] - 0.012
+        top = self._under_bark(top, w, h)
         e = Entity(parent=self.toast_root, position=(self.R - 0.03, top - h / 2))
         Entity(parent=e, model=Quad(radius=0.3 * 0.05 / h, aspect=w / h), color=PANEL, scale=(w, h), origin=(0.5, 0))
         if icon_w:
             Entity(parent=e, model="quad", texture=tex("icon_" + icon), scale=0.045, x=-w + pad + 0.022, z=-0.01)
         txt(e, text, -w + pad + icon_w, 0.0, 1.0, col or CREAM, origin=(-0.5, 0))
-        self.toasts.append([e, 3.5, h])
+        self.toasts.append([e, 3.5, h, w])
 
     def relayout(self):
         """The window changed shape (fullscreen toggle, resize): move everything pinned to the left or right edge."""
@@ -1836,6 +1866,7 @@ class UI:
         for i, t in enumerate(self.toasts):
             t[1] -= dt
             e = t[0]
+            top = self._under_bark(top, t[3], t[2])
             e.y += ((top - t[2] / 2) - e.y) * min(1, dt * 8)
             top -= t[2] + 0.012
             if t[1] <= 0:

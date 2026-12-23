@@ -268,7 +268,7 @@ class CoatLevel(OwnLevel):
     LINES = COAT_LINES
     BOOST = PEG
     # in the far corner of his living room; behind the house; and by the drive, half way up
-    CLOVERS = [(46.5, 33.5), (52.0, 53.0), (-3.2, 52.0)]
+    CLOVERS = [(46.0, 33.25), (52.0, 53.0), (-3.2, 52.0)]
     TALK = {
         # under the bathroom window
         "moomaw": dict(at=(66.4, 51.0, 95.0), say=[

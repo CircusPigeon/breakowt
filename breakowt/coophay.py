@@ -200,7 +200,7 @@ class HayRun(OwnLevel):
     RUN_REACH = 22.0
     LINES = HAY_LINES
     # in the stall by the ladder; under the loft's far corner; and out on the drive, between two rows of churns
-    CLOVERS = [(13.5, 11.0), (28.0, 8.0), (-1.5, 53.5)]
+    CLOVERS = [(13.25, 9.75), (28.0, 8.0), (-1.5, 49.5)]
     # the two he's shut in with you
     TALK = {
         "cowpernicus": dict(at=(30.5, -5.5, 285.0), say=[

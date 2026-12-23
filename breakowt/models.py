@@ -498,6 +498,60 @@ def salad_bowl(mb):
         mb.sphere((r * math.cos(a), 0.205 - r * 0.22, r * math.sin(a)), 0.02, color=(0.2, 0.1, 0.09, 1), segs=6, rings=4)
 
 
+LINEN = (0.95, 0.94, 0.9, 1)
+
+
+def _ball(mb, pos, r, color, segs=18, rings=12, scale=(1, 1, 1), rot=(0, 0, 0), rect=None):
+    """A smooth ball or egg. rect: a patch of the atlas to cover it in, four times round, folded so no seam shows."""
+    mb.sphere(pos, r, color=color, segs=segs, rings=rings, scale=scale, rot=rot)
+    if rect is not None:
+        uv, (u0, v0, u1, v1) = mb.uv[-1], rect
+        fold = lambda t, n: np.abs((t * n + 1) % 2 - 1)         # noqa: E731
+        mb.uv[-1] = np.stack([u0 + fold(uv[:, 0], 4) * (u1 - u0), v0 + fold(uv[:, 1], 2) * (v1 - v0)], axis=1).astype(np.float32)
+        mb.mapped[-1] = True
+
+
+def _cloth(mb, grid, color, rect=WHITE):
+    """A sheet of cloth through a grid of points (rows running down it, columns left to right as you look at its outside),
+    seen from both sides."""
+    P = np.asarray(grid, dtype=np.float64)
+    R, C = P.shape[:2]
+    n = np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1))
+    n /= np.linalg.norm(n, axis=2, keepdims=True) + 1e-9
+    u0, v0, u1, v1 = rect
+    uv = [(u0 + (u1 - u0) * c / (C - 1), v1 - (v1 - v0) * r / (R - 1)) for r in range(R) for c in range(C)]
+    tris = [t for r in range(R - 1) for c in range(C - 1) for a in (r * C + c,) for t in ((a, a + C, a + C + 1), (a, a + C + 1, a + 1))]
+    mb._push(P.reshape(-1, 3), n.reshape(-1, 3), uv, color, tris)
+    mb._push(P.reshape(-1, 3), -n.reshape(-1, 3), uv, color, [t[::-1] for t in tris])
+
+
+def _band(mb, y, h, w, d, r, color, rect=WHITE):
+    """A band round something soft_box shaped (w by d, corners rounded by r), standing a little proud of it."""
+    ring = []
+    for i, (cx, cz) in enumerate(((1, 1), (1, -1), (-1, -1), (-1, 1))):
+        for k in range(6):
+            a = math.pi / 2 * (i + k / 5)
+            ring.append((cx * (w / 2 - r), cz * (d / 2 - r), math.sin(a), math.cos(a)))
+    ring.append(ring[0])
+    _cloth(mb, [[(x + nx * (r + o), y + t * h / 2, z + nz * (r + o)) for x, z, nx, nz in ring]
+                for t, o in ((1, -0.008), (0.8, 0.009), (-0.8, 0.009), (-1, -0.008))], color, rect)
+
+
+# over a shoulder: up his back, over the top and down his front, as (height, how far forward)
+STRAP = ((0.45, -0.226), (0.6, -0.226), (0.74, -0.222), (0.834, -0.197), (0.902, -0.129), (0.928, -0.035), (0.928, 0.035),
+         (0.902, 0.129), (0.834, 0.197), (0.76, 0.222), (0.7, 0.238))
+
+
+def _strap(mb, x, x_back, half, color, rect=WHITE, path=STRAP):
+    rows = []
+    for i, (y, z) in enumerate(path):
+        t = i / (len(path) - 1)
+        cx, d = x_back + (x - x_back) * min(1.0, t * 2), math.hypot(y - 0.72, z) or 1.0
+        dy, dz = (y - 0.72) / d * 0.02, z / d * 0.02            # its edges go down to the shirt
+        rows.append([(cx - half, y - dy, z - dz), (cx - half * 0.8, y, z), (cx + half * 0.8, y, z), (cx + half, y - dy, z - dz)])
+    _cloth(mb, rows, color, rect)
+
+
 class FarmerModel(Entity):
     def __init__(self, parent=None, outfit="day", **kw):
         super().__init__(parent=parent or scene, **kw)
@@ -530,94 +584,205 @@ class FarmerModel(Entity):
         for c in list(self.rig.children):
             c.parent = None
             c.remove_node()
-        C = self._colors()
+        C, o = self._colors(), self.outfit
+        shirt = dict(color=C["shirt"], uv_rect=C["shirt_uv"])
+        pants = dict(color=C["pants"], uv_rect=C["pants_uv"])
+        bare = o == "underwear"
         self.hips = Entity(parent=self.rig, position=(0, 0.95, 0))
-        tm = _mb()
-        # torso: overalls lower + shirt upper
-        tm.box((0, 0.28, 0), (0.58, 0.56, 0.38), color=C["pants"], uv_rect=C["pants_uv"])
-        tm.sphere((0, 0.3, 0.13), 0.34, color=C["belly"], segs=12, rings=8, scale=(1.0, 0.9, 0.85))
-        tm.box((0, 0.72, 0), (0.62, 0.38, 0.4), color=C["shirt"], uv_rect=C["shirt_uv"])
-        if self.outfit == "day":
-            tm.box((0, 0.6, 0.23), (0.36, 0.3, 0.06), color=(1, 1, 1, 1), uv_rect=uvr("denim", 0.02))
-            for sx in (-1, 1):
-                tm.box((sx * 0.15, 0.78, 0.2), (0.07, 0.4, 0.05), color=(1, 1, 1, 1), uv_rect=uvr("denim", 0.02))
-                tm.box((sx * 0.15, 0.7, 0.24), (0.06, 0.06, 0.03), color=BRASS, uv_rect=WHITE)
-        if self.outfit == "dale":
-            # the bib and the skirt of the apron, and its strings; the words are a picture on the front of it
-            W = (0.95, 0.94, 0.9, 1)
-            tm.box((0, 0.7, 0.2), (0.44, 0.42, 0.05), color=W, uv_rect=WHITE)
-            tm.box((0, 0.02, 0.23), (0.56, 0.5, 0.06), color=W, uv_rect=WHITE, rot=(-4, 0, 0))
-            tm.box((0, 0.3, 0), (0.6, 0.04, 0.4), color=W, uv_rect=WHITE)
-            for sx in (-1, 1):
-                tm.box((sx * 0.13, 0.9, 0.12), (0.03, 0.06, 0.22), color=W, uv_rect=WHITE)
-            am = MeshBuilder()
-            am.quad((0, 0.71, 0.23), (0.42, 0.42), rot=(0, 180, 0))
-            part(self.hips, am, texture="apron")
-        if C.get("briefs"):
-            tm.box((0, 0.08, 0.02), (0.6, 0.2, 0.42), color=(0.97, 0.97, 0.97, 1), uv_rect=WHITE)
-            tm.box((0, 0.17, 0.02), (0.61, 0.04, 0.43), color=(0.3, 0.4, 0.8, 1), uv_rect=WHITE)
+        tm = MeshBuilder()
+        self._torso(tm, C, shirt, pants)
         part(self.hips, tm)
-        self.legs = []
+        # legs that bend at the knee
+        self.legs, self.knees = [], []
         for sx in (-1, 1):
             pv = Entity(parent=self.hips, position=(sx * 0.15, 0.02, 0))
-            lm = _mb()
-            lm.box((0, -0.44, 0), (0.22, 0.86, 0.24), color=C["pants"], uv_rect=C["pants_uv"])
-            lm.box((0, -0.88, 0.06), (0.26, 0.18, 0.38), color=BOOT, uv_rect=WHITE)
+            lm = MeshBuilder()
+            lm.soft_box((0, -0.2, 0), (0.26, 0.54, 0.29), radius=0.12, **pants)
+            if bare:
+                lm.soft_box((0, -0.07, 0), (0.285, 0.2, 0.32), radius=0.1, color=LINEN, uv_rect=WHITE)      # (his briefs)
             part(pv, lm)
+            kn = Entity(parent=pv, position=(0, -0.44, 0))
+            sm = MeshBuilder()
+            sm.soft_box((0, -0.17, 0), (0.2, 0.44, 0.22) if bare else (0.225, 0.46, 0.245), radius=0.095, **pants)
+            self._foot(sm, o, sx)
+            part(kn, sm)
             self.legs.append(pv)
-        self.arms = []
+            self.knees.append(kn)
+        # arms that bend at the elbow, with hands on the ends of them
+        self.arms, self.elbows = [], []
         for sx in (-1, 1):
-            pv = Entity(parent=self.hips, position=(sx * 0.4, 0.84, 0))
-            am = _mb()
-            am.box((0, -0.3, 0), (0.17, 0.62, 0.18), color=C["shirt"] if self.outfit != "underwear" else SKIN,
-                   uv_rect=C["shirt_uv"] if self.outfit != "underwear" else WHITE)
-            am.sphere((0, -0.66, 0.02), 0.1, color=SKIN, segs=8, rings=6)
+            pv = Entity(parent=self.hips, position=(sx * 0.36, 0.84, 0))
+            am = MeshBuilder()
+            skin = dict(color=SKIN, uv_rect=WHITE)
+            r = 0.09 if bare else 0.106
+            am.soft_box((0, -0.18, 0), (r * 1.9, 0.36, r * 2), radius=0.088, **(skin if bare else shirt))
+            _ball(am, (0, -0.055, 0), r * 1.04, SKIN if bare else C["shirt"], scale=(1, 1.1, 1.02),
+                  rect=None if bare else C["shirt_uv"])
             part(pv, am)
+            el = Entity(parent=pv, position=(0, -0.32, 0))
+            fm = MeshBuilder()
+            if o in ("day", "dale"):
+                fm.soft_box((0, -0.03, 0), (0.195, 0.1, 0.205), radius=0.035, **shirt)          # sleeves rolled up
+                fm.soft_box((0, -0.16, 0), (0.125, 0.32, 0.135), radius=0.06, **skin)
+            elif bare:
+                fm.soft_box((0, -0.14, 0), (0.13, 0.36, 0.14), radius=0.06, **skin)
+            else:
+                fm.soft_box((0, -0.12, 0), (0.18, 0.36, 0.19), radius=0.08, **shirt)
+                _band(fm, -0.275, 0.05, 0.18, 0.19, 0.08, LINEN)
+            fm.soft_box((0, -0.335, 0.012), (0.085, 0.13, 0.125), radius=0.04, **skin)
+            fm.soft_box((-sx * 0.008, -0.41, 0.026), (0.075, 0.1, 0.115), radius=0.035, rot=(-14, 0, 0), **skin)
+            fm.soft_box((-sx * 0.045, -0.35, 0.07), (0.04, 0.1, 0.045), radius=0.019, rot=(-24, 0, -sx * 16), **skin)
+            part(el, fm)
             self.arms.append(pv)
-        self.hand_r = Entity(parent=self.arms[1], position=(0, -0.68, 0.06))
+            self.elbows.append(el)
+        self.hand_r = Entity(parent=self.elbows[1], position=(0, -0.36, 0.06))
         self.head = Entity(parent=self.hips, position=(0, 0.92, 0))
-        hm = _mb()
-        MK = makeover_on()
-        # finer spheres with the makeover, so where the hair meets the face it's a clean line, not a jagged one
-        hs, hr = (20, 14) if MK else (12, 9)
-        hm.box((0, 0.04, 0), (0.18, 0.1, 0.18), color=SKIN, uv_rect=WHITE)
-        hm.sphere((0, 0.26, 0.0), 0.2, color=SKIN, segs=hs, rings=hr, scale=(0.95, 1.15, 1.0))
-        hm.sphere((0, 0.24, 0.2), 0.065, color=(0.93, 0.55, 0.5, 1), segs=8, rings=5)
-        # what's left of his hair, round the back and sides
-        hm.sphere((0, 0.22, -0.04), 0.2, color=(0.42, 0.33, 0.25, 1), segs=hs, rings=hr - 1, scale=(1.0, 0.75, 0.95))
-        # huge mustache
-        if MK:
-            # two halves that sweep back round the face (one straight bar floated in front of the cheeks)
-            for sx in (-1, 1):
-                hm.box((sx * 0.075, 0.16, 0.175), (0.17, 0.08, 0.08), color=MUSTACHE, uv_rect=WHITE,
-                       rot=(0, sx * 28, 0))
-                hm.box((sx * 0.148, 0.115, 0.115), (0.07, 0.13, 0.07), color=MUSTACHE, uv_rect=WHITE,
-                       rot=(0, sx * 35, sx * 12))
-        else:
-            hm.box((0, 0.16, 0.2), (0.34, 0.08, 0.08), color=MUSTACHE, uv_rect=WHITE)
-            for sx in (-1, 1):
-                hm.box((sx * 0.19, 0.11, 0.18), (0.08, 0.14, 0.07), color=MUSTACHE, uv_rect=WHITE,
-                       rot=(0, 0, sx * 15))
-        for sx in (-1, 1):
-            hm.sphere((sx * 0.075, 0.32, 0.18), 0.03, color=PUPIL, segs=6, rings=4)
-            hm.box((sx * 0.08, 0.38, 0.18), (0.1, 0.03, 0.03), color=MUSTACHE, uv_rect=WHITE, rot=(0, 0, -sx * 12))
-            hm.sphere((sx * 0.2, 0.26, 0.0), 0.05, color=SKIN, segs=6, rings=4, scale=(0.5, 1, 1))
-        if C["hat"] == "straw":
-            # hat band (the straw itself is a separate part below, with the straw texture)
-            hm.cylinder((0, 0.45, 0), 0.228, 0.05, color=C.get("band", RED), segs=12)
-        elif C["hat"] == "nightcap":
-            hm.cylinder((0, 0.38, 0), 0.21, 0.35, color=(0.9, 0.3, 0.3, 1), segs=10, radius_top=0.04, rot=(-20, 0, 0))
-            hm.sphere((0, 0.72, -0.13), 0.06, color=(1, 1, 1, 1), segs=6, rings=4)
-        # use straw texture on hat via separate part
-        part(self.head, hm)
-        if C["hat"] == "straw":
-            sm = _mb()
-            sm.cylinder((0, 0.42, 0), 0.42, 0.03, color=(1, 1, 1, 1), segs=16, uv_density=2)
-            sm.cylinder((0, 0.44, 0), 0.22, 0.2, color=(1, 1, 1, 1), segs=12, radius_top=0.2, uv_density=2)
-            part(self.head, sm, texture="straw")
+        self._face(C)
         self.tool = None
         if self.tool_name:
             self.set_tool(self.tool_name)
+
+    def _torso(self, tm, C, shirt, pants):
+        o = self.outfit
+        W = dict(color=LINEN, uv_rect=WHITE)
+        skin = dict(color=SKIN, uv_rect=WHITE)
+        tm.soft_box((0, 0.1, 0), (0.56, 0.36, 0.42), radius=0.17, **(W if o == "underwear" else pants))
+        # sloping shoulders, for the arms to come out of
+        _ball(tm, (0, 0.79, 0), 0.3, SKIN if o == "underwear" else C["shirt"], scale=(1.28, 0.42, 0.6), segs=24,
+              rect=None if o == "underwear" else C["shirt_uv"])
+        if o == "underwear":
+            # a vest that was the right size once: tucked in at the back, and given up on at the front
+            tm.soft_box((0, 0.7, 0), (0.62, 0.42, 0.38), radius=0.17, **skin)
+            _ball(tm, (0, 0.28, 0.1), 0.345, SKIN, segs=26, rings=18, scale=(1.02, 0.86, 0.9))
+            _ball(tm, (0, 0.385, 0.085), 0.352, LINEN, segs=26, rings=18, scale=(1.02, 0.86, 0.92))
+            tm.soft_box((0, 0.4, -0.05), (0.6, 0.66, 0.37), radius=0.16, **W)
+            tm.soft_box((0, 0.58, 0.01), (0.53, 0.36, 0.415), radius=0.15, **W)
+            for sx in (-1, 1):
+                _strap(tm, sx * 0.15, sx * 0.15, 0.04, LINEN)
+            _ball(tm, (0, 0.135, 0.372), 0.017, (0.6, 0.38, 0.32, 1), segs=8, rings=5)
+            _band(tm, 0.05, 0.055, 0.565, 0.425, 0.17, (0.3, 0.4, 0.8, 1))
+            return
+        tm.soft_box((0, 0.68, 0), (0.62, 0.46, 0.41), radius=0.17, **shirt)
+        for sx in (-1, 1):                              # the collar
+            tm.soft_box((sx * 0.075, 0.895, 0.115), (0.15, 0.035, 0.11), radius=0.015, rot=(28, sx * 24, -sx * 16), **shirt)
+        if o == "day":
+            denim = dict(color=(1, 1, 1, 1), uv_rect=uvr("denim", 0.02))
+            pale = dict(color=(1.25, 1.25, 1.2, 1), uv_rect=uvr("denim", 0.02))
+            _ball(tm, (0, 0.31, 0.095), 0.355, (1, 1, 1, 1), scale=(1.0, 0.93, 0.92), rect=uvr("denim", 0.02))
+            tm.soft_box((0, 0.6, 0.262), (0.38, 0.33, 0.06), radius=0.028, rot=(-24, 0, 0), **denim)
+            tm.soft_box((0, 0.6, 0.29), (0.19, 0.15, 0.03), radius=0.013, rot=(-24, 0, 0), **pale)          # the bib pocket
+            tm.box((0, 0.665, 0.279), (0.19, 0.012, 0.03), color=(0.75, 0.55, 0.25, 1), uv_rect=WHITE, rot=(-24, 0, 0))
+            for sx in (-1, 1):
+                _strap(tm, sx * 0.155, sx * 0.05, 0.04, (1, 1, 1, 1), uvr("denim", 0.3))
+                _ball(tm, (sx * 0.155, 0.725, 0.243), 0.03, BRASS, segs=10, rings=6, scale=(1, 1, 0.6))
+                _ball(tm, (sx * 0.3, 0.24, 0.06), 0.022, BRASS, segs=8, rings=5, scale=(0.6, 1, 1))
+                tm.soft_box((sx * 0.13, 0.165, -0.207), (0.15, 0.14, 0.035), radius=0.015, rot=(-4, 0, 0), **pale)      # back pockets
+            # a handkerchief, poking up out of one of them. (Hanging down, it was a tail when he sat.)
+            for x, y, a in ((0.115, 0.245, 14), (0.15, 0.25, -12)):
+                tm.soft_box((x, y, -0.218), (0.05, 0.075, 0.022), radius=0.01, rot=(-6, 0, a), color=(0.78, 0.16, 0.14, 1), uv_rect=WHITE)
+        elif o == "dale":
+            _ball(tm, (0, 0.31, 0.085), 0.345, C["pants"], scale=(1.0, 0.93, 0.9))
+            # the apron: one cloth from the bib to the hem, over the belly. (height, half its width, how far out in the
+            # middle and at the edges)
+            rows = ((0.875, 0.2, 0.236, 0.222), (0.74, 0.215, 0.25, 0.226), (0.64, 0.235, 0.28, 0.24), (0.53, 0.27, 0.352, 0.25),
+                    (0.42, 0.3, 0.408, 0.25), (0.31, 0.315, 0.428, 0.245), (0.18, 0.315, 0.424, 0.235), (0.05, 0.305, 0.4, 0.24),
+                    (-0.1, 0.3, 0.375, 0.26), (-0.3, 0.31, 0.36, 0.28))
+            _cloth(tm, [[(w * k / 6, y, ze + (zf - ze) * math.sqrt(1 - (0.97 * k / 6) ** 2)) for k in range(-6, 7)]
+                        for y, w, zf, ze in rows], LINEN)
+            for sx in (-1, 1):
+                _strap(tm, sx * 0.17, sx * 0.09, 0.02, LINEN, path=STRAP[3:9])
+                # the strings, round to the back, tied in a bow
+                _cloth(tm, [[(sx * x, y, z) for x, z in ((0.31, 0.26), (0.355, 0.1), (0.35, -0.02), (0.25, -0.19), (0.0, -0.243))[::sx]]
+                            for y in (0.345, 0.31)], LINEN)
+                tm.soft_box((sx * 0.07, 0.29, -0.25), (0.13, 0.06, 0.03), radius=0.013, rot=(0, 0, sx * 24), **W)
+            am = MeshBuilder()
+            am.quad((0, 0.7, 0.272), (0.38, 0.38), rot=(9, 180, 0))
+            part(self.hips, am, texture="apron")
+        else:
+            _ball(tm, (0, 0.32, 0.09), 0.35, C["belly"], scale=(1.0, 0.95, 0.9))
+            for y, z in ((0.76, 0.21), (0.6, 0.325), (0.44, 0.392), (0.28, 0.41)):
+                _ball(tm, (0, y, z), 0.02, LINEN, segs=8, rings=5)
+
+    @staticmethod
+    def _foot(sm, o, sx):
+        if o == "underwear":            # odd socks: he dressed in the dark, or he was in the bath
+            sock = (0.86, 0.85, 0.8, 1)
+            sm.soft_box((0, -0.36, 0), (0.205, 0.26, 0.22), radius=0.09, color=sock, uv_rect=WHITE)
+            for y in (-0.275, -0.325):
+                _band(sm, y, 0.026, 0.205, 0.22, 0.09, (0.75, 0.2, 0.16, 1) if sx < 0 else (0.2, 0.4, 0.68, 1))
+            sm.soft_box((0, -0.465, 0.075), (0.19, 0.125, 0.35), radius=0.058, color=sock, uv_rect=WHITE)
+            return
+        if o == "pajamas":
+            slip = (0.62, 0.2, 0.18, 1)
+            sm.soft_box((0, -0.4, 0), (0.24, 0.05, 0.26), radius=0.022, color=LINEN, uv_rect=WHITE)
+            sm.soft_box((0, -0.45, 0.075), (0.215, 0.14, 0.38), radius=0.06, color=slip, uv_rect=WHITE)
+            sm.box((0, -0.518, 0.075), (0.165, 0.024, 0.32), color=(0.3, 0.2, 0.15, 1), uv_rect=WHITE)
+            _ball(sm, (0, -0.37, 0.19), 0.04, LINEN, segs=8, rings=6)
+            return
+        cuff = dict(color=(1.35, 1.35, 1.3, 1), uv_rect=uvr("denim", 0.02)) if o == "day" else \
+            dict(color=(0.5, 0.41, 0.27, 1), uv_rect=WHITE)
+        sm.soft_box((0, -0.34, 0), (0.245, 0.085, 0.265), radius=0.035, **cuff)
+        if o == "day" and sx > 0:       # a knee he's been through, and what he had to mend it with
+            sm.soft_box((0, -0.03, 0.108), (0.16, 0.17, 0.04), radius=0.017, rot=(0, 0, 6), color=(1, 1, 1, 1), uv_rect=uvr("plaid", 0.02))
+        dark = (BOOT[0] * 0.55, BOOT[1] * 0.55, BOOT[2] * 0.55, 1)
+        sm.soft_box((0, -0.41, -0.005), (0.19, 0.16, 0.215), radius=0.06, color=BOOT, uv_rect=WHITE)
+        sm.soft_box((0, -0.452, 0.085), (0.215, 0.125, 0.36), radius=0.058, color=BOOT, uv_rect=WHITE)
+        _ball(sm, (0, -0.45, 0.19), 0.105, (BOOT[0] * 1.15, BOOT[1] * 1.15, BOOT[2] * 1.15, 1), segs=12, rings=8, scale=(1.02, 0.62, 0.85))
+        sm.soft_box((0, -0.512, 0.085), (0.196, 0.036, 0.35), radius=0.017, color=dark, uv_rect=WHITE)
+        for z in (0.045, 0.085, 0.125):
+            sm.box((0, -0.385 - (z - 0.045) * 0.35, z), (0.11, 0.012, 0.014), color=(0.8, 0.72, 0.5, 1), uv_rect=WHITE)
+
+    def _face(self, C):
+        """Narrow eyes, a drinker's nose, three days of stubble, and a moustache he's prouder of than the farm."""
+        o = self.outfit
+        lid, blush = (0.86, 0.65, 0.54, 1), (0.95, 0.6, 0.52, 1)
+        hm = MeshBuilder()
+        hm.cylinder((0, -0.06, 0), 0.105, 0.14, color=lid, segs=14)
+        _ball(hm, (0, 0.26, 0.0), 0.2, SKIN, segs=22, rings=15, scale=(0.95, 1.12, 1.0))
+        _ball(hm, (0, 0.15, 0.03), 0.172, SKIN, segs=20, rings=13, scale=(1.08, 0.78, 1.0))
+        _ball(hm, (0, 0.132, 0.034), 0.172, (0.8, 0.63, 0.53, 1), segs=20, rings=13, scale=(1.06, 0.74, 1.0))       # stubble
+        _ball(hm, (0, 0.045, 0.045), 0.12, SKIN, segs=16, rings=10, scale=(1.1, 0.55, 1.0))                        # his other chin
+        # what's left of his hair, round the back and sides
+        hair = (0.42, 0.3, 0.2, 1)
+        _ball(hm, (0, 0.235, -0.04), 0.2, hair, segs=20, rings=13, scale=(1.0, 0.75, 0.96))
+        for sx in (-1, 1):
+            _ball(hm, (sx * 0.17, 0.245, 0.05), 0.062, hair, segs=12, rings=9, scale=(0.36, 1.35, 0.6))
+            _ball(hm, (sx * 0.2, 0.245, -0.005), 0.056, SKIN, segs=12, rings=8, scale=(0.5, 1.05, 0.8))
+            _ball(hm, (sx * 0.216, 0.245, 0.006), 0.034, blush, segs=10, rings=6, scale=(0.4, 1, 0.75))
+            _ball(hm, (sx * 0.118, 0.217, 0.138), 0.05, blush, segs=14, rings=9, scale=(1, 0.8, 0.34), rot=(0, sx * 38, 0))
+            # eyes: whites, a pupil in each, and a heavy lid coming down over the lot
+            _ball(hm, (sx * 0.074, 0.3, 0.157), 0.043, EYEW, segs=14, rings=9, scale=(1.05, 1, 0.75))
+            _ball(hm, (sx * 0.068, 0.293, 0.183), 0.0185, PUPIL, segs=10, rings=7, scale=(1, 1.05, 0.55))
+            hm.sphere((sx * 0.074, 0.302, 0.157), 0.0475, color=lid, segs=14, rings=6, scale=(1.05, 1.0, 0.78), rot=(8, 0, -sx * 14), dome=True)
+            hm.soft_box((sx * 0.08, 0.367, 0.168), (0.115, 0.036, 0.05), radius=0.017, color=MUSTACHE, uv_rect=WHITE,
+                        rot=(0, sx * 20, sx * 14))
+            _ball(hm, (sx * 0.036, 0.214, 0.198), 0.03, (0.93, 0.57, 0.5, 1), segs=10, rings=7)
+            # the moustache: out from under the nose, down, and up again at the ends
+            for x, y, z, r, sc, rot in ((0.058, 0.166, 0.196, 0.062, (1.3, 0.72, 0.72), (0, sx * 20, sx * -16)),
+                                        (0.128, 0.137, 0.158, 0.05, (1.3, 0.72, 0.75), (0, sx * 42, sx * -24)),
+                                        (0.178, 0.135, 0.112, 0.03, (1.2, 0.75, 0.8), (0, sx * 55, sx * 22)),
+                                        (0.2, 0.16, 0.098, 0.018, (0.9, 1.3, 0.9), (0, 0, sx * -20))):
+                _ball(hm, (sx * x, y, z), r, MUSTACHE, segs=14, rings=9, scale=sc, rot=rot)
+        _ball(hm, (0, 0.24, 0.214), 0.06, (0.93, 0.53, 0.47, 1), segs=14, rings=10, scale=(1, 0.95, 1))
+        _ball(hm, (0, 0.1, 0.183), 0.04, (0.76, 0.45, 0.4, 1), segs=12, rings=7, scale=(1.4, 0.42, 0.6))
+        if o == "day":                  # something to chew
+            hm.cylinder((0.045, 0.108, 0.2), 0.006, 0.24, color=(0.86, 0.74, 0.36, 1), segs=6, rot=(62, 34, 0))
+            _ball(hm, (0.17, 0.225, 0.385), 0.018, (0.9, 0.78, 0.4, 1), segs=8, rings=6, scale=(0.8, 0.8, 2.2), rot=(-26, 34, 0))
+        if C["hat"] == "nightcap":
+            red = (0.9, 0.3, 0.3, 1)
+            hm.cylinder((0, 0.372, 0), 0.232, 0.06, color=LINEN, segs=22, radius_top=0.216)
+            hm.cylinder((0, 0.41, 0), 0.208, 0.2, color=red, segs=18, radius_top=0.12, rot=(-12, 0, 0))
+            hm.cylinder((0, 0.6, -0.04), 0.122, 0.17, color=red, segs=14, radius_top=0.03, rot=(-62, 0, 0))
+            _ball(hm, (0, 0.67, -0.2), 0.055, LINEN, segs=12, rings=8)
+        else:
+            hm.cylinder((0, 0.435, 0), 0.231, 0.055, color=C.get("band", RED), segs=20, radius_top=0.226)
+        part(self.head, hm)
+        if C["hat"] == "straw":
+            sm = MeshBuilder()
+            sm.cylinder((0, 0.4, 0), 0.43, 0.035, color=(1, 1, 1, 1), segs=24, radius_top=0.24, uv_density=2)
+            sm.cylinder((0, 0.43, 0), 0.224, 0.155, color=(1, 1, 1, 1), segs=20, radius_top=0.198, uv_density=2)
+            sm.sphere((0, 0.585, 0), 0.198, color=(1, 1, 1, 1), segs=20, rings=6, scale=(1, 0.34, 1), dome=True, uv_density=2)
+            part(self.head, sm, texture="straw")
 
     def set_outfit(self, outfit):
         if outfit != self.outfit:
@@ -677,9 +842,11 @@ class FarmerModel(Entity):
         L, R = self.legs
         AL, AR = self.arms
         self.rig.rotation_x = 0
-        self.rig.y = 0
+        self.rig.y = self.rig.z = 0
         self.hips.rotation_z = 0
         self.head.rotation_x = 0
+        # knees and elbows: how far each is bent, left and right (a knee bends back, an elbow forward)
+        kn, eb = (4.0, 4.0), (12.0, 0.0 if self.tool_name else 12.0)
         if p in ("walk", "run") or speed > 0.1:
             rate = 5.5 if speed < 3 else 9.0
             self.phase += dt * rate * max(0.6, speed / 2.2)
@@ -694,6 +861,10 @@ class FarmerModel(Entity):
                 AR.rotation_x = s * a * 0.8
             self.hips.y = 0.95 + abs(math.cos(self.phase)) * 0.04
             self.hips.rotation_z = math.sin(self.phase) * 3
+            # the leg that's swinging forward picks its foot up
+            c, k, e = math.cos(self.phase), (38.0 if speed < 3 else 75.0) * min(1.0, speed / 1.5), 22.0 if speed < 3 else 75.0
+            kn = 5 + max(0.0, -c) * k, 5 + max(0.0, c) * k
+            eb = e, 0.0 if self.tool_name else e
         else:
             for lg in (L, R):
                 lg.rotation_x *= max(0, 1 - dt * 10)
@@ -709,6 +880,7 @@ class FarmerModel(Entity):
             elif p == "talk":
                 AR.rotation_x = -30 + math.sin(self.t * 6) * 20
                 AL.rotation_x = -10
+                eb = 15.0, 0.0 if self.tool_name else 45.0
                 self.head.rotation_x = math.sin(self.t * 9) * 6
             elif p == "look":
                 self.head.rotation_y = math.sin(self.pose_t * 1.8) * 60
@@ -747,14 +919,17 @@ class FarmerModel(Entity):
                 # flat on his back; "sleep_look": something woke him and his head turns on the pillow
                 self.rig.rotation_x = -88
                 self.rig.y = 0.8
+                kn = eb = (0.0, 0.0)
                 AL.rotation_x = AR.rotation_x = 0
                 if p == "sleep_look":
                     self.head.rotation_y = math.sin(self.pose_t * 1.6) * 45
             elif p in ("nap", "sit"):
                 # sitting in a chair; "nap" leans back with the head lolling
-                self.hips.y = 0.5
+                self.hips.y = 0.55
                 L.rotation_x = R.rotation_x = -85
-                self.rig.rotation_x = -14 if p == "nap" else 0
+                kn = 85.0, 85.0
+                self.rig.rotation_x = -10 if p == "nap" else 0
+                self.rig.z = 0.1 if p == "nap" else 0       # (leaning on the chair's back, not through it)
                 AL.rotation_x = AR.rotation_x = -25 if p == "nap" else -40
                 self.head.rotation_x = -22 + math.sin(self.t * 0.8) * 3 if p == "nap" else 0
             elif p == "hurt":
@@ -765,6 +940,7 @@ class FarmerModel(Entity):
                 AR.rotation_x = -160 + min(1, k) * 200
             elif p == "shrug":
                 AL.rotation_x = AR.rotation_x = -40
+                eb = 50.0, 50.0
                 self.hips.rotation_z = 0
             else:
                 # idle: arms hang with a slight sway in time with the breathing (visual only)
@@ -772,6 +948,11 @@ class FarmerModel(Entity):
                 AL.rotation_x += (sway - AL.rotation_x) * min(1, dt * 6)
                 AR.rotation_x += ((-20 if self.tool_name else -sway) - AR.rotation_x) * min(1, dt * 6)
                 self.head.rotation_y *= max(0, 1 - dt * 3)
+        if p in ("point", "lunge", "windup", "stuck", "fallen", "throw"):
+            eb = 0.0, 0.0
+        f = min(1.0, dt * 14)
+        for j, want in ((*zip(self.knees, kn), *zip(self.elbows, (-eb[0], -eb[1])))):
+            j.rotation_x += (want - j.rotation_x) * f
 
 
 # --------------------------------------------------------------------------

@@ -367,27 +367,23 @@ class MeshBuilder:
             segs, rings = max(5, (segs + 1) // 2), max(3, (rings + 1) // 2)
         R = rot_matrix(*rot)
         sc = np.array(scale, dtype=np.float64) * radius
-        verts, norms, uvs, tris = [], [], [], []
-        for r in range(rings + 1):
-            phi = (math.pi / 2 if dome else math.pi) * r / rings
-            for s in range(segs + 1):
-                th = 2 * math.pi * s / segs
-                p = np.array([math.sin(phi) * math.sin(th), math.cos(phi), math.sin(phi) * math.cos(th)])
-                verts.append(p * sc)
-                nn = p / np.where(sc == 0, 1, sc)
-                nn = nn / (np.linalg.norm(nn) + 1e-9)
-                norms.append(R @ nn)
-                if uv_density:
-                    uvs.append((s / segs * 2 * math.pi * radius * uv_density, r / rings * math.pi * radius * uv_density))
-                else:
-                    uvs.append((s / segs, 1 - r / rings))
-        verts = self._xf(verts, pos, R)
+        # a grid of points, rings down from the top by segs round
+        rr, ss = (x.ravel() for x in np.mgrid[0:rings + 1, 0:segs + 1])
+        phi, th = (math.pi / 2 if dome else math.pi) * rr / rings, 2 * math.pi * ss / segs
+        p = np.stack([np.sin(phi) * np.sin(th), np.cos(phi), np.sin(phi) * np.cos(th)], axis=1)
+        nn = p / np.where(sc == 0, 1, sc)
+        nn /= np.linalg.norm(nn, axis=1, keepdims=True) + 1e-9
+        norms = nn @ R.T
+        if uv_density:
+            uvs = np.stack([ss / segs * 2 * math.pi * radius * uv_density, rr / rings * math.pi * radius * uv_density], axis=1)
+        else:
+            uvs = np.stack([ss / segs, 1 - rr / rings], axis=1)
+        verts = self._xf(p * sc, pos, R)
         w = segs + 1
-        for r in range(rings):
-            for s in range(segs):
-                a = r * w + s
-                b = (r + 1) * w + s
-                tris += [(a, b, b + 1), (a, b + 1, a + 1)]
+        r, q = (x.ravel() for x in np.mgrid[0:rings, 0:segs])
+        a = r * w + q
+        b = a + w
+        tris = np.stack([a, b, b + 1, a, b + 1, a + 1], axis=1).reshape(-1, 3)
         self._push(verts, norms, uvs, color, tris, mapped=False)
         return self
 

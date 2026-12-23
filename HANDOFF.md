@@ -41,7 +41,7 @@ rounds below, newest first). This file tracks what the game is now.
 ### Round of Dec 23 (branch `coop-moodals-pad`, NOT merged: ask Ethan): two new co-op levels, a controller, Mac fonts
 Ethan: "Add the coop moo-dals to the same moodals page including best times ... and you can add controller support. Also,
 we had reports of a font issue on mac. Once all that is done you can add whatever new levels you want!" Then: was the car model ever
-improved (it had only been made bigger), and Moo-dals belong on the home screen.
+improved (it had only been made bigger), Moo-dals belong on the home screen, and "Can you improve chucks model while you are at it?"
 - **Moo-dals** are on the title screen now, with the count, and no longer in Settings. The page has a tab for the story and one
   for co-op, with your best time on every level (`cooptally.py`: each copy counts for its own player; solo times are kept apart).
 - **Controller** (`pad.py`): plug one in any time. Text on screen that names a key goes through `pad.PHRASES`, so new text must
@@ -57,6 +57,13 @@ improved (it had only been made bigger), and Moo-dals belong on the home screen.
   moving); a cow in a pile isn't where she says she is, so draw her after `RemoteCow.update` (`place_others`).
 - **The pickups and the cattle truck** (`models.pickup_model`, `cattle_truck_model`) are proper models, the same size as before. Chuck's
   sticker is the one the game always said was there; Dale's has a grill in the back.
+- **Chuck** (`models.FarmerModel`; Dale is him in an apron) is rebuilt: a face, hands, boots, knees and elbows (`self.knees`,
+  `self.elbows`; `animate` sets how far each bends in `kn` and `eb`). Same height, width and hand position, so doors, bed, bath and
+  tools still fit. His straps and Dale's apron are `_cloth`, laid over the body. Anything behind his hips has to sit flat on them:
+  the handkerchief hung down and was a tail when he sat ("Why does chuck have like a tail"). tools/chuckmodel.py checks him.
+- **Text at the top**: Chuck's line drops under the goals if it's too long to go beside them, and messages move under his line
+  (`ui._place_bark`, `_under_bark`). uicheck tries both; run it at 1200 800 as well (Ethan's screen is 3:2).
+- `MeshBuilder.sphere` does its sums all at once: the same points exactly, ten times quicker.
 - Checks: tools/haycheck.py and tools/coatcheck.py go rule by rule; coopcheck takes COOPCHECK_LEVEL and COOPCHECK_UNTIL (places in
   LEVELS). Run the unit tests **without** BREAKOWT_NET_LOCAL (three netfind tests are about the network) and the game checks with it.
 - PROTOCOL is 3: everyone in a co-op game needs this version.
