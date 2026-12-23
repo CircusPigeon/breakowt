@@ -321,6 +321,7 @@ class PortOpenerTests(unittest.TestCase):
 import sys, time
 sys.path.insert(0, {root!r})
 from breakowt import app, netfind
+from ursina import application       # as in the game, long since loaded: a slow Mac takes a second over it
 class Coop:
     def hang_up(self): op.close()
 class Game:
