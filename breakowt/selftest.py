@@ -52,6 +52,7 @@ def _steps(out, say):
     n = sum(1 for _ in assets.generation_steps())
     say(f"sounds and pictures ready ({n} steps)")
     fonts = assets.setup_fonts()
+    say("fonts: " + ", ".join(f"{role} {name}" for role, name in fonts.items()))
     if fonts.get("body"):
         Text.default_font = fonts["body"]
 

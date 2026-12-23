@@ -1,8 +1,10 @@
 """Every character the game's words use can be drawn in the fonts it picks, or is swapped for one that can. (Cooper
 Black, the titles' face on Windows, has no middle dot, so each day's card had an empty box in the middle of it.)"""
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -35,21 +37,21 @@ class TextTest(unittest.TestCase):
 
     def test_the_games_words_in_this_computers_fonts(self):
         from panda3d.core import DynamicTextFont, Filename
-        from breakowt.engine.assets import FONT_CHOICES, FONT_SEARCH
+        from breakowt.engine import assets
         from breakowt.ui import STAND_INS, drawable, font_has
         used = set()
         for f in (ROOT / "breakowt").glob("*.py"):
             if f.name != "texgen.py":           # (signs are painted by PIL, in fonts of their own)
                 used |= {c for c in f.read_text(encoding="utf-8") if ord(c) > 126}
         self.assertIn("\u00b7", used)
-        for role, names in FONT_CHOICES.items():
-            path = next((Path(d) / n for n in names for d in FONT_SEARCH if (Path(d) / n).exists()), None)
-            if path is None:
-                continue
-            font = DynamicTextFont(Filename.fromOsSpecific(str(path)), 0)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(assets, "FONT_DIR", Path(tmp)):
+            fonts = {role: DynamicTextFont(Filename.fromOsSpecific(str(Path(tmp) / f)), 0)
+                     for role, f in assets.setup_fonts().items()}
+        self.assertLessEqual({"ui", "body", "title", "hand", "mono"}, set(fonts))
+        for role, font in fonts.items():
             for c in used | set("".join(STAND_INS.values())):
                 bad = [x for x in drawable(c, font) if not font_has(font, x)]
-                self.assertFalse(bad, f"{path.name} ({role}) can't draw {c!r}")
+                self.assertFalse(bad, f"the {role} font can't draw {c!r}")
 
     def test_chuck_yells_about_what_he_throws(self):
         from breakowt.combat import BOSS_THROW

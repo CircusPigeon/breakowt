@@ -3,13 +3,15 @@ from __future__ import annotations
 
 import os
 import shutil
+import sys
 from pathlib import Path
+
+from . import fontfiles
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def _user_dir():
-    import sys
     if sys.platform == "darwin":
         # a Mac app that touches ~/Documents gets a permission prompt; Application Support is the usual home
         return Path.home() / "Library" / "Application Support" / "BREAKOWT"
@@ -33,18 +35,36 @@ SHOT_DIR = USER / "screenshots"
 
 _tex_cache: dict = {}
 
-# first one found wins. The first picks ship with Windows/Office; the last ones are the DejaVu set Linux has
+# The fonts come from the computer the game's on, the first one found in each list. One family for the words (warm,
+# round, very readable), a fat friendly slab for titles, and handwriting you can actually read for Chuck's notes.
+# A list per system: there used to be one for all of them, and a Mac, where impact.ttf finds Impact.ttf, stopped at
+# the Windows names halfway down, so every title was in Impact and everything else in Arial.
+# "File.ttc:Black" is that one face out of a collection (fontfiles.extract_face).
 FONT_CHOICES = {
-    # one family for the words (Candara: warm, round, very readable), a fat friendly face for titles, and
-    # handwriting you can actually read for Chuck's notes
-    "ui": ["Candarab.ttf", "seguisb.ttf", "segoeuib.ttf", "arialbd.ttf", "Trebuchet MS Bold.ttf", "Arial Bold.ttf", "DejaVuSans-Bold.ttf"],     # names, headers
-    "body": ["Candara.ttf", "segoeui.ttf", "arial.ttf", "Trebuchet MS.ttf", "Arial.ttf", "DejaVuSans.ttf"],
-    "title": ["COOPBL.TTF", "ROCKEB.TTF", "georgiab.ttf", "impact.ttf", "Cooper Black.ttf", "Georgia Bold.ttf", "DejaVuSerif-Bold.ttf",
-              "DejaVuSans-Bold.ttf"],                                                             # barnyard
-    "hand": ["segoepr.ttf", "Inkfree.ttf", "comic.ttf", "Bradley Hand Bold.ttf", "Comic Sans MS.ttf", "DejaVuSans.ttf"],                       # Chuck's notes
-    "mono": ["consola.ttf", "lucon.ttf", "cour.ttf", "Courier New.ttf", "DejaVuSansMono.ttf"],                      # ChuckOS
-    "serif": ["georgia.ttf", "pala.ttf", "times.ttf", "Georgia.ttf", "Times New Roman.ttf", "DejaVuSerif.ttf"],
-    "serif_i": ["georgiai.ttf", "palai.ttf", "timesi.ttf", "Georgia Italic.ttf", "Times New Roman Italic.ttf", "DejaVuSerif-Italic.ttf", "DejaVuSerif.ttf"],
+    "win32": {
+        "ui": ["Candarab.ttf", "seguisb.ttf", "segoeuib.ttf", "arialbd.ttf"],                    # names, headers
+        "body": ["Candara.ttf", "segoeui.ttf", "arial.ttf"],
+        "title": ["COOPBL.TTF", "ROCKEB.TTF", "georgiab.ttf", "impact.ttf"],                     # barnyard
+        "hand": ["segoepr.ttf", "Inkfree.ttf", "comic.ttf"],                                     # Chuck's notes
+        "mono": ["consola.ttf", "lucon.ttf", "cour.ttf"],                                        # ChuckOS
+        "serif": ["georgia.ttf", "pala.ttf", "times.ttf"],
+        "serif_i": ["georgiai.ttf", "palai.ttf", "timesi.ttf"],
+    },
+    "darwin": {
+        "ui": ["Seravek.ttc:Bold", "Trebuchet MS Bold.ttf", "Arial Bold.ttf"],
+        "body": ["Seravek.ttc:Regular", "Trebuchet MS.ttf", "Arial.ttf"],
+        "title": ["SuperClarendon.ttc:Black", "Rockwell.ttc:Bold", "Georgia Bold.ttf"],
+        "hand": ["Bradley Hand Bold.ttf", "Comic Sans MS.ttf"],
+        "mono": ["Menlo.ttc:Regular", "Courier New Bold.ttf", "Courier New.ttf"],
+        "serif": ["Georgia.ttf", "Times New Roman.ttf"],
+        "serif_i": ["Georgia Italic.ttf", "Times New Roman Italic.ttf"],
+    },
+    "linux": {
+        "ui": ["DejaVuSans-Bold.ttf"], "body": ["DejaVuSans.ttf"],
+        "title": ["DejaVuSerif-Bold.ttf", "DejaVuSans-Bold.ttf"],
+        "hand": ["DejaVuSans.ttf"], "mono": ["DejaVuSansMono.ttf"], "serif": ["DejaVuSerif.ttf"],
+        "serif_i": ["DejaVuSerif-Italic.ttf", "DejaVuSerif.ttf"],
+    },
 }
 FONT_SEARCH = [r"C:\Windows\Fonts", os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\Windows\Fonts"),
                "/usr/share/fonts/truetype/dejavu", "/Library/Fonts", "/System/Library/Fonts/Supplemental", "/System/Library/Fonts", os.path.expanduser("~/Library/Fonts")]
@@ -92,25 +112,37 @@ def generation_steps():
     yield "Done", 1.0
 
 
+def _bring_font(name):
+    """Copy one font from the system to the game's own font folder. Returns the copy's file name, or None."""
+    file, _, style = name.partition(":")
+    src = fontfiles.find(file, FONT_SEARCH)
+    if src is None:
+        return None
+    n = f"{Path(file).stem}-{style}.ttf" if style else file
+    dst = FONT_DIR / n
+    if dst.exists():
+        return n
+    try:
+        if style:
+            i = fontfiles.face_number(src, style)
+            if i is None:
+                return None
+            fontfiles.extract_face(src, i, dst)
+        else:
+            shutil.copyfile(src, dst)
+    except (OSError, ValueError, fontfiles.struct.error):
+        return None
+    return n
+
+
 def setup_fonts() -> dict:
     FONT_DIR.mkdir(parents=True, exist_ok=True)
     out = {}
-    for role, names in FONT_CHOICES.items():
+    for role, names in FONT_CHOICES.get(sys.platform, FONT_CHOICES["linux"]).items():
         for n in names:
-            src = None
-            for d in FONT_SEARCH:
-                p = os.path.join(d, n)
-                if os.path.exists(p):
-                    src = p
-                    break
-            if src:
-                dst = FONT_DIR / n
-                if not dst.exists():
-                    try:
-                        shutil.copyfile(src, dst)
-                    except OSError:
-                        continue
-                out[role] = n
+            copied = _bring_font(n)
+            if copied:
+                out[role] = copied
                 break
     try:
         # Ursina rasterises glyphs at 54 px per unit by default, which is soft on a tall (or high-DPI) window
