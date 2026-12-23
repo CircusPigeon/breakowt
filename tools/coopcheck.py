@@ -982,7 +982,168 @@ class Bot:
                 yield from self.walk(0.0, coophay.OUT_Z + 2.0, direct=True)
         yield from self.wait_until(gone, 40, "the level to end")
 
-    PLANS = (level1, level2, level3, level4, level_hay)
+    # ---------------------------------------------------------------- Tall, Dark and Bovine
+    COAT_ROAD = [(56.0, 27.0), (55.0, 23.5), (40.0, 21.5), (16.0, 22.5), (4.0, 30.0), (0.0, 42.0), (0.0, 76.0), (0.0, 84.8)]
+
+    def hush_walk(self, x, z, **kw):
+        """Through Chuck's house: walk while he sings, and stand still while he listens."""
+        from ursina import held_keys
+        own = self.c._own()
+        for _ in self.walk(x, z, **kw):
+            while own._listening(self.gs()) and self.gs().get("ph") == "play":
+                held_keys["w"] = 0
+                self.last_pos = (self.g.player.x, self.g.player.z)
+                yield
+            yield
+
+    def level_coat(self):
+        from breakowt import coopcoat as cc
+        from breakowt.cooplevel import CALL_KEYS
+        gs, p, g = self.gs, self.g.player, self.g
+        own = self.c._own()
+        lv = gs().get("lv")
+        gone = lambda: gs().get("lv") != lv or gs().get("ph") != "play"
+        host = self.role == "host"
+        keyfor = {v: k for k, v in CALL_KEYS.items() if len(k) == 1}
+        legs = not host             # the guest does the walking, and the host's the one on top
+        inside = [(66.0, 41.0), (49.0, 41.0), (49.0, 38.0)]
+        if own.place_i is None and not gs().get("co"):
+            if legs:
+                if p.x > 68.0:
+                    yield from self.walk(70.0, 41.0, tol=0.6)
+                if not gs().get("bo"):
+                    yield from self.hush_walk(64.6, 41.0, direct=True, tol=0.6)
+                    g.input("e")
+                    yield from self.wait_until(lambda: gs().get("bo"), 5, "the boots")
+                    self.say("got his boots")
+                yield from self.hush_walk(56.0, 32.5, route=[q for q in inside if q[0] < p.x], direct=True, tol=0.5)
+                self.shot("c_pegs", face=cc.PEG)
+                yield from self.wait_until(lambda: gone() or own.place_i == 0, 120, "her to climb up")
+            else:
+                yield from self.wait_until(lambda: gone() or gs().get("bo"), 60, "the boots to go")
+                if p.x > 68.0:
+                    yield from self.walk(70.0, 41.0, tol=0.6)
+                yield from self.hush_walk(54.3, 33.6, route=[q for q in inside if q[0] < p.x], direct=True, tol=0.5)
+                yield from self.wait_until(lambda: gone() or math.hypot(self.other()["x"] - 56.0, self.other()["z"] - 32.5) < 1.0,
+                                           60, "her under the peg")
+                yield from self.frames(6)
+                g.input("e")
+                yield from self.wait_until(lambda: gone() or own.place_i == 1, 5, "a leg up")
+                yield from self.frames(6)
+                g.input("e")
+                yield from self.wait_until(lambda: gone() or gs().get("co"), 5, "the coat")
+                self.say("in his coat")
+        elif own.place_i is None and not legs:              # they'd come apart somewhere: back together
+            o = self.other()
+            yield from self.walk(o["x"] + 1.4, o["z"], tol=0.9)
+            g.input("e")
+            yield from self.frames(20)
+        if legs:
+            yield from self._coat_legs(own, gone, keyfor)
+        else:
+            yield from self._coat_eyes(own, gone, keyfor)
+
+    def _coat_legs(self, own, gone, keyfor):
+        gs, p, g = self.gs, self.g.player, self.g
+        yield from self.wait_until(lambda: gone() or gs().get("co"), 30, "the coat")
+        for _ in range(10):
+            yield
+        if "coat_legs" not in self.taken:
+            self.taken.add("coat_legs")
+            self.shot("c_inside")
+        calls = lambda: ((self.other() or {}).get("cl") or [0, 0])
+        heard = calls()[0]
+
+        def busy():
+            """Anything but walking: copying Chuck, or kicking out a number for Dale."""
+            nonlocal heard
+            if own._copying(gs()):
+                n, code = calls()
+                if n != heard and code in keyfor:
+                    heard = n
+                    g.input(keyfor[code])
+                return True
+            return gs().get("dl", [0])[0] == 1
+        while not gone() and own.place_i == 0 and gs().get("dl", [0])[0] != 1:
+            road = [q for q in self.COAT_ROAD if not (abs(p.z - q[1]) < 1.6 and abs(p.x - q[0]) < 1.6)]
+            near = min(range(len(self.COAT_ROAD)), key=lambda i: math.hypot(self.COAT_ROAD[i][0] - p.x, self.COAT_ROAD[i][1] - p.z))
+            road = self.COAT_ROAD[near:] if p.z < 29.0 or p.x < 40.0 else [(56.0, 31.2)] + self.COAT_ROAD
+            it = self.walk(*road[-1], route=road[:-1], direct=True, tol=1.0, timeout=200)
+            for _ in it:
+                if busy():
+                    it.close()
+                    break
+                yield
+            while not gone() and busy() and gs().get("dl", [0])[0] != 1:
+                yield
+            yield
+        while not gone() and own.place_i == 0 and gs().get("dl", [0])[0] == 1:
+            n, code = calls()
+            q = gs()["dl"][1]
+            if q >= 0 and n != heard:
+                heard = n
+                topic = next(i for i, (c, _) in enumerate(self._topics()) if c == code)
+                if "coat_note" not in self.taken:
+                    self.taken.add("coat_note")
+                    yield from self.frames(5)
+                    self.shot("c_note")
+                    self.say("felt", own.sign.big.text if own.sign is not None else "NOTHING: her stamp never came")
+                    assert own.sign is not None, "a stamp wasn't felt"
+                for _ in range(gs()["fa"][topic]):
+                    g.input("space")
+                    yield from self.frames(5)
+            yield
+        if not gone() and gs().get("dl", [0])[0] == 2:
+            yield from self.walk(0.0, 92.5, direct=True)
+        yield from self.wait_until(gone, 30, "the level to end")
+
+    @staticmethod
+    def _topics():
+        from breakowt.coopcoat import TOPICS
+        return TOPICS
+
+    def _coat_eyes(self, own, gone, keyfor):
+        """On top: call what Chuck does, and what Dale's asking about."""
+        gs, p, g = self.gs, self.g.player, self.g
+        told, asked, still, kicks = None, None, 0.0, 0
+        while not gone() and own.place_i is not None:
+            m = self.c.st.get("mi")
+            if m and m["s"] >= 2:
+                ch = self.c.chuck
+                p.yaw = math.degrees(math.atan2(ch.x - p.x, ch.z - p.z))
+                p.pitch = 8
+                if m["s"] == 3 and told != (m["n"], m["odd"]) and m["t"] > 0.5:
+                    told = (m["n"], m["odd"])
+                    if "coat_mirror" not in self.taken:
+                        self.taken.add("coat_mirror")
+                        self.shot("c_mirror")
+                        r = math.radians(m["yaw"])
+                        mx, mz = (ch.x + p.x) / 2, (ch.z + p.z) / 2
+                        self.overview("c_mirror_side", (mx + math.cos(r) * 4.6, 1.9, mz - math.sin(r) * 4.6), (mx, 1.35, mz))
+                    g.input(keyfor[m["code"]])
+            dl = gs().get("dl") or [0, -1, 0, 0]
+            if dl[0] == 1 and dl[1] >= 0:
+                if asked != dl[3]:
+                    asked, still, kicks = dl[3], 0.0, 0
+                    self.say("Dale's asking about", self._topics()[dl[1]][1])
+                    if "coat_dale" not in self.taken:
+                        self.taken.add("coat_dale")
+                        p.yaw, p.pitch = 38.0, 6
+                        yield from self.frames(4)
+                        self.shot("c_dale")
+                    g.input(keyfor[self._topics()[dl[1]][0]])
+                still = still + DT if dl[2] == kicks and kicks else 0.0
+                kicks = dl[2]
+                if still > 1.2:
+                    g.input("e")
+                    still = 0.0
+                    yield from self.frames(12)
+                    asked = None if (gs().get("dl") or [0, 0, 0, 0])[3] == dl[3] else dl[3]
+            yield
+        if not gone():
+            self.say("off her back")
+
+    PLANS = (level1, level2, level3, level4, level_hay, level_coat)
 
 
 class Pace:

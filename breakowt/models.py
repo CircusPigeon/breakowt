@@ -871,47 +871,177 @@ def tractor_model(parent=None, **kw):
 # it looked like a toy he couldn't fold himself into. Built the same, then scaled up as a whole: cab roof 2.5 m,
 # 6 m long, 2.5 m wide.
 PICKUP_SCALE = 1.3
+CHROME, TYRE, GLASS, SHINE = (0.74, 0.76, 0.8, 1), (0.1, 0.1, 0.105, 1), (0.17, 0.24, 0.3, 1), (0.4, 0.52, 0.6, 1)
 
 
-def pickup_model(parent=None, color_=(0.7, 0.12, 0.1, 1), **kw):
+def _wheel(mb, x, y, z, r, w, hub):
+    """A road wheel at the side of something (x < 0: the left), its middle at (x, y, z): tyre, rim and hub cap."""
+    s = 1 if x > 0 else -1
+    rot = (0, 0, -90 * s)           # (a cylinder stands on its foot: tip it over to point out of that side)
+    mb.cylinder((x - s * w / 2, y, z), r, w, color=TYRE, segs=20, rot=rot)
+    mb.cylinder((x + s * w / 2, y, z), r * 0.66, 0.012, color=(0.2, 0.2, 0.21, 1), segs=18, rot=rot)
+    mb.cylinder((x + s * w / 2, y, z), r * 0.56, 0.03, color=hub, segs=16, rot=rot, radius_top=r * 0.46)
+    mb.sphere((x + s * (w / 2 + 0.03), y, z), r * 0.2, color=CHROME, segs=10, rings=6, scale=(0.45, 1, 1))
+
+
+def _cab_top(mb, body, y0, y1, bottom, top):
+    """The windowed half of a cab: narrower at the roof, painted, with dark glass let into all four sides.
+    bottom, top: (half width, back z, front z) at y0 and at y1."""
+    ring = lambda y, b: [np.array(q) for q in ((-b[0], y, b[1]), (b[0], y, b[1]), (b[0], y, b[2]), (-b[0], y, b[2]))]
+    lo, hi = ring(y0, bottom), ring(y1, top)
+    mid = (sum(lo) + sum(hi)) / 8
+    for i in range(4):
+        a, b, c, d = lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i]
+        n = np.cross(b - a, d - a)
+        n = n / np.linalg.norm(n)
+        if n @ (a - mid) < 0:
+            n = -n
+
+        def at(u, v, out):          # a point on that side: u along it, v up it
+            return tuple((a + (b - a) * u) * (1 - v) + (d + (c - d) * u) * v + n * out)
+        mb.poly([a, b, c, d], color=body)
+        e = 0.1 if i % 2 else 0.07          # (the doors have fatter pillars than the windscreen)
+        mb.poly([at(e, 0.1, 0.012), at(1 - e, 0.1, 0.012), at(1 - e, 0.9, 0.012), at(e, 0.9, 0.012)], color=GLASS)
+        for u, w in ((0.2, 0.13), (0.38, 0.05)):        # the sky, across the glass
+            mb.poly([at(u, 0.12, 0.018), at(u + w, 0.12, 0.018), at(u + w + 0.16, 0.88, 0.018),
+                     at(u + 0.16, 0.88, 0.018)], color=SHINE)
+    return lo, hi
+
+
+def pickup_model(parent=None, color_=(0.7, 0.12, 0.1, 1), trim=(0.9, 0.86, 0.76, 1), sticker="bumper_chuck",
+                 load="hay", **kw):
+    """An old farm pickup: round lamps, a chrome face, a bed you can see into, and something in it.
+    load: "hay" (Chuck's: a bale and the spare) or "grill" (Dale's: a man of one idea)."""
     kw.setdefault("scale", PICKUP_SCALE)
     root = Entity(parent=parent or scene, **kw)
     mb = MeshBuilder()
-    glass = (0.55, 0.75, 0.9, 1)
-    mb.box((0, 0.9, 0.9), (1.9, 0.8, 1.8), color=color_, uv_rect=WHITE)
-    mb.box((0, 1.6, 0.35), (1.8, 0.7, 1.3), color=color_, uv_rect=WHITE)
-    mb.box((0, 1.65, 1.0), (1.7, 0.5, 0.05), color=glass, uv_rect=WHITE, rot=(-25, 0, 0))
-    # side windows and the back one (the cab was solid red all round)
+    body, under = color_, (0.13, 0.12, 0.12, 1)
+    dark = (color_[0] * 0.55, color_[1] * 0.55, color_[2] * 0.55, 1)
+    # what it's built on
     for sx in (-1, 1):
-        mb.box((sx * 0.905, 1.68, 0.38), (0.02, 0.42, 0.95), color=glass, uv_rect=WHITE)
-    mb.box((0, 1.68, -0.305), (1.4, 0.4, 0.02), color=glass, uv_rect=WHITE)
-    mb.box((0, 0.9, -1.3), (1.9, 0.7, 2.6), color=color_, uv_rect=WHITE)
-    mb.box((0, 1.1, -1.3), (1.7, 0.4, 2.5), color=(0.25, 0.08, 0.06, 1), uv_rect=WHITE)
-    mb.box((0, 0.8, 1.82), (1.8, 0.3, 0.1), color=METAL, uv_rect=WHITE)
+        mb.box((sx * 0.45, 0.5, -0.4), (0.12, 0.14, 4.3), color=under, uv_rect=WHITE)
+    for z in (1.1, -1.6):
+        mb.cylinder((-0.8, 0.42, z), 0.07, 1.6, color=under, segs=8, rot=(0, 0, -90))
+    mb.cylinder((0.6, 0.42, -2.6), 0.05, 1.1, color=(0.35, 0.3, 0.27, 1), segs=8, rot=(90, 0, 0))
+    # nose: a rounded bonnet between two fenders
+    mb.soft_box((0, 0.98, 1.2), (1.36, 0.52, 1.34), radius=0.12, color=body, uv_rect=WHITE)
+    mb.box((0, 0.7, 1.15), (1.5, 0.3, 1.3), color=dark, uv_rect=WHITE)
+    mb.box((0, 1.243, 1.22), (0.05, 0.012, 1.1), color=CHROME, uv_rect=WHITE)
     for sx in (-1, 1):
-        for zz in (1.1, -1.6):
-            mb.cylinder((sx * 0.85, 0.42, zz), 0.42, 0.3, color=(0.1, 0.1, 0.1, 1), segs=12, rot=(0, 0, 90 if sx < 0 else -90))
-        mb.box((sx * 0.6, 0.95, 1.84), (0.3, 0.18, 0.05), color=(1, 1, 0.8, 1), uv_rect=WHITE)
+        mb.soft_box((sx * 0.8, 0.88, 1.13), (0.32, 0.56, 1.46), radius=0.12, color=body, uv_rect=WHITE)
+    # the cab
+    mb.soft_box((0, 0.92, 0.06), (1.9, 0.76, 1.3), radius=0.08, color=body, uv_rect=WHITE)
+    _cab_top(mb, body, 1.27, 1.86, (0.87, -0.56, 0.72), (0.76, -0.48, 0.36))
+    mb.soft_box((0, 1.89, -0.06), (1.62, 0.12, 0.98), radius=0.055, color=body, uv_rect=WHITE)
+    for sx in (-1, 1):
+        for z in (-0.52, 0.6):                                          # the doors
+            mb.box((sx * 0.951, 0.93, z), (0.006, 0.6, 0.016), color=dark, uv_rect=WHITE)
+        mb.box((sx * 0.96, 1.08, -0.36), (0.03, 0.035, 0.17), color=CHROME, uv_rect=WHITE)
+        mb.box((sx * 0.95, 0.86, 0.04), (0.014, 0.075, 1.06), color=trim, uv_rect=WHITE)
+        mb.box((sx * 0.95, 1.33, 0.56), (0.14, 0.02, 0.02), color=CHROME, uv_rect=WHITE)
+        mb.soft_box((sx * 1.02, 1.42, 0.55), (0.05, 0.22, 0.16), radius=0.02, color=CHROME, uv_rect=WHITE)
+        mb.box((sx * 0.9, 0.52, 0.04), (0.2, 0.06, 1.1), color=under, uv_rect=WHITE)      # the step
+    # the bed: a floor, four sides, and wheel arches standing out from them
+    mb.box((0, 0.76, -1.58), (1.66, 0.08, 1.98), color=(0.3, 0.22, 0.15, 1), uv_rect=WHITE)
+    for i in range(5):
+        mb.box((-0.6 + i * 0.3, 0.803, -1.58), (0.03, 0.01, 1.94), color=CHROME, uv_rect=WHITE)
+    for sx in (-1, 1):
+        mb.box((sx * 0.86, 0.9, -1.6), (0.1, 0.56, 2.04), color=body, uv_rect=WHITE)
+        mb.soft_box((sx * 0.86, 1.2, -1.6), (0.17, 0.08, 2.1), radius=0.035, color=body, uv_rect=WHITE)
+        mb.soft_box((sx * 0.9, 0.86, -1.6), (0.2, 0.46, 1.3), radius=0.09, color=body, uv_rect=WHITE)
+    mb.box((0, 0.98, -0.62), (1.66, 0.46, 0.06), color=body, uv_rect=WHITE)
+    mb.soft_box((0, 0.95, -2.6), (1.66, 0.52, 0.09), radius=0.03, color=body, uv_rect=WHITE)
+    mb.box((0, 0.97, -2.648), (1.2, 0.26, 0.008), color=dark, uv_rect=WHITE)
+    # wheels, in the dark of their arches
+    for sx in (-1, 1):
+        for z in (1.1, -1.6):
+            mb.cylinder((sx * 0.7, 0.44, z), 0.52, 0.275, color=(0.05, 0.05, 0.055, 1), segs=20, rot=(0, 0, -90 * sx))
+            _wheel(mb, sx * 0.86, 0.42, z, 0.42, 0.28, trim)
+        mb.box((sx * 0.84, 0.36, -2.12), (0.24, 0.4, 0.02), color=under, uv_rect=WHITE)    # mud flaps
+    # its face
+    mb.box((0, 0.93, 1.862), (1.1, 0.36, 0.03), color=(0.07, 0.07, 0.08, 1), uv_rect=WHITE)
+    for i in range(5):
+        mb.box((0, 0.79 + i * 0.07, 1.88), (1.06, 0.022, 0.03), color=CHROME, uv_rect=WHITE)
+    for y in (0.745, 1.115):
+        mb.box((0, y, 1.875), (1.16, 0.03, 0.05), color=CHROME, uv_rect=WHITE)
+    for sx in (-1, 1):
+        mb.cylinder((sx * 0.76, 0.96, 1.8), 0.17, 0.1, color=CHROME, segs=18, rot=(90, 0, 0))
+        mb.sphere((sx * 0.76, 0.96, 1.895), 0.135, color=(1.0, 0.96, 0.8, 1), segs=14, rings=8, scale=(1, 1, 0.4))
+        mb.box((sx * 0.76, 0.72, 1.86), (0.16, 0.06, 0.03), color=(0.95, 0.55, 0.15, 1), uv_rect=WHITE)
+        mb.soft_box((sx * 0.78, 1.0, -2.655), (0.13, 0.26, 0.03), radius=0.012, color=(0.8, 0.08, 0.06, 1), uv_rect=WHITE)
+    mb.soft_box((0, 0.55, 1.93), (1.96, 0.17, 0.12), radius=0.05, color=CHROME, uv_rect=WHITE)
+    mb.soft_box((0, 0.56, -2.67), (1.9, 0.2, 0.1), radius=0.04, color=CHROME, uv_rect=WHITE)
+    mb.box((0.0, 0.555, 1.995), (0.36, 0.15, 0.012), color=trim, uv_rect=WHITE)
+    mb.box((0.42, 0.56, -2.724), (0.36, 0.15, 0.012), color=trim, uv_rect=WHITE)
+    # and what's in the back
+    if load == "hay":
+        straw = (0.85, 0.7, 0.32, 1)
+        mb.soft_box((-0.28, 1.04, -1.12), (0.94, 0.46, 0.62), radius=0.05, color=straw, uv_rect=WHITE, rot=(0, 8, 0))
+        for dx in (-0.22, 0.22):
+            mb.soft_box((-0.28 + dx, 1.04, -1.12 - dx * 0.14), (0.03, 0.475, 0.635), radius=0.05, color=(0.6, 0.36, 0.16, 1),
+                        uv_rect=WHITE, rot=(0, 8, 0))
+        mb.cylinder((0.3, 0.81, -1.98), 0.38, 0.22, color=TYRE, segs=18)            # the spare
+        mb.cylinder((0.3, 1.03, -1.98), 0.2, 0.012, color=(0.45, 0.32, 0.25, 1), segs=14)
+    elif load == "grill":
+        black = (0.09, 0.09, 0.1, 1)
+        mb.sphere((0.1, 1.3, -1.35), 0.42, color=black, segs=18, rings=12, scale=(1, 0.86, 1))
+        mb.cylinder((0.1, 1.29, -1.35), 0.43, 0.035, color=CHROME, segs=20)
+        mb.box((0.1, 1.69, -1.35), (0.2, 0.05, 0.05), color=(0.6, 0.42, 0.25, 1), uv_rect=WHITE)
+        for a in (30, 150, 270):
+            x, z = math.cos(math.radians(a)) * 0.24, math.sin(math.radians(a)) * 0.24
+            mb.cylinder((0.1 + x, 0.8, -1.35 + z), 0.025, 0.36, color=CHROME, segs=6)
+        mb.soft_box((-0.45, 0.98, -2.15), (0.6, 0.36, 0.4), radius=0.05, color=(0.8, 0.16, 0.12, 1), uv_rect=WHITE)     # a cool box
+        mb.soft_box((-0.45, 1.19, -2.15), (0.63, 0.08, 0.43), radius=0.03, color=(0.95, 0.94, 0.9, 1), uv_rect=WHITE)
     part(root, mb)
+    if sticker:
+        sm = MeshBuilder()
+        sm.quad((-0.4, 0.56, -2.727), (0.72, 0.17), uv_rect=(0, 0, 1, 1))
+        Entity(parent=root, model=sm.build(), texture=tex(sticker), shader=FARM_SHADER)
     return root
 
 
 def cattle_truck_model(parent=None, **kw):
     root = Entity(parent=parent or scene, **kw)
     mb = MeshBuilder()
-    W = (0.9, 0.9, 0.88, 1)
-    mb.box((0, 1.4, 3.3), (2.3, 1.8, 1.8), color=W, uv_rect=WHITE)
-    mb.box((0, 2.0, 4.1), (2.1, 0.7, 0.3), color=(0.4, 0.6, 0.75, 1), uv_rect=WHITE)
+    W, rail = (0.9, 0.9, 0.88, 1), (0.75, 0.75, 0.78, 1)
+    # the cab: a blunt nose, a windscreen, a face, and somebody's name for it over the top
+    mb.soft_box((0, 1.27, 3.3), (2.3, 1.26, 1.8), radius=0.12, color=W, uv_rect=WHITE)
+    _cab_top(mb, W, 1.86, 2.7, (1.1, 2.45, 4.12), (1.0, 2.5, 3.82))
+    mb.soft_box((0, 2.75, 3.16), (2.12, 0.14, 1.46), radius=0.06, color=W, uv_rect=WHITE)
+    mb.box((0, 0.6, 3.3), (2.0, 0.3, 1.7), color=DARK, uv_rect=WHITE)
+    mb.box((0, 1.3, 4.2), (1.3, 0.5, 0.03), color=(0.07, 0.07, 0.08, 1), uv_rect=WHITE)
+    for i in range(5):
+        mb.box((0, 1.12 + i * 0.09, 4.215), (1.26, 0.03, 0.03), color=CHROME, uv_rect=WHITE)
+    for sx in (-1, 1):
+        mb.cylinder((sx * 0.88, 1.28, 4.14), 0.17, 0.09, color=CHROME, segs=18, rot=(90, 0, 0))
+        mb.sphere((sx * 0.88, 1.28, 4.225), 0.135, color=(1.0, 0.96, 0.8, 1), segs=14, rings=8, scale=(1, 1, 0.4))
+        for z in (2.62, 3.86):
+            mb.box((sx * 1.151, 1.3, z), (0.006, 1.0, 0.018), color=(0.5, 0.5, 0.5, 1), uv_rect=WHITE)
+        mb.box((sx * 1.16, 1.55, 2.78), (0.03, 0.04, 0.18), color=CHROME, uv_rect=WHITE)
+        mb.box((sx * 1.15, 1.12, 3.24), (0.014, 0.12, 1.2), color=(0.7, 0.16, 0.13, 1), uv_rect=WHITE)
+        mb.box((sx * 1.2, 2.2, 3.98), (0.2, 0.025, 0.025), color=CHROME, uv_rect=WHITE)
+        mb.soft_box((sx * 1.3, 2.1, 3.98), (0.06, 0.4, 0.2), radius=0.02, color=DARK, uv_rect=WHITE)
+        mb.cylinder((sx * 0.98, 0.8, 2.36), 0.07, 2.9, color=CHROME, segs=10)               # the stacks
+        mb.box((sx * 1.0, 1.0, -2.94), (0.16, 0.16, 0.03), color=(0.8, 0.08, 0.06, 1), uv_rect=WHITE)
+    for i in range(5):
+        mb.soft_box((-0.8 + i * 0.4, 2.85, 3.7), (0.14, 0.07, 0.08), radius=0.025, color=(0.98, 0.62, 0.15, 1), uv_rect=WHITE)
+    mb.soft_box((0, 0.66, 4.24), (2.36, 0.26, 0.16), radius=0.06, color=CHROME, uv_rect=WHITE)
+    # what it's for
     mb.box((0, 0.8, 0.0), (2.4, 0.3, 6.0), color=DARK, uv_rect=WHITE)
     for i in range(6):
         y = 1.1 + i * 0.4
         for sx in (-1, 1):
-            mb.box((sx * 1.2, y, -0.2), (0.06, 0.22, 5.4), color=(0.75, 0.75, 0.78, 1), uv_rect=WHITE)
-    mb.box((0, 3.4, -0.2), (2.46, 0.08, 5.5), color=(0.75, 0.75, 0.78, 1), uv_rect=WHITE)
+            mb.box((sx * 1.2, y, -0.2), (0.06, 0.22, 5.4), color=rail, uv_rect=WHITE)
+    for sx in (-1, 1):
+        for i in range(6):
+            mb.box((sx * 1.22, 2.15, -2.86 + i * 1.07), (0.07, 2.42, 0.09), color=(0.6, 0.6, 0.63, 1), uv_rect=WHITE)
+    mb.box((0, 3.4, -0.2), (2.46, 0.08, 5.5), color=rail, uv_rect=WHITE)
     mb.box((0, 2.2, 2.5), (2.46, 2.4, 0.08), color=(0.7, 0.7, 0.72, 1), uv_rect=WHITE)
     for sx in (-1, 1):
         for zz in (3.4, -1.0, -2.3):
-            mb.cylinder((sx * 1.1, 0.5, zz), 0.5, 0.35, color=(0.1, 0.1, 0.1, 1), segs=12, rot=(0, 0, 90 if sx < 0 else -90))
+            _wheel(mb, sx * 1.07, 0.5, zz, 0.5, 0.34, (0.78, 0.78, 0.8, 1))
+        mb.cylinder((sx * 0.86, 0.52, 3.4), 0.6, 0.3, color=(0.05, 0.05, 0.055, 1), segs=20, rot=(0, 0, -90 * sx))
+        mb.box((sx * 1.06, 0.42, -2.86), (0.34, 0.5, 0.02), color=DARK, uv_rect=WHITE)
     part(root, mb)
     root.door = Entity(parent=root, position=(0, 1.0, -2.95))
     dm = MeshBuilder()

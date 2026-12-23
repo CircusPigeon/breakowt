@@ -523,7 +523,8 @@ class Story(DayScripts):
             # every day is open from the start; a chapter sets up what the earlier days would have
             opts.append(("Chapter select", lambda: self.open_title("chapters")))
             opts.append(("Co-op", lambda: self.open_title("coop")))
-            # Moo-dals are in Settings (a button by Back), not on the menus
+            from .moodals import ALL_MOODALS
+            opts.append((f"Moo-dals  ({g.moodals.count_unlocked()} of {len(ALL_MOODALS)})", self._title_moodals))
             opts.append(("Settings", self._title_settings))
             opts.append(("Quit", self._quit))
         elif mode == "confirm":
@@ -654,20 +655,18 @@ class Story(DayScripts):
             self._title_hl(None)
 
     def _title_moodals(self):
-        """Settings > Moo-dals; Esc or back returns to Settings."""
-        g = self.g
+        """The Moo-dals page; Esc or Back returns to the title."""
         self.close_title_ui()
-        g.ui.open_moodals(g, self._title_settings)
+        self.g.ui.open_moodals(self.g, self._title_back)
 
     def _title_settings(self):
-        g = self.g
         self.close_title_ui()
+        self.g.ui.open_settings(self._title_back)
 
-        def back():
-            g.ui.close_modal()
-            g.set_mouse(False)
-            self.open_title("main")
-        g.ui.open_settings(back, moodals=self._title_moodals)
+    def _title_back(self):
+        self.g.ui.close_modal()
+        self.g.set_mouse(False)
+        self.open_title("main")
 
     def _quit(self):
         self.g.save_settings()

@@ -1589,7 +1589,7 @@ class Game(Entity):
         self.state = "paused"
         application.paused = False
         self.audio.music_duck = 0.4
-        # no Quit game here (quitting is the title screen's), and no Moo-dals (they're in the title's Settings);
+        # no Quit game here (quitting is the title screen's), and no Moo-dals (they're on the title screen);
         # the controls sit under the menu, as in co-op's
         self.ui.open_menu("PAUSED", [
             ("Resume", self.close_pause),

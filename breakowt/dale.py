@@ -162,7 +162,8 @@ class DaleTruck:
 
     def __init__(self, g, pos, yaw):
         self.g = g
-        self.ent = models.pickup_model(color_=(0.24, 0.42, 0.52, 1), position=pos, rotation_y=yaw)
+        self.ent = models.pickup_model(color_=(0.24, 0.42, 0.52, 1), sticker="bumper_dale", load="grill", position=pos,
+                                       rotation_y=yaw)
         self.col = None
         self.stage = None       # how far it's been shoved (0-2) once it's across the gate
         self.move = None

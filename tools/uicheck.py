@@ -8,7 +8,7 @@
   * the bottom-left key hints in each mode (single player, co-op practice) name keys that do what they say, the
     controls lists under the pause menus are the keys the input handlers take, every listed key does something
     when pressed, and every key the handlers take is listed (or is a global key: Esc, F3, F11, F12);
-  * no "Quit game" on either pause menu, and no Moo-dals there: Moo-dals only from the title screen's Settings;
+  * no "Quit game" on either pause menu, and no Moo-dals there: they're on the title screen;
   * co-op's level intro is single player's black title card: black behind the title, then the farm fades in, with
     the level starting for everyone as it does; "Level cleared!" dims the farm behind it;
   * no text off the screen, and no two texts overlapping, on the HUDs (both modes), the pause menus, the journal,
@@ -232,20 +232,20 @@ def main():
     s.open_title("main")
     steps(2)
     labels = [b.text.strip() for b in s.title_buttons]
-    check(not any("Moo-dal" in l for l in labels), f"main menu has no Moo-dals entry of its own ({labels})")
+    md = [i for i, l in enumerate(labels) if l.startswith("Moo-dals")]
+    check(len(md) == 1, f"the title screen has Moo-dals on it ({labels})")
+    if md:
+        s.title_buttons[md[0]]._cb()
+        steps(2)
+        check(ui.modal == "moodals", f"which opens the Moo-dals screen ({ui.modal})")
+        s.title_input("escape")
+        steps(2)
+        check(s.title_mode == "main" and ui.modal is None and len(s.title_buttons) == len(labels), "and Esc goes back to the title")
     s._title_settings()
     steps(2)
     layout_check("Settings (title)", [ui.modal_root])
     btns = [c for c in ui.modal_root.children if hasattr(c, "on_click") and getattr(c, "text", None)]
-    md = [b for b in btns if b.text.strip() == "Moo-dals"]
-    check(len(md) == 1, "title screen's Settings has a Moo-dals button")
-    if md:
-        md[0].on_click()
-        steps(2)
-        check(ui.modal == "moodals", f"Settings > Moo-dals opens the Moo-dals screen ({ui.modal})")
-        s.title_input("escape")
-        steps(2)
-        check(ui.modal == "settings", f"Esc on Moo-dals goes back to Settings ({ui.modal})")
+    check(not any(b.text.strip() == "Moo-dals" for b in btns), "and only there: Settings hasn't got a button for them")
     ui._modal_state["back_cb"]()
     steps(2)
     check(s.title_mode == "main" and ui.modal is None, "Settings' Back returns to the main menu")

@@ -10,7 +10,7 @@ import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-TEX_VERSION = "20"
+TEX_VERSION = "21"
 _rng = np.random.default_rng(1987)
 
 FONT_DIRS = [r"C:\Windows\Fonts", "/usr/share/fonts/truetype/dejavu", "/Library/Fonts",
@@ -1289,6 +1289,24 @@ def tex_hay_tag():
     return img
 
 
+def _bumper(text, paper, ink):
+    img = Image.new("RGB", (512, 120), paper)
+    d = ImageDraw.Draw(img)
+    d.rectangle([6, 6, 505, 113], outline=ink, width=5)
+    centered(d, (16, 8, 496, 112), text, font(IMPACT, 46), ink)
+    return img
+
+
+def tex_bumper_chuck():
+    """On the back of Chuck's pickup."""
+    return _bumper("I BRAKE FOR BARBECUE", (246, 238, 214), (180, 36, 30))
+
+
+def tex_bumper_dale():
+    """And on Dale's, who doesn't."""
+    return _bumper("HONK IF YOU'RE HUNGRY", (250, 214, 70), (30, 40, 90))
+
+
 def tex_plant_board():
     img = Image.new("RGB", (768, 320), (245, 245, 240))
     d = ImageDraw.Draw(img)
@@ -1470,7 +1488,8 @@ def all_textures():
         "sticky_pot": lambda: tex_sticky("Moved it.\nSpare key is in\nthe GNOME.\n-Chuck", (200, 255, 200)),
         "sticky_keypad": lambda: tex_sticky("BACK DOOR CODE:\nthe year of the\nbest day of\nmy life! -C",
                                             (255, 225, 160)),
-        "sign_deerstand": tex_sign_deerstand, "hay_tag": tex_hay_tag, "plant_board": tex_plant_board,
+        "sign_deerstand": tex_sign_deerstand, "hay_tag": tex_hay_tag,
+        "bumper_chuck": tex_bumper_chuck, "bumper_dale": tex_bumper_dale, "plant_board": tex_plant_board,
         "label_fence": lambda: tex_tape("FENCE"), "label_house": lambda: tex_tape("HOUSE"),
         "label_shed": lambda: tex_tape("SHED LIGHT"),
         "sticky_fuses": lambda: tex_sticky("ELECTRICIAN SAYS\nEVERY LABEL ON\nHERE IS WRONG.\nNot paying $80\n"

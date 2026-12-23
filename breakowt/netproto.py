@@ -16,7 +16,8 @@ import json
 import socket
 import time
 
-PROTOCOL = 3            # 2: the co-op's words (objectives, notes) come in their own "text" packet; 3: The Hay Run
+PROTOCOL = 3            # 2: the co-op's words (objectives, notes) come in their own "text" packet; 3: The Hay Run and
+                        # Tall, Dark and Bovine
 DEFAULT_PORT = 47474
 MAX_PLAYERS = 4
 SEND_HZ = 20.0

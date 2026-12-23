@@ -31,11 +31,10 @@ class CallSign:
         self.t = 0.0
         self.mine = False
 
-    def show(self, word, side=0, mine=False):
+    def show(self, word, x, y, mine=False):
         self.big.text = word
-        self.big.x = side * (0.24 if mine else 0.52)
+        self.big.x, self.big.y = x, y
         self.big.scale = 1.4 if mine else 3.0
-        self.big.y = -0.12 if mine else (0.12 if side else -0.09)
         self.t, self.mine = CALL_SECS * (0.5 if mine else 1.0), mine
 
     def update(self, dt):
@@ -65,6 +64,7 @@ class OwnLevel:
         self.heard: dict = {}
         self.sign = None
         self.stick = 0                              # which way the controller's stick is pushed, as a call
+        self.hint = None                            # the keys in the corner, while they're not the usual ones
 
     # ---------------------------------------------------------------- the host's rules
     def host_start(self):
@@ -127,6 +127,10 @@ class OwnLevel:
         """Whether something's carrying you: the walking keys don't walk."""
         return False
 
+    def slow(self, gs):
+        """Whether you've a load on that slows you down."""
+        return False
+
     def busy(self, pid, gs):
         """Practising alone: whether that cow is in the middle of something and can't come along behind you."""
         return False
@@ -144,18 +148,36 @@ class OwnLevel:
         """Practising alone: the other cow goes where the rules send her."""
 
     # ---------------------------------------------------------------- for them all
+    def _hint(self, text):
+        """The keys in the bottom corner, while you've something else to press them for (None: the usual ones)."""
+        if text and self.c.solo:
+            text = "[Tab] swap cows    " + text
+        if text == self.hint:
+            return
+        self.hint = text
+        from . import coop
+        self.g.ui.set_keys_hint(text or (coop.SOLO_HINT if self.c.solo else coop.COOP_HINT))
+
     def ask(self, code):
         """Ask the host to do something: the same way E asks for a bale (coop.Coop.bq)."""
         c, p = self.c, self.g.player
         c.bq_n += 1
         c.bq = [c.bq_n, c.my_id(), round(p.x, 2), round(p.z, 2), float(code)]
 
+    def word(self, code):
+        """What a stamp means just now."""
+        return CALL_WORDS[code]
+
+    def word_at(self, side):
+        """Where on the screen you feel one from that side (-1 left, 1 right, 0 either)."""
+        return side * 0.52, 0.12 if side else -0.09
+
     def call(self, code):
         """Stamp: left, right, go or whoa."""
         self.call_n += 1
         self.last_call = code
         side = {LEFT: -1, RIGHT: 1}.get(code, 0)
-        self._sign().show(CALL_WORDS[code], side, mine=True)
+        self._sign().show(self.word(code), side * 0.24, -0.12, mine=True)
         self.g.audio.play("thump", vol=0.35, pitch=1.5)
 
     def _sign(self):
@@ -179,13 +201,14 @@ class OwnLevel:
         for pid, st in c.core.peers().items():
             cl = st.get("cl")
             if not cl:
+                self.heard.setdefault(pid, 0)       # she hasn't stamped yet, so her first one's news
                 continue
             was = self.heard.get(pid)
             self.heard[pid] = cl[0]
             if was is None or cl[0] == was or not ears or cl[1] not in CALL_WORDS:
                 continue
             side = {LEFT: -1, RIGHT: 1}.get(cl[1], 0)
-            self._sign().show(CALL_WORDS[cl[1]], side)
+            self._sign().show(self.word(cl[1]), *self.word_at(side))
             r = math.radians(camera.world_rotation_y)
             at = camera.world_position
             g.audio.play("thump", vol=0.9, pitch=1.15 if side else 0.9, rng=14,

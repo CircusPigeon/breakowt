@@ -124,7 +124,7 @@ def main():
         check(ui._modal_state["tab"] == "pad", "settings: RB turns the tabs")
         look_at("settings_pad", [ui.modal_root])
         pad.connected = False
-        ui.open_settings(ui._modal_state["close_cb"], "pad", ui._modal_state["moodals_cb"])
+        ui.open_settings(ui._modal_state["close_cb"], "pad")
         look_at("settings_nopad", [ui.modal_root])
         press("lb", "lb")
         seen = set()

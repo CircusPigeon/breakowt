@@ -651,7 +651,7 @@ class UI:
             self._mail_pick(selected)
             self._document_page(page)
         elif self.modal == "settings":
-            self.open_settings(st["close_cb"], st["tab"], st.get("moodals_cb"))
+            self.open_settings(st["close_cb"], st["tab"])
         if self.dlg.enabled:
             complete = self.dlg_page_revealed()
             choices = getattr(self, "_choice_options", None) if self.choice_root.enabled else None
@@ -1503,9 +1503,7 @@ class UI:
         rule(y + row / 2)
         times(y - 0.006, "All of them, in one go", f"run{len(LEVELS)}", CREAM)
 
-    def open_settings(self, on_close, tab="sound", moodals=None):
-        """moodals: from the title screen only, a callback that opens the Moo-dals screen (a button by Back). The
-        in-game pause menus have no Moo-dals: they live in the main menu's Settings."""
+    def open_settings(self, on_close, tab="sound"):
         r = self.open_modal("settings")
         g = self.g
         w = min(1.1, self.aspect - 0.12)
@@ -1513,7 +1511,7 @@ class UI:
         Entity(parent=r, model="quad", color=C(0, 0, 0, 0.6), scale=(3, 2), z=0.1)
         Entity(parent=r, model=Quad(radius=0.02, aspect=w / 0.91), scale=(w, 0.91), color=PANEL, z=0.05)
         txt(r, "Settings", 0, 0.425, 1.8, HEAD, origin=(0, 0.5), font=self.fonts.get("title"), heading=True)
-        turn = lambda key: self.open_settings(on_close, key, moodals)       # noqa: E731
+        turn = lambda key: self.open_settings(on_close, key)       # noqa: E731
         self._tabs(r, [("Sound & display", "sound"), ("Comfort & reading", "comfort"), ("Controller", "pad")],
                    tab, w - 0.09, 0.34, turn)
 
@@ -1596,7 +1594,7 @@ class UI:
             body = wrap_to("Text size applies to dialogue, documents, mail and the journal. Long text has pages.",
                            w - 0.1, 0.9)
             txt(r, body, left, -0.17, 0.9, DIM)
-        bb = Button(parent=r, z=-0.02, text="Back", position=(0.17 if moodals else 0, -0.382), scale=(0.3, 0.05),
+        bb = Button(parent=r, z=-0.02, text="Back", position=(0, -0.382), scale=(0.3, 0.05),
                     color=PANEL_LIGHT, radius=0.25)
         bb.text_size = 0.9
 
@@ -1604,16 +1602,7 @@ class UI:
             g.save_settings()
             on_close()
         bb.on_click = _back
-        if moodals:
-            mb = Button(parent=r, z=-0.02, text="Moo-dals", position=(-0.17, -0.382), scale=(0.3, 0.05),
-                        color=PANEL_LIGHT, radius=0.25)
-            mb.text_size = 0.9
-
-            def _moodals():
-                g.save_settings()
-                moodals()
-            mb.on_click = _moodals
-        self._modal_state = {"back_cb": _back, "tab": tab, "close_cb": on_close, "moodals_cb": moodals,
+        self._modal_state = {"back_cb": _back, "tab": tab, "close_cb": on_close,
                              "tabs": (turn, ["sound", "comfort", "pad"])}
 
     def open_shop(self, title, entries, clovers, on_buy, on_close):

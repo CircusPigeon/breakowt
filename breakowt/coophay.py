@@ -591,14 +591,6 @@ class HayRun(OwnLevel):
         self.tr = None
         self._hint(None)
 
-    def _hint(self, text):
-        """The keys in the bottom corner, while you've something else to press them for."""
-        if text == getattr(self, "hint", None):
-            return
-        self.hint = text
-        from . import coop
-        self.g.ui.set_keys_hint(text or (coop.SOLO_HINT if self.c.solo else coop.COOP_HINT))
-
     # ---------------------------------------------------------------- everyone: getting on, riding, getting off
     def _role(self, gs, pid):
         if gs.get("lv") != self.lv:

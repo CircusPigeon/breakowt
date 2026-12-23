@@ -29,7 +29,7 @@ import traceback
 
 from ursina import Entity, Text, camera, color, destroy, scene
 
-from . import coophay, models, netproto
+from . import coopcoat, coophay, models, netproto
 from .cooplevel import OUT_OF_SIGHT
 from .interact import Interactable
 from .items import ITEMS
@@ -127,12 +127,12 @@ if os.environ.get("BREAKOWT_COOP_L4", "1") == "1":      # BREAKOWT_COOP_L4=0 pla
 # the levels with a file of their own (cooplevel.OwnLevel), by the same number: what's in here asks them for the rest
 OWN = {}
 if len(LEVELS) == 4:
-    for _own in (coophay.HayRun,):
+    for _own in (coophay.HayRun, coopcoat.CoatLevel):
         OWN[len(LEVELS)] = _own
         LEVELS.append(_own.DATA)
 # the order they're played in, one long day of it. A level's number everywhere else in here (lv) is its place in
 # LEVELS, which never changes; its place in ORDER is the number a player sees
-ORDER = [n for n in (0, 1, 4, 2, 3) if n < len(LEVELS)]
+ORDER = [n for n in (0, 1, 4, 5, 2, 3) if n < len(LEVELS)]
 
 
 def level_no(lv):
@@ -274,7 +274,7 @@ CAMS = {
         dict(x=33.0, z=-57.5, h=4.0, yaw=175.0, sweep=55.0, period=12.0, phase=math.pi)],   # a pole by the track
 }
 
-SKY = {"morning": "morning", "noon": "noon", "overcast": "overcast", "night": "night"}
+SKY = {"morning": "morning", "noon": "noon", "overcast": "overcast", "sunset": "sunset", "night": "night"}
 BURLAP = (0.72, 0.6, 0.4, 1)
 WOODC = (0.55, 0.38, 0.22, 1)
 DARKWOOD = (0.36, 0.25, 0.15, 1)
@@ -3208,7 +3208,7 @@ class Coop:
     def open_menu(self):
         """Single player's pause menu, co-op's way: the same layout and the same controls panel under it (with
         co-op's keys). Online the game carries on underneath (the others are still playing); practising alone, it
-        waits for you. No Quit game (that's the title screen's) and no Moo-dals (the title's Settings)."""
+        waits for you. No Quit game (that's the title screen's) and no Moo-dals (they're on the title screen)."""
         from .game import control_rows
         g = self.g
         ui = g.ui
@@ -5036,7 +5036,7 @@ class Coop:
                 self.lever.arm.rotation_x += (want - self.lever.arm.rotation_x) * min(1.0, dt * 6)
         if own is not None:
             own.show(dt, gs)
-        self.carry_mul = 0.6 if carrying_me else 1.0
+        self.carry_mul = 0.6 if carrying_me or (own is not None and own.slow(gs)) else 1.0
         self._show_cams(dt, gs.get("cm", []))
         # HUD
         g.ui.set_compass_heading(camera.world_rotation_y)       # the dial turns with the camera

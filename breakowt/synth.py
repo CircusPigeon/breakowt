@@ -13,7 +13,7 @@ import numpy as np
 from scipy import signal
 
 SR = 44100
-AUDIO_VERSION = "11"
+AUDIO_VERSION = "12"
 
 _rng = np.random.default_rng(47)
 
@@ -917,6 +917,34 @@ def loop_snore(dur=4.0):
     exh = bandpass(noise(len(t2)), 1500, 6000) * np.sin(np.pi * t2 / 1.4) ** 2 * 0.4
     tr.add_wrapped(2.2, exh, 1.0)
     return tr.loop()
+
+
+BATH_TUNE = [               # (beats, semitones above the first note), a line of the song each: coopcoat.SONG has the words
+    [(1, 0), (1, 0), (1, 2), (2, 4), (1, 4), (1, 4), (1, 2), (2.6, 0)],
+    [(1, 0), (1, 0), (1, 2), (2, 4), (1, 5), (1, 5), (1, 4), (2.6, 7)],
+    [(1, 7), (1, 7), (1, 9), (2, 7), (1, 5), (1, 4), (1, 5), (2.6, 4)],
+    [(1, 4), (1, 4), (0.7, 2), (0.7, 2), (0.7, 0), (1.4, -1), (1, -3), (1, -1), (2.6, 0)],
+]
+
+
+def bath_song(line):
+    """Chuck singing in the bath, a line at a time, through the bathroom door: his own mumble, on a tune, in tiles."""
+    beat = 0.235
+    parts = [np.zeros(int(0.05 * SR))]
+    for beats, semis in BATH_TUNE[line]:
+        n = int(beats * beat * SR)
+        t = np.arange(n) / SR
+        k = np.linspace(0, 1, n)
+        dur = beats * beat
+        vib = 1 + 0.02 * np.sin(2 * np.pi * 5.0 * t) * np.clip((t - 0.18) / 0.2, 0, 1)      # he holds the long ones
+        f0 = 123.0 * 2 ** (semis / 12) * vib * (1 - 0.06 * np.exp(-t / 0.05))
+        F1 = 330 + 380 * np.sin(np.pi * np.clip(k * 1.2, 0, 1)) ** 1.2
+        F2 = 850 + 380 * np.sin(np.pi * np.clip(k * 1.2, 0, 1)) ** 1.2
+        forms = [(F1, 110, 1.0), (F2, 160, 0.7), (np.full(n, 1500.0), 300, 0.3)]
+        amp = np.minimum(1, t / 0.03) * np.clip((dur - t) / 0.07, 0, 1)
+        parts.append(additive_voice(f0, forms, tilt=0.7, rough=0.05, breath=0.05, amp=amp))
+    x = np.concatenate(parts + [np.zeros(int(0.5 * SR))])
+    return fade_edges(lowpass(reverb(x, decay=1.1, wet=0.45, tone=2400), 1700))
 
 
 def loop_hum_crowd(dur=8.0):
@@ -1848,6 +1876,10 @@ def catalog():
         "loop_birds": loop_birds,
         "loop_crickets": loop_crickets,
         "loop_snore": loop_snore,
+        "bath_song_0": lambda: bath_song(0),
+        "bath_song_1": lambda: bath_song(1),
+        "bath_song_2": lambda: bath_song(2),
+        "bath_song_3": lambda: bath_song(3),
         "loop_herd": loop_hum_crowd,
         "loop_radio": radio_loop,
         "radio_static": radio_static,
