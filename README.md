@@ -64,7 +64,7 @@ textures, with a progress bar. It also checks once what your graphics card can h
 may flash for a second while it does. After that it starts in a few seconds.
 
 On the title screen pick **New game**. **Continue** appears once you've made some progress, and
-**Chapter select** jumps straight to any day of the week. Esc pauses (settings, Moo-dals, restart from the
+**Chapter select** jumps straight to any day of the week. Esc pauses (settings, restart from the
 last checkpoint, quit). Press **H** any time you're stuck for a hint.
 
 ## Controls
@@ -105,7 +105,7 @@ you go back to the keyboard. Look speed, inverted look and vibration are under S
 - **Every item does something.** Its description in the journal (Tab) says what. Keys work on
   their own; anything on the hotbar is used with Q or thrown with R.
 - **Moo-dals** are the game's achievements, for fooling around as much as for escaping. See them on the
-  title screen, under Settings. They carry over between playthroughs, and each one pays out **Golden
+  title screen, with your best co-op times on a tab of their own. They carry over between playthroughs, and each one pays out **Golden
   Clovers**, the only currency Epicowrus (behind the hay bales in the pasture) accepts. A few clovers also
   grow somewhere on the farm, where nobody's looked. What you buy from him (the rubber chicken, tin can,
   moustache, shells) stays yours in later playthroughs and in co-op until you use it up: restarting from a

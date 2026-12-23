@@ -1,4 +1,4 @@
-"""stepcheck.py -- walk every co-op level step by step (practising alone: both cows), checking at each step that
+"""stepcheck.py -- walk the four older co-op levels (the ones in coop.py) step by step (practising alone: both cows), checking at each step that
   * the objective list moves on: the step just done is ticked, the next one shows, the goal stays as the header;
   * H's rings are exactly that step's (none for a step that's done or still to come);
 and on every level:
@@ -7,6 +7,8 @@ and on every level:
   * the sent-back cow can still get out of the start: alone where one cow can, or with the outside cow's help
     (level 4's wedge), walking with the keys, not teleporting;
   * Restart level puts everything back: the step, the bales, the catches on it, the clock and both cows.
+The two with a file of their own have a check each: haycheck.py and coatcheck.py. Numbers here are places in
+coop.LEVELS, not the numbers a player sees.
 Exit status 1 on any failure.   usage: stepcheck.py [OUT_DIR]   (screenshots of each step's H go in OUT_DIR)"""
 import math
 import os
@@ -433,6 +435,9 @@ def main():
     place("me", 75.0, coop.L2_STAIR[1] + 0.5, 0.0, 90.0)
     walk_to(84.0, coop.L2_STAIR[1] + 0.5, 12, hop=True)
     check(level_clear(lv), "L2 both over: level cleared")
+    wait_play()
+    check(c.gs.get("lv") == coop.ORDER[coop.ORDER.index(1) + 1], "and on to the next one in the order they're played in")
+    c._host_level(2, "intro")               # (which isn't one of these four: on past it)
     wait_play()
     # ------------------------------------------------------------------ level 3
     lv = 2

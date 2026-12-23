@@ -38,6 +38,29 @@ rounds below, newest first). This file tracks what the game is now.
 - [x] Ending + epilogue cards (the player asked for no credits roll)
 - [x] Automated walkthrough test: every day passes (`tools/walkthrough.py`)
 
+### Round of Dec 23 (branch `coop-moodals-pad`, NOT merged: ask Ethan): two new co-op levels, a controller, Mac fonts
+Ethan: "Add the coop moo-dals to the same moodals page including best times ... and you can add controller support. Also,
+we had reports of a font issue on mac. Once all that is done you can add whatever new levels you want!" Then: was the car model ever
+improved (it had only been made bigger), and Moo-dals belong on the home screen.
+- **Moo-dals** are on the title screen now, with the count, and no longer in Settings. The page has a tab for the story and one
+  for co-op, with your best time on every level (`cooptally.py`: each copy counts for its own player; solo times are kept apart).
+- **Controller** (`pad.py`): plug one in any time. Text on screen that names a key goes through `pad.PHRASES`, so new text must
+  use one of the forms in there (`[E]`, `(E)`, "with WASD"...); tools/test_pad.py finds any that don't. **Never tried with a real
+  controller**, only with a made-up one (tools/padcheck.py).
+- **Mac fonts** (`engine/assets.py`, `engine/fontfiles.py`): a Mac doesn't have the Windows fonts, and most of its own are several
+  faces in one .ttc, of which Panda opens the first. Titles are Superclarendon there and words Seravek.
+- **The Hay Run** and **Tall, Dark and Bovine** (`coophay.py`, `coopcoat.py`; what happens in them is in COOP.md). They're levels 3 and 4
+  of six: `coop.ORDER` is the order they're played in, and everywhere in the code `lv` is a level's place in `LEVELS`, which never
+  changes (so "level 3" in an old comment in coop.py is Lights Out). `cooplevel.OwnLevel` is what a level with its own file can answer.
+- Things that were wrong and are easy to do again: a cow's first stamp of a game never reached the others (nobody had a count for her
+  yet); Chuck gave up on his coat because he walked slower than he had to and the rule check had them standing still (test with them
+  moving); a cow in a pile isn't where she says she is, so draw her after `RemoteCow.update` (`place_others`).
+- **The pickups and the cattle truck** (`models.pickup_model`, `cattle_truck_model`) are proper models, the same size as before. Chuck's
+  sticker is the one the game always said was there; Dale's has a grill in the back.
+- Checks: tools/haycheck.py and tools/coatcheck.py go rule by rule; coopcheck takes COOPCHECK_LEVEL and COOPCHECK_UNTIL (places in
+  LEVELS). Run the unit tests **without** BREAKOWT_NET_LOCAL (three netfind tests are about the network) and the game checks with it.
+- PROTOCOL is 3: everyone in a co-op game needs this version.
+
 ### Round of Dec 22, later (branch `mac-build`, merged to main): it runs on a Mac
 Ethan: "if you can test it for mac thatd be great". `.github/workflows/mac.yml` builds the app on GitHub's Macs (Apple
 Silicon and Intel) and runs the self-test there, from the code and from the zipped app. It publishes nothing; no Mac
@@ -100,7 +123,7 @@ Ethan asked what I'd change, then "Do all of it", then "You can merge once its d
   lifecheck, chuckchase, the unit tests, and the packaged game's self-test.
 - coopcheck's two copies now keep their clocks together (`Pace`): with the guest running at twice the host's speed they
   never got level 3's plank down, on the old code as well as the new.
-- Published Dec 22, on Ethan's yes: release `v1.0` (built from `28d11d9`), and a Download button on the site's page, which
+- Published Dec 22, on Ethan's yes: releases `v1.0` (built from `28d11d9`) and `v1.1` (from `8f8bdf2`), and a Download button on the site's page, which
   now says the Mac is untested. The button and README link to `releases/latest/download/BREAKOWT-windows.zip`, so a new
   release must keep that file name. Ask before publishing one.
 
@@ -254,7 +277,7 @@ chuckgate, buildcheck, navcheck, movecheck, overlapcheck, walkthrough (--day 1 -
 - **Key hints** bottom left in both modes (`set_keys_hint`; `game.KEYS_HINT`, `coop.COOP_HINT` / `SOLO_HINT`).
   **Controls** under both pause menus from one list per mode (`game.CONTROLS`, `coop.COOP_CONTROLS` /
   `SOLO_CONTROLS`, each row with the raw keys the handler takes) via `UI.open_menu(..., controls=...)`.
-  No Quit game and no Moo-dals on the pause menus; Moo-dals is a button in the title screen's Settings.
+  No Quit game and no Moo-dals on the pause menus; Moo-dals is on the title screen.
 - **Co-op level intro** is single player's black card (`Coop._intro_card`: fade to black, card, fade in), and the
   host's intro phase lasts `INTRO_SECS` to match; "Level cleared!" dims the farm (`CLEARED_DIM`).
 - The journal's counts line is top right; its paging keys show only with more than one page.

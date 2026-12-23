@@ -74,6 +74,17 @@ def wait_file(p, limit, app=None):
     return False
 
 
+def rouse(app, c, secs=10.0):
+    """On one level he starts in the bath: his coat's gone, so out he comes (the host's copy decides, a guest waits)."""
+    own = c._own()
+    if c.core.role != "join" and own is not None and hasattr(own, "_out"):
+        c.st["coat"] = 1
+        own._out(c.st, None)
+    t0 = time.monotonic()
+    while not c.chuck.model.enabled and time.monotonic() - t0 < secs:
+        app.step()
+
+
 def chuck_drawn(app, g, harness, save=None):
     """Put the camera 4 m in front of Chuck and compare a frame with him and one without: is he on screen?"""
     import numpy as np
@@ -208,6 +219,7 @@ def player(role, lv, tmp, shots, size):
     check("music", mus in (wanted, "music_stealth") and have_file, f"{mus}")
     if shots:
         Path(shots).mkdir(parents=True, exist_ok=True)
+    rouse(app, c)
     ok, why = chuck_drawn(app, g, harness, save=str(Path(shots) / f"L{no(lv)}_{role}_chuck.png") if shots else None)
     check("Chuck drawn", ok, why)
     if shots:

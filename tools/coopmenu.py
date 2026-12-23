@@ -35,7 +35,7 @@ def click(g, label):
 def main():
     import harness
     from breakowt import coop
-    from coopjoin import chuck_drawn
+    from coopjoin import chuck_drawn, rouse
     os.environ["BREAKOWT_SAVE_DIR"] = tempfile.mkdtemp(prefix="coopmenu_")
     app, g = harness.boot(size=(960, 540), fps=30)
     g.apply_quality("low")
@@ -108,6 +108,7 @@ def main():
                     got.append(f"HUD title {g.ui.day_text.text!r} / {g.ui.day_sub.text!r}")
                 if c.last_card != want:
                     got.append(f"title card {c.last_card!r}")
+                rouse(app, g.coop)
                 drawn, why = chuck_drawn(app, g, harness)
                 if not drawn:
                     got.append(f"Chuck not drawn ({why})")

@@ -65,7 +65,7 @@ CLIMB, OFF, COAT, BOOTS, KICK, SAY, STEPPED = 11, 12, 13, 14, 15, 16, 20    # wh
 
 COAT_LEVEL = dict(
     key="coat", name="Tall, Dark and Bovine", sub="One of you is the legs. The other one is Chuck",
-    sky="sunset", spawn=(74.5, 43.0, 270.0), friend=(76.0, 52.5, 190.0),
+    sky="sunset", spawn=(74.5, 43.0, 270.0), friend=(75.5, 54.6, 188.0),
     line=["Chuck's in the bath. While he's singing he can't hear a thing. When he stops, he can.",
           "Dale's on the main gate, and he'd only open it for Chuck. So one of you had better be him."],
     ask=["Dale knows Chuck by his hat, his coat, his boots and his answers. By the gate you'll have all four. So what "
@@ -266,6 +266,7 @@ class CoatLevel(OwnLevel):
     MUSIC = "music_pasture"
     RUN_REACH = 22.0
     LINES = COAT_LINES
+    BOOST = PEG
     # in the far corner of his living room; behind the house; and by the drive, half way up
     CLOVERS = [(46.5, 33.5), (52.0, 53.0), (-3.2, 52.0)]
     TALK = {
@@ -835,6 +836,9 @@ class CoatLevel(OwnLevel):
                 p.pitch = max(16.0, min(58.0, p.pitch))
             p.crouch_toggle = False
             p.galloping = False
+            way = self.stick_push()
+            if way and self._copying(gs) and g.controls_enabled():
+                self._copy(way)
             self._step_along(dt)
             self._hint("[WASD] walk    [Space] kick    [E] get out    [H] hint    [Esc] menu" if dressed else
                        "[WASD] walk    [E] shake her off    [H] hint    [Esc] menu")

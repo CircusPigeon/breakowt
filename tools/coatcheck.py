@@ -247,7 +247,13 @@ def main():
     check((dot < 0 if code in toward else dot > 0), f"her step's the reflection of his ({CALL_WORDS[code]})")
     check(until(lambda: st["mi"] and st["mi"]["n"] == 1, 1) and "mirror1" in said, "and he takes it for one")
     code = his_step()
-    press(keyfor[1 + code % 4], after=8)
+    wrong = 1 + code % 4            # (and on a controller, with the stick)
+    push = {cc.LEFT: (-1.0, 0.0), cc.RIGHT: (1.0, 0.0), cc.GO: (0.0, 1.0), cc.WHOA: (0.0, -1.0)}[wrong]
+    Pad = type(g.pad)
+    Pad.move = property(lambda self: push, lambda self, v: None)
+    step(8)
+    del Pad.move
+    g.pad.move = (0.0, 0.0)
     check(until(lambda: st["mi"] and st["mi"]["odd"] == 1, 1) and "mirror_odd" in said, "the wrong way, and he frowns")
     for k in range(cc.MOVES - 1):
         code = his_step()

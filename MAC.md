@@ -62,8 +62,10 @@ ditto -c -k --keepParent dist/BREAKOWT.app BREAKOWT-mac.zip
 - `engine/coreprofile.py` (new): four fixes for things Ursina draws wrong in that mode (untextured
   objects, text drawn as solid boxes, invisible fade cards covering the screen, Ursina's own overlay).
   Before these, the whole screen was white; after, it matches the normal build.
-- `engine/assets.py`, `texgen.py`: also look in macOS's font folders, with Mac font names
-  (Trebuchet MS, Georgia, Comic Sans MS, Courier New...). Saves and generated files go to
+- `engine/assets.py`, `engine/fontfiles.py`: each kind of lettering has a list of fonts per system. On a Mac the titles are
+  Superclarendon and the words Seravek, both of which come with macOS; most Mac fonts are several faces in one `.ttc` file, which
+  Panda can't pick from, so the one that's wanted is cut out into `generated/`. The self-test writes a "fonts:" line.
+- `texgen.py`: looks in macOS's font folders too. Saves and generated files go to
   `~/Library/Application Support/BREAKOWT` on a Mac, which avoids a Documents permission prompt.
 - `engine/gpuprobe.py`, `main.py`: a packaged app has no `python -m`, so the GPU check runs the app
   itself with `--gpuprobe`.

@@ -185,15 +185,21 @@ class OwnLevel:
             self.sign = CallSign(self.g)
         return self.sign
 
-    def stick_calls(self):
-        """The left stick calls too, once for each push."""
+    def stick_push(self):
+        """The way the left stick's just been pushed, as a call: once for each push, and otherwise 0."""
         x, y = self.g.pad.move
         way = 0
         if max(abs(x), abs(y)) > 0.6:
             way = (RIGHT if x > 0 else LEFT) if abs(x) > abs(y) else (GO if y > 0 else WHOA)
-        if way and way != self.stick:
-            self.call(way)
+        new = way if way != self.stick else 0
         self.stick = way
+        return new
+
+    def stick_calls(self):
+        """The left stick calls too."""
+        way = self.stick_push()
+        if way:
+            self.call(way)
 
     def hear_calls(self, dt, ears, gs):
         """Everyone else's calls. ears: whether you're somewhere you'd feel them."""

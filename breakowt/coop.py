@@ -135,6 +135,11 @@ if len(LEVELS) == 4:
 ORDER = [n for n in (0, 1, 4, 5, 2, 3) if n < len(LEVELS)]
 
 
+def by_number(n):
+    """The place in LEVELS of what a player calls level n (--coop-level)."""
+    return ORDER[max(1, min(len(ORDER), int(n))) - 1]
+
+
 def level_no(lv):
     return ORDER.index(lv) + 1
 

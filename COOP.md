@@ -54,8 +54,8 @@ for each of you. Part of the herd grazes the pasture by day and lies in the cows
 night, as scenery. There's no score: just the level timer. If Chuck catches someone, that cow goes back to the
 start.
 
-Every level starts shut in, and each one gets out a different way: level 1 is timing, level 2 is weight, level 3
-is noise, level 4 is a door you can't hold open alone.
+Each one gets out a different way: level 1 is timing, level 2 is weight, level 3 is steering what you can't see, level 4
+is passing for Chuck, level 5 is noise, level 6 is a door you can't hold open alone.
 
 1. **Wire Cutters** (morning). You start shut in the cowshed: the doors are barred inside, with the bar at
    one end and the bolt at the other, so one cow lifts the bar while the other slides the bolt. The
@@ -82,7 +82,23 @@ is noise, level 4 is a door you can't hold open alone.
    Three make steps; hop up them and over. Chuck's round takes him round the farmhouse and then over to the
    barn's back wall, where he stops a while; from the house's front corner he can see the broken fence. A cow up on the feed sacks by the silo makes Chuck's name tag show through the house
    and the barn (just the name, not him), for everyone.
-3. **Lights Out** (night). Penned in the pasture, the gate barred on the yard side where no cow inside can
+3. **The Hay Run** (a grey afternoon). Chuck's shut you in the barn with his tractor, loaded for Dale and stacked so high that
+   whoever drives it can't see out. One cow takes the wheel; the other lies on top of the load, where she can see
+   everything and touch nothing. It won't start: she shoves from behind while the driver drops the clutch at the right
+   moment. Then through the barn doors, up the drive between the milk churns and out of the main gate at a run. The
+   lookout stamps (WASD: left, right, go, whoa) and the driver feels it through the hay, on the side it came from. When Chuck looks
+   up she lies flat (C) and it's only his tractor; standing, she's a cow on his hay. A bump throws her off if she's
+   up. Nothing hit at all is a Moo-dal.
+4. **Tall, Dark and Bovine** (sunset). Out of the main gate as Chuck. He's in the bath, singing, and while he sings
+   he can't hear a thing; when he stops, stop. His boots are outside the bathroom door (hooves go through a cattle grid,
+   boots don't). His coat and good hat are on a peg no cow can reach, so one stands on the other. In the coat, the one
+   underneath walks and sees only the lining, and the one on top sees and can't walk: she stamps. Ten seconds after
+   the coat leaves the house Chuck comes after it in his underwear, catches it up and takes it for a mirror: whatever
+   way he steps, step to the same side, four times (a third mistake and he wants his coat back). At the gate Dale asks three
+   things Chuck would know. Only the top cow can hear him, and only the ones inside can read Chuck's note about him: she
+   stamps which corner of the note, they kick out the number (Space), and she says it (E). Two wrong and he
+   shouts for Chuck. With three or four cows, they all go in the one coat.
+5. **Lights Out** (night). Penned in the pasture, the gate barred on the yard side where no cow inside can
    reach. By the water butt on the east fence one cow braces and the other walks into her and climbs over on
    her back (a leg up over the fence: no other level gets out of its pen this way). The cow outside goes round
    to the pasture gate and lifts the drop bar out of its brackets (E); it drops in the grass and the gate swings
@@ -92,14 +108,14 @@ is noise, level 4 is a door you can't hold open alone.
    springs shut 15 seconds later. The yard light over the lever is on, and Chuck sees anyone under it from
    across the yard; holding the fuse box on the farmhouse wall facing the silo for two seconds pops it, but the bang
    brings Chuck over to look.
-4. **The Truck** (night). Shut in the processing plant, and the truck comes at dawn (seven minutes). The
+6. **The Truck** (night). Shut in the processing plant, and the truck comes at dawn (seven minutes). The
    back door (under the EXIT sign) only opens while a cow leans on the red push bar beside it, inside, so one holds it and the other slips out
    and holds the wedge lever beside the door for three seconds, which props it open for good (Chuck hears
    that). Chuck has his torch tonight: he sees a long way straight ahead and little to the sides. Wait
    behind the plant till it's pointed away, then everyone out through the hole cut in the south fence on
    level 1. If the truck comes first, you're back in the plant.
 
-After level 4 there's an ending: dawn, the truck rolls in through the main gate for an empty farm, Chuck
+After the last level there's an ending: dawn, the truck rolls in through the main gate for an empty farm, Chuck
 looks round and works it out, and your cows walk out of the gate and off up the road past the Freedom sign.
 
 ## Cameras
@@ -110,11 +126,11 @@ blocked by walls the same way. A cow in view for about a second (two seconds cro
 and Chuck hears it from anywhere on the farm and comes to look where that cow was. It doesn't catch you
 itself, and it rests for ten seconds after.
 
-- Level 3: one camera on the main gate's west post, watching the cattle grid (a narrow sweep, so nobody
+- Level 5: one camera on the main gate's west post, watching the cattle grid (a narrow sweep, so nobody
   crosses unseen). It runs off the farmhouse fuse box like the yard light, so it has to be shut off: one cow
   pops the fuse box (and Chuck comes to see why) while the other waits by the plank. If it does go off, the
   alarm slams the gate shut as well.
-- Level 4: one on the plant's south-east corner and one on a pole by the track, sweeping out of step.
+- Level 6: one on the plant's south-east corner and one on a pole by the track, sweeping out of step.
 - A moo within 32 m turns a camera to the sound for five seconds. Its reach is 22 m, so a cow can moo from
   just outside it and pull the camera off the other cow.
 - The host runs the sweeps and trips (`CAMS`, `_host_cams`) and sends each camera's angle and state as `cm`
@@ -151,7 +167,7 @@ itself, and it rests for ten seconds after.
   from far off. He walks over to look. Edges of the screen go red while he's
   making you out, and throb in a chase.
 - Walking is quiet. Gallop for more than 1.6 seconds and your bell starts ringing, which Chuck hears from 28 m
-  on level 1, 22 m on level 2, 36 m on level 3 (the night is quiet) and 18 m in level 4's plant.
+  on level 1, 22 m on levels 2 to 4, 36 m on level 5 (the night is quiet) and 18 m in level 6's plant.
 - Bushes and hay bales are cover: a cow inside a bush is hidden from Chuck and the cameras.
 - E picks things up (rocks and a few things from the story lying about) and Q throws them. Chuck goes to
   look where they land, and runs if it's more than 35 m off. How far he hears each one: the squeaky rubber
@@ -168,7 +184,7 @@ itself, and it rests for ten seconds after.
   catches cows twice, he offers it by himself.
 - Esc, Restart level: back to the start of the level (the cows, the catches on it, the bales, the gates,
   Chuck and the clock). Online only the host has it, and it restarts the level for everyone.
-- A cow Chuck catches goes back to the start alone; what you've opened stays open. Only level 4's back door
+- A cow Chuck catches goes back to the start alone; what you've opened stays open. Only level 6's back door
   can't be opened from inside alone: the cow already outside holds the wedge lever, and then it stays open.
 
 ## How it works
@@ -179,11 +195,17 @@ that block. The words (the checklist and the notes under it) are too long for th
 packet of their own four times a second, and straight away when they change; a guest sees them whole. Guests
 only send their cow's position and how many times they've mooed.
 
-- `breakowt/coop.py`: the levels, co-op Chuck, the props, Moocrates.
+- `breakowt/coop.py`: the game itself, co-op Chuck, Moocrates, and levels 1, 2, 5 and 6. `ORDER` is the order they're
+  played in; a level keeps its place in `LEVELS` for good, since best times and the tools go by it.
+- `breakowt/cooplevel.py`: what a level with a file of its own can answer (`OwnLevel`), and stamping. `coophay.py` and
+  `coopcoat.py` are levels 3 and 4. To add one: write the class, put it in the `OWN` loop in coop.py and its number in `ORDER`.
+- `breakowt/cooptally.py`: the co-op Moo-dals and best times, counted by each copy for its own player.
 - `breakowt/netproto.py`: the UDP protocol (no game code; tested in `tools/test_net.py`).
 - `breakowt/net.py`: draws the other players' cows.
-- `tools/coopcheck.py`: two real copies of the game, a host and a guest, play all four levels with bots
-  and take screenshots: `xvfb-run -a python tools/coopcheck.py SHOT_DIR`.
+- `tools/coopcheck.py`: two real copies of the game, a host and a guest, play every level with bots
+  and take screenshots: `xvfb-run -a python tools/coopcheck.py SHOT_DIR`. `COOPCHECK_LEVEL` starts at a level and
+  `COOPCHECK_UNTIL` stops when another begins (both by place in `LEVELS`, not the number a player sees).
+- `tools/haycheck.py`, `tools/coatcheck.py`: levels 3 and 4 rule by rule, about a minute each.
 - `breakowt/netfind.py`: join codes and asking the router to forward the port (tested against a fake router
   in `tools/test_netfind.py`).
 - `tools/standcues.py`: crouch per cow, the line for every stand-here spot, the shed hay, how far he hears.

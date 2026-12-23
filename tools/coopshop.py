@@ -65,7 +65,7 @@ def main():
              C.L2_BRACE, C.L2_STAIR, C.L2_PUSH, C.L2_TROUGH, C.L2_LOOK[0][:2], C.L3_LOOK[0][:2], C.L3_LEVER,
              C.L3_PLANK, C.L3_GRID, C.L3_FUSE, C.L3_BOOST, C.L3_BAR, C.L4_PUSH, C.L4_WEDGE] + [xz for _, xz in C.COOP_ITEMS]
     routes = {"cutters": [C.L1_ROUTE_SHED, C.L1_ROUTE_SOUTH], "loft": [C.L2_ROUTE], "dark": [C.L3_ROUTE],
-              "truck": [C.L4_ROUTE]}
+              "truck": [C.L4_ROUTE], "tractor": [C.coophay.ROUTE], "coat": [C.coopcoat.ROUND]}
     from breakowt.world import in_pond
     for L in C.LEVELS:
         key = L["key"]
@@ -73,9 +73,10 @@ def main():
         check(len(C.COOP_CLOVERS[key]) == 3, f"{key}: three clovers")
         for x, z, what in pts:
             gh, _ = g.phys.ground(x, z, 0.5)
+            floor = C.coopcoat.HOUSE_Y if C.coopcoat.in_house(x, z) else 0.0        # (one's in his living room)
             mark = min(math.hypot(x - mx, z - mz) for mx, mz in marks + [L["spawn"][:2], L["friend"][:2]])
             rd = min(C._seg_dist(x, z, r[i][:2], r[(i + 1) % len(r)][:2]) for r in routes[key] for i in range(len(r)))
-            ok = (not g.phys.blocked_at(x, z, 0.9) and abs(gh) < 0.05 and C.on_farm(x, z) and not in_pond(x, z)
+            ok = (not g.phys.blocked_at(x, z, 0.9) and abs(gh - floor) < 0.05 and C.on_farm(x, z) and not in_pond(x, z)
                   and mark > (2.5 if what == "Epicowrus" else 4.0) and rd > 4.0)
             check(ok, f"{key}: {what} at ({x}, {z}) on open ground, {mark:.1f} m from the nearest spot, "
                       f"{rd:.1f} m off Chuck's round")
