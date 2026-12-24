@@ -127,6 +127,7 @@ class CowModel(Entity):
         self.lying_target = 0.0
         self.crouch = 0.0           # sneaking: body low, legs bent (a co-op cow you left crouched stays down)
         self.crouch_target = 0.0
+        self.tucked = 0.0           # hanging by her teeth with her legs up (coopline.py): all four out in front, her nose in the air
         self._leg_rx = [0.0, 0.0, 0.0, 0.0]
         self._body_y = 0.0
         self.rig = Entity(parent=self, scale=scale_)
@@ -412,7 +413,7 @@ class CowModel(Entity):
         # crouched: body down and the legs splayed under it (an offset at draw time, not added into lr, which
         # carries over from frame to frame)
         self.crouch += (self.crouch_target - self.crouch) * min(1, dt * 6)
-        ck = self.crouch * (1.0 - min(1.0, self.lying * 2.0))
+        ck = self.crouch * (1.0 - min(1.0, self.lying * 2.0)) * (1.0 - self.tucked)
         # legs splayed out to the sides (like a cat flattening itself) and tucked a little under the body
         cb = (12.0 * ck, 12.0 * ck, -12.0 * ck, -12.0 * ck)
         cr = (-26.0 * ck, 26.0 * ck, -26.0 * ck, 26.0 * ck)
@@ -465,7 +466,7 @@ class CowModel(Entity):
         if ph < 0.7:
             swat = math.sin(ph / 0.7 * math.pi * 3) * 32 * (1 - ph / 0.7)
         for i, lg in enumerate(self.legs):
-            lg.setHpr(lh[i], -(lr[i] + cb[i]), cr[i])
+            lg.setHpr(lh[i], -(lr[i] + cb[i] + (-68.0 if i < 2 else -72.0) * self.tucked), cr[i])
         self.tail.setHpr(0, -12 - abs(swat) * 0.3, math.sin(self.t * 2.1) * 14 + math.sin(self.t * 5.3) * 4 + swat)
         # head
         if look_target is not None:
@@ -483,7 +484,7 @@ class CowModel(Entity):
         if self.talk_t > 0:
             self.talk_t -= dt
             nod = talk_nod(self.talk_t)
-        rx = self.graze * 45 + nod + self.head_pitch_extra + math.sin(self.t * 1.3) * 2
+        rx = self.graze * 45 + nod + self.head_pitch_extra + math.sin(self.t * 1.3) * 2 - 38.0 * self.tucked
         if getattr(self, "ears", None):
             rx += math.cos(self.phase * 2) * 4.5 * walk_k   # head bobs with each step
         self.head.setHpr(-self.head_yaw, -rx, 0)

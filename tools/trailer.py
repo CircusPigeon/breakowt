@@ -37,6 +37,7 @@ FPS = 30
 DT = 1.0 / FPS
 FADE = 8                       # frames to and from black at each cut, as in the old trailer
 AUDIO = HERE / "trailer_audio.m4a"
+VOLUME = 0.5        # (it was mixed as loud as a pop record, for something that plays in a web page)
 OLD_BOSS = 1418                # the frame the old trailer's boss fight started on (47.27 s)
 END_CARD = 125                 # the end card's frames (4.17 s), as long as the old one
 
@@ -277,7 +278,7 @@ def cut(work, out):
     clips = [(work / f"{num:02d}_{name}.mkv", at, n) for num, name, at, n in scenes.used()]
     odd = [(c.stem, i, k) for c, at, n in clips for i, k in film.blinks(c, at, n)]
     assert not odd, f"frames unlike the ones on both sides (a flicker): {odd}"
-    total = film.cut(clips, scenes.soundtrack(AUDIO, sum(n for _, _, n in clips)), out, FADE)
+    total = film.cut(clips, VOLUME * scenes.soundtrack(AUDIO, sum(n for _, _, n in clips)), out, FADE)
     print(f"wrote {out} ({total / FPS:.2f} s)", flush=True)
 
 

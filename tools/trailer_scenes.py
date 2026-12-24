@@ -825,24 +825,30 @@ def s_coop_lamp(d, clip, n):
 
 
 def s_coop_door(d, clip, n):
-    """The last level, inside the plant: one cow on the pedal, and the other going down the line by her teeth, legs up
-    over the fence."""
+    """The last level, inside the plant: one cow on the pedal, and the other going down the line by her teeth, getting
+    her legs up and going over the fence."""
     from breakowt import coopline as L
     k = Coop(d)
     k.level(3)
     k.st["kt"] = L.RAIL_Z
     k.place("me", *L.PEDAL, yaw=125.0)
     k.st["kg"] = [[1 - k.c.my_id(), 62.6, k.st["kl"]]]
-    k.other()["crouch"] = True                       # (her legs up, and nothing in the way of the shot has her off)
     line = k.c._own().line
-    line.meets = lambda *a: None
+    line.meets = lambda *a: None                     # (nothing has her off it: playing both cows, she can't get her legs up)
+    show = line.place_others
+
+    def legs(dt, gs):                                # so they're put up for her, every frame: the game puts them down again
+        x = k.st["kg"][0][1] + line.kl - k.st["kg"][0][2]
+        k.other()["crouch"] = -1.05 < x - L.FENCE_X < 0.9
+        show(dt, gs)
+    line.place_others = legs
     k.run(0.5)
-    k.st["kg"] = [[1 - k.c.my_id(), 63.3, k.st["kl"]]]
+    k.st["kg"] = [[1 - k.c.my_id(), 63.7, k.st["kl"]]]
     k.cinematic("night", PLANT_LIGHT)
     cam = free_cam(d, [(0.0, (69.4, 1.7, -45.6), (63.6, 1.9, -40.4)),
                        (n * DT, (69.9, 1.7, -45.4), (65.6, 1.9, -40.4))])
     d.roll(clip, n, k.rolling(cam, lambda i: k.place("me", *L.PEDAL, yaw=125.0)))
-    del line.meets
+    del line.meets, line.place_others
     k.other()["crouch"] = False
     k.cut()
 

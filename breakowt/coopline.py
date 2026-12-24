@@ -34,6 +34,7 @@ STICKS = 1.5                                # it clicks in under the rail, and t
 PEDAL, PEDAL_R = (57.8, -33.7), 1.2
 COAST = 16.0                                # with one cow left in the game, the line runs on this long without her
 FENCE_X, FENCE_H = 65.0, 1.45
+MOUTH = (0.0, -0.185, 0.775)                # on her head
 GATE = (-37.3, -34.9)                       # the pen's gate, in the fence at the back door's end
 PRESS_X, PRESS_R, PRESS_Z = 68.6, 0.75, -38.5
 PRESS_EVERY, PRESS_EVERY_SOLO = 3.8, 6.0
@@ -41,6 +42,9 @@ PRESS_DOWN, PRESS_WARN = 0.8, 1.7           # how long it stays out, and how lon
 CORD_X, CORD_R = 72.2, 1.0
 END_X = 74.4
 REACH = 1.15
+FRONT, BACK = 0.65, 0.45                    # how near the fence her mouth is when her hooves would catch on it, and past it
+REAR = 2.75                                 # how far behind her mouth the back of her is with her legs up, near enough
+HANG, UP = 62.0, 1.0                        # how steeply she hangs by her teeth, and with her legs up
 TUCK, TUCK_REST = 1.7, 0.8                  # how long she can hold her legs up, and before she can again
 BITE, LET, FENCE, STAMP, END, CORD, LATCH = 21, 22, 23, 24, 25, 26, 27      # what a cow can ask for
 STEEL, DARK, RED, YELLOW = (0.72, 0.75, 0.79, 1), (0.3, 0.32, 0.35, 1), (0.8, 0.1, 0.08, 1), (0.95, 0.76, 0.16, 1)
@@ -278,7 +282,7 @@ class Line:
 
     # ---------------------------------------------------------------- what's in the way of a cow on a hook
     def meets(self, x, tucked, kp):
-        if abs(x - FENCE_X) < 0.45 and not tucked:
+        if -FRONT < x - FENCE_X < BACK and not tucked:
             return FENCE
         if abs(x - PRESS_X) < PRESS_R and press_out(kp, self.every())[0] > 0.5:
             return STAMP
@@ -447,14 +451,18 @@ class Line:
             self.hung.add(pid)
             x = got[0] + self.kl - got[1]
             tucked = (c.core.peers().get(pid) or {}).get("crouch") and r.model.enabled
-            want = 0.0 if tucked else 62.0 + 3.0 * math.sin(c.t * 2.3)
+            # her mouth's over the fence long before the back of her is: she isn't let down through the rail
+            if not first and r.hang < 20.0 and 0.0 < x - FENCE_X < REAR:
+                tucked = True
+            want = UP if tucked else HANG + 3.0 * math.sin(c.t * 2.3)
             r.hang = want if first else r.hang + (want - r.hang) * min(1.0, dt * 10)
             a = math.radians(r.hang)
-            # her mouth stays on the hook, and the rest of her hangs off it
-            ahead, up = 1.79 * math.cos(a) - 1.2 * math.sin(a), 1.79 * math.sin(a) + 1.2 * math.cos(a)
-            r.x, r.y, r.z = x - ahead, TIP + 0.04 - up, RAIL_Z + 0.16
-            r.model.setPos(r.x, r.y, r.z)
+            r.model.tucked = max(0.0, min(1.0, (HANG - r.hang) / (HANG - UP)))
             r.model.rotation = (-r.hang, 90, 0)
+            # her mouth stays on the hook, wherever her head is, and the rest of her hangs off it
+            off = scene.getRelativePoint(r.model.head, MOUTH) - r.model.getPos(scene)
+            r.x, r.y, r.z = x - off[0], TIP + 0.04 - off[1], RAIL_Z + 0.16 - off[2]
+            r.model.setPos(r.x, r.y, r.z)
             # her shadow's on the floor under her, not on whatever her feet are pointing at
             sh = r.model.shadow
             mid = x - 0.25 - 0.9 * math.cos(a)
@@ -470,7 +478,7 @@ class Line:
     def _down(self, pid, r):
         """Off the hook, and the right way up."""
         self.hung.discard(pid)
-        r.model.rotation_x = 0
+        r.model.rotation_x = r.model.tucked = 0
         r.model.shadow.setPosHprScale(0, 0, 0, 0, 0, 0, 1, 1, 1)
 
     # ---------------------------------------------------------------- everyone: keys and words

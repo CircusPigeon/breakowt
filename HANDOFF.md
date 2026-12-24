@@ -224,6 +224,11 @@ Ethan asked what I'd change, then "Do all of it", then "You can merge once its d
 - **The trailer and the page's pictures filmed again** after 1.2 (branch `trailer-new-signs`): same shots, cuts and music, with the new signs, Chuck,
   trucks, plant and grass. Filming turns the see-through cow off (she came solid over the first frames of a shot), Dale's pickup out of
   the gate shot, and keeps Chuck's lines low. Two halves of the shot list film at once in about 3 minutes (`--only`, a `--work` each).
+- **The hook goes over the fence** (Ethan saw her go through the rail in the trailer: the shot had the catch turned off and her legs
+  weren't up). Online, too, her legs came down with the back of her still over it. Now she has a pose for it (`CowModel.tucked`: legs
+  out in front, the hook in her teeth), stays up till all of her's over (`coopline.REAR`), and is caught when her hooves reach it, not
+  after (`FRONT`). `tools/hookcheck.py` cuts her model along the fence every frame. After 1.2, so not in its downloads.
+- **The trailer's half as loud** (`trailer.VOLUME`, -19.4 LUFS; it was -13.4, he found it loud). It's in the file: phones ignore a page's volume.
 - **Fireflies** near your eyes were white balls 35 px across: one never looks bigger than it does from 12 m, and right in front
   of you it goes (`life.FIREFLY_FULL`, lifecheck). After 1.2, so not in its downloads.
 
