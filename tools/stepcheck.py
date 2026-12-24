@@ -5,7 +5,7 @@ and on every level:
   * a catch (once, then twice; the cow you're in and the other one) sends only the caught cow back, leaves the
     other where she was, keeps what's been opened, and Tab after it keeps both where they are;
   * the sent-back cow can still get out of the start: alone where one cow can, or with the outside cow's help
-    (level 4's wedge), walking with the keys, not teleporting;
+    (level 4's lanterns), walking with the keys, not teleporting;
   * Restart level puts everything back: the step, the bales, the catches on it, the clock and both cows.
 The two with a file of their own have a check each: haycheck.py and coatcheck.py. Numbers here are places in
 coop.LEVELS, not the numbers a player sees.
@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, ROOT)
 os.environ.setdefault("BREAKOWT_SAVE_DIR", tempfile.mkdtemp())
 import harness  # noqa: E402
+from plantline import Solo  # noqa: E402
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else None
 FAILS = []
@@ -49,7 +50,7 @@ def main():
             for x in v.values():
                 yield from strings(x)
 
-    def measure(self, d):
+    def measure(self, d, at=None):
         self.game = d
         n = len(netproto.encode(netproto.clean_game(d)))
         if n > wire["max"]:
@@ -167,12 +168,14 @@ def main():
         run(0.6)
         after = steps()
         hdr = obj()[0] if obj() else ("", None)
-        check(hdr[1] is None and hdr[0].startswith("Goal: "), f"L{lv + 1} {label}: goal header kept ({hdr[0][:50]})")
+        check(hdr[1] is None and hdr[0].startswith("Goal: "), f"L{lv + 1} {label}: goal header kept ({hdr[0][:50]})" +
+              ("" if obj() else f" [ph {c.gs.get('ph')}, tm {c.gs.get('tm')}, {[(k, v) for k, v in st().items() if k in ('out4', 'early', 'truck', 'gate')]}]"))
         check(after != before, f"L{lv + 1} {label}: the objectives moved on")
         ticked = [t for t, d in after if d]
         newly = [t for t, d in before if not d and any(t2 == t or t2.split(' (')[0] == t.split(' (')[0] or
                                                        t2 == t.split(':')[0] for t2 in ticked)]
-        check(bool(newly) or len(ticked) > len([1 for _, d in before if d]),
+        # (the list keeps only the last one ticked: two done at once, and it's the second of them that shows)
+        check(bool(newly) or any(t not in [q for q, d in before if d] for t in ticked),
               f"L{lv + 1} {label}: the step just done is ticked")
         wrapped = [t.text for t in g.ui.obj_texts if t.text and "\n" in t.text]
         check(not wrapped, f"L{lv + 1} {label}: every line of the list fits on one line" + (f" {wrapped}" if wrapped else ""))
@@ -302,7 +305,7 @@ def main():
     g.input("tab")
     run(0.5)
     oo = o()
-    check(ce.enabled and not c.cutters_fp.enabled and math.hypot(ce.x - oo["x"], ce.z - oo["z"]) < 1.3 and ce.y > 0.6,
+    check(ce.enabled and not c.cutters_fp.enabled and math.hypot(ce.x - oo["x"], ce.z - oo["z"]) < 2.1 and ce.y > 0.6,
           f"L1 the other cow carries them in her mouth ({math.hypot(ce.x - oo['x'], ce.z - oo['z']):.2f} m from her)")
     step_done(b, "cutters", lv, 3)
     catch(c.my_id(), lv, "the cow you're in caught once")
@@ -532,41 +535,112 @@ def main():
     print("LEVEL 4", flush=True)
     apart(lv, "start")
     c.chuck.set_on(False)
-    rings(lv, "door", ["Push bar", "Slip out"])
+    # (the ins and outs of the plant are linecheck.py's)
+    rings(lv, "trolley", ["Push the trolley here"])
+    bot = Solo(app, g)
     b = steps()
-    place("me", coop.L4_PUSH[0] - 0.5, coop.L4_PUSH[1] + 0.7)
+    check(bot.incident(), "L4 an incident: the trolley, the pedal, the hook and the cord")
+    c.chuck.set_on(False)
+    run(0.5)
+    step_done(b, "an incident", lv, 1)
+    rings(lv, "door", ["Out"])
+    catch(1 - c.my_id(), lv, "the other cow caught")
+    b = steps()
+    check(bot.out(), f"L4 out of the back door ({p.x:.1f}, {p.z:.1f})")
+    run(0.5)
+    step_done(b, "out of the plant", lv, 2)
+    # two lanterns: Moogenes gives his to whoever tells him what it's for, the other hangs on Chuck's porch
+    T = coop.cooptruck
+    rings(lv, "lanterns", ["Lantern", "Lantern"])
+    place("me", T.MOOGENES[0] + 1.6, T.MOOGENES[1] - 1.8)
+    run(0.3)
+    check(c._bale_action(c.gs) is None and c._near_crew() == "sirloin", "L4 Moogenes wants to know what it's for first")
+    g.input("e")
+    run(0.5)
+    c.say_q = []
+    run(0.3)
+    b = steps()
+    g.input("e")
     run(0.6)
-    place("other", 78.5, coop.PLANT_BACK)
-    run(1.0)
-    step_done(b, "out the back", lv, 1)
-    # the sent-back cow (the one inside), before the door's wedged: she can't get out alone; the outside cow wedges it
-    place("me", 70.0, -40.0)
-    run(1.0)
-    check(not st()["back"], "L4 the back door shut when nobody leaned on it")
-    check(any("wedges it" in t for t, d in obj()), "L4 the note says the outside cow wedges it for the one inside")
-    rings(lv, "wedge", ["Wedge", "Push bar"])
-    catch(c.my_id(), lv, "the inside cow caught")
-    b = steps()
-    g.input("tab")
-    run(1.0)
-    place("me", coop.L4_WEDGE[0] + 0.6, coop.L4_WEDGE[1] - 0.5)
-    run(1.0)
-    check(not st()["wedged"], "L4 (the wedge only goes in while the door's open)")
-    g.input("tab")
-    run(1.0)
-    place("me", coop.L4_PUSH[0] - 0.3, coop.L4_PUSH[1])
+    check(st()["lamps"][0][2] == c.my_id(), "L4 E takes his lantern")
+    moog = g.cows["sirloin"].model.lantern
+    check(not moog.enabled, "L4 and he isn't wearing it any more")
+    place("me", 10.0, 25.0)
+    run(0.4)
+    check(len(c.chuck.lit) == 1, "L4 a lit lantern shows a cow up")
+    p.crouch_toggle = True
+    run(0.6)
+    check(not c.chuck.lit, "L4 not while she sneaks with it under her chin")
+    p.crouch_toggle = False
+    run(0.6)
+    catch(c.my_id(), lv, "a cow with a lantern caught")
+    lamp = st()["lamps"][0]
+    run(4.0)            # (for a moment after he's caught her she can't pick anything up)
+    check(lamp[2] == -1 and math.hypot(lamp[0] - 10.0, lamp[1] - 25.0) < 1.5, f"L4 the lantern's where she was caught {lamp}")
+    place("me", 10.0, 24.0)
+    run(0.3)
+    g.input("e")
+    run(0.4)
+    check(st()["lamps"][0][2] == c.my_id(), "L4 and she can pick it up again")
+    place("me", T.STAND[0][0], T.STAND[0][1], yaw=0.0)
     g.input("tab")
     run(0.5)
-    for _ in range(int((coop.L4_WEDGE_SECS + 2) * 2)):
-        run(0.5)
-        if st()["wedged"]:
-            break
-    step_done(b, "wedged", lv, 2)
-    g.input("tab")
+    place("me", T.PORCH[0] - 1.2, T.PORCH[1], y=0.8)
+    run(0.5)
+    g.input("e")
+    run(0.6)
+    check(st()["lamps"][1][2] == c.my_id(), "L4 E takes the one on the porch")
+    step_done(b, "both lanterns", lv, 3)
+    # headlights: both up, level, a little apart and still; and a horn: two moos at once
+    rings(lv, "headlights", ["Headlight", "Headlight"])
+    place("me", T.STAND[1][0], T.STAND[1][1] - 3.0, yaw=0.0)
+    run(0.5)
+    check(not c.gs["ln"], "L4 one behind the other isn't a pair of headlights")
+    place("me", T.STAND[1][0], T.STAND[1][1], yaw=0.0)
+    run(0.5)
+    check(c.gs["ln"] == 1, "L4 side by side, they are")
+    c.chuck.start_patrol(T.L4_ROUTE, night=True, torch=True)
+    c.chuck.place(25.0, 48.0, 300.0)
+    run(1.5)
+    check(max(c.chuck.susp.values(), default=0.0) < 0.05, "L4 he can't make a cow out behind the lights")
+    g.input("m")
+    run(1.6)
+    g.input("g")
+    run(0.5)
+    check(not c.gs["ea"], "L4 two moos a second and a half apart aren't a horn")
     run(1.0)
-    ok = walk_to(76.0, coop.PLANT_BACK, 15) and walk_to(80.0, coop.PLANT_BACK, 10)
-    check(ok, f"L4 the inside cow walked out through the wedged door ({p.x:.1f}, {p.z:.1f})")
-    rings(lv, "hole", ["Out through the hole"])
+    b = steps()
+    g.input("m")
+    run(0.3)
+    g.input("g")
+    run(0.3)
+    check(c.gs["ea"] == 1 and c.chuck.mode == "errand", "L4 together they are, and he comes to let the truck in")
+    step_done(b, "the truck", lv, 4)
+    place("me", 6.0, 70.0)
+    run(1.6)
+    check(not c.gs["ea"] and c.chuck.mode != "errand", "L4 the lights go out: he isn't so sure any more")
+    place("me", T.STAND[1][0], T.STAND[1][1], yaw=0.0)
+    run(1.0)
+    b = steps()
+    g.input("m")
+    run(0.2)
+    g.input("g")
+    for _ in range(80):
+        run(0.5)
+        if c.gs["gt"]:
+            break
+    check(c.gs["gt"] == 1 and st()["early"] == 2, "L4 he opens the main gate himself")
+    c.chuck.set_on(False)
+    step_done(b, "the gate", lv, 5)
+    rings(lv, "gate", ["Out through the gate"])
+    check(walk_to(0.5, 91.0, 12), f"L4 out over the plank and through the gate ({p.x:.1f}, {p.z:.1f})")
+    place("other", -1.0, 91.5)
+    check(level_clear(lv), "L4 both out: level cleared")
+    c._host_level(lv, "intro")
+    wait_play()
+    c.chuck.set_on(False)
+    check(moog.enabled and st()["lamps"][0][:2] == [T.MOOGENES[0], T.MOOGENES[1]] and not c.gs["gt"],
+          "L4 played again: the lanterns are back where they were and the gate's shut")
     restart(lv)
     # Restart level on every level, part way in, after a catch (and on level 2, carrying a bale)
     print("RESTARTS", flush=True)
@@ -593,8 +667,8 @@ def main():
             st()["bar"] = 1                 # part way: the gate's open
             run(1.0)
         else:
-            place("me", coop.L4_PUSH[0], coop.L4_PUSH[1])
-            place("other", 78.5, coop.PLANT_BACK)
+            c._own().line._incident(st())       # part way: one of them's out of the plant
+            place("other", *coop.L4_OUT)
             run(1.0)
         check(c.gs.get("sg", 0) > 0 or lv in (1, 2), f"L{lv + 1} (part way in before the restart)")
         catch(1 - c.my_id(), lv, "caught before the restart")

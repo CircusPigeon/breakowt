@@ -7,7 +7,7 @@ import time
 
 from ursina import Entity, curve, destroy
 
-from . import models, telephone
+from . import lorry, models, telephone
 from .dale import ARGUE_CHUCK, ARGUE_DALE, PARKED, SIDING, WAITING, WATCH, Argument, Dale, DaleTruck, Salad
 from .combat import CluckNorris, ChuckBoss, Feathers
 from .engine.assets import tex
@@ -16,12 +16,14 @@ from .engine.shading import FARM_SHADER
 from .interact import Handler, Interactable
 from .farmer import HEARING, OWN_DOORS
 from .npc import FRIENDS, ang_diff
+from .smoke import Chimney
 from .vehicle import Tractor
-from .world import BARN, COOP_RUN, DEER_STAND, GATE_PASTURE, HOUSE, HOUSE_Y, LOFT_Y, PASTURE, PLANT_BACK, PROC, \
+from .world import BARN, COOP_RUN, DEER_STAND, GATE_PASTURE, HOUSE, HOUSE_Y, LOFT_Y, PASTURE, PLANT_BACK, PLANT_LAMPS, PROC, \
     RADIO_SPOT, SHED, TRACTOR_TOP, coop_at, in_pond
 
 Y = HOUSE_Y
 L = LOFT_Y
+BY_THE_BOLT = (-16.3, 0, -30.4)     # where Chuck stands to work the pasture gate, out of the way of its swing
 
 # how far off the tractor's body Chuck can haul you out of it. He runs to a spot 0.6-0.7 m off it (_tractor_aim) and
 # counts as there half a metre early: any less than this and, coming at its nose or its tail, he stops and just stands
@@ -224,7 +226,7 @@ class DayScripts:
         if bool(fl.get("sq_specs")) != ("glasses" in cp.acc):
             cp.set_acc("glasses", bool(fl.get("sq_specs")))
         self.house_lights(False)
-        for key in ("cowshed", "barn", "loft", "porch", "processing", "plant"):
+        for key in ("cowshed", "barn", "loft", "porch", "processing") + PLANT_LAMPS:
             w.set_lamp(key, False)
         w.set_lamp("shed", True)
         for k in g.knockables:
@@ -656,7 +658,8 @@ class DayScripts:
             was = door.is_open
             self._toggle_door("plant_back", 4)
             if not was and not w.lamps["plant"]["on"]:
-                w.set_lamp("plant", True)
+                for k in PLANT_LAMPS:
+                    w.set_lamp(k, True)
                 gg.audio.play("blip_hi", vol=0.3, pitch=0.6)
                 gg.ui.popup_sub("The lights flicker on. Motion sensor. Somebody wanted to see every corner of this "
                                 "room.", 4)
@@ -1364,7 +1367,7 @@ class DayScripts:
         g.farmer.set_tool(None)
         self.chuck_routine([
             ("go", (-21, 0, -35), 2.2), ("call", lambda: g.world.doors["pasture_gate"].set_open(True)),
-            ("go", (-14, 0, -35.5), 2.2), ("call", lambda: g.world.doors["pasture_gate"].set_open(False)),
+            ("go", BY_THE_BOLT, 2.2), ("call", lambda: g.world.doors["pasture_gate"].set_open(False)),
             ("go", (40, 0, 18), 2.4), ("go", (56, 0, 23), 2.4), ("hide",), ("stop", "idle"),
         ])
         g.set_time("dusk", 12)
@@ -1442,10 +1445,10 @@ class DayScripts:
             self.faint["close_pending"] = True
         self.chuck_routine([
             ("call", rev(False)), ("tool", "bucket"),
-            ("go", (-14.8, 0, -35.6), 2.2), ("call", open_gate),
+            ("go", BY_THE_BOLT, 2.2), ("call", open_gate),
             ("go", (-28.4, 0, -22.0), 2.0), ("face", (-30, -22)),
             ("wait", 11, "work", FEED_LINES, (-30, -22)),
-            ("go", (-14.6, 0, -36.2), 2.2), ("call", close_gate),
+            ("go", BY_THE_BOLT, 2.2), ("call", close_gate),
             ("tool", "oilcan"),
             ("go", (3.2, 0, -19.4), 2.2), ("face", (5, -21)),
             ("call", rev(True)), ("wait", 8, "work", OIL_LINES, (5, -21)),
@@ -2520,32 +2523,24 @@ class DayScripts:
             if k != "moozart":
                 c.trail_fn = None
         g.cows["cowleen"].teleport((-31.5, 0, -31.8), 120)
-        truck = self.prop("truck", models.cattle_truck_model(position=(0, 0, 70), rotation_y=180))
+        came, backed = lorry.to_the_gate()
+        truck = self.prop("truck", models.cattle_truck_model(position=(lorry.DRIVE, 0, 34), rotation_y=180))
         f.set_routine([])
         f.scripted()
         f.set_visible(False)
         g.cam_set((-24, 2.0, -38.5), (-12, 1.5, -35))
         yield from g.fade_in(1.0)
-        g.audio.loop("truck", "loop_truck", vol=1.0, pos=(0, 1, 70), rng=120, group="sfx")
-        # the truck comes down the drive and round to the pasture gate
-        # down the drive, then reverse up to the pasture gate so the loading door faces it
-        path = [(0, 0, 70), (0, 0, -12), (-1.5, 0, -27), (-11.5, 0, -35)]
-        yaws = [180, 180, 185, 90]
-        for i in range(len(path) - 1):
-            a, b = path[i], path[i + 1]
-            d = math.dist(a, b)
-            T = d / 9.0
-            t = 0.0
-            while t < T:
-                t += min(0.05, time.dt)
-                k = min(1.0, t / T)
-                truck.position = (a[0] + (b[0] - a[0]) * k, 0, a[2] + (b[2] - a[2]) * k)
-                truck.rotation_y = yaws[i] + ang_diff(yaws[i + 1], yaws[i]) * k
-                g.audio.set_loop("truck", pos=(truck.x, 1, truck.z))
-                if i == 0 and k > 0.6:
-                    g.cam_set((-24, 2.0, -38.5), (truck.x, 1.5, truck.z))
-                yield None
-        truck.rotation_y = 90
+        g.audio.loop("truck", "loop_truck", vol=1.0, pos=(lorry.DRIVE, 1, 34), rng=120, group="sfx")
+        # it comes down the drive, then backs up to the pasture gate so the loading door faces it
+        look = [-12.0, -35.0]
+
+        def watch(_):
+            k = min(1.0, time.dt * 2.5)
+            look[0] += (truck.x - look[0]) * k
+            look[1] += (truck.z - look[1]) * k
+            g.cam_set((-24, 2.0, -38.5), (look[0], 1.5, look[1]))
+        yield from lorry.drive(g, truck, came, 9.0, rolling=9.0, watch=lambda k: watch(k) if truck.z < 6.0 else None)
+        yield from lorry.drive(g, truck, backed, 2.6, watch=watch)
         g.audio.stop_loop("truck", 1.5)
         yield 1.0
         f.set_visible(True)
@@ -2631,7 +2626,7 @@ class DayScripts:
                 g.phys.floors.remove(fl)
         # he rides away with the truck: a stand-in parented to it takes his place
         _, _, mkw, tag = FRIENDS["moozart"]
-        rider = models.CowModel(parent=truck, tag=tag, **mkw)
+        rider = models.CowModel(parent=truck.body, tag=tag, **mkw)
         rider.world_position = (mz.x, max(mz.y, 0.97), mz.z)
         rider.world_rotation_y = mz.yaw
         rider.animate(0.02)
@@ -2649,25 +2644,12 @@ class DayScripts:
         g.world.doors["pasture_gate"].set_open(False)
         g.audio.loop("truck", "loop_truck", vol=1.0, pos=(truck.x, 1, truck.z), rng=120, group="sfx")
         # round the south side of the yard to the processing door
-        path = [(-11.5, 0, -35), (18, 0, -40), (30, 0, -46.5), (47, 0, -46.5), (52.5, 0, -41)]
-        for i in range(len(path) - 1):
-            a, b = path[i], path[i + 1]
-            T = math.dist(a, b) / 6.0
-            t = 0.0
-            yaw = math.degrees(math.atan2(b[0] - a[0], b[2] - a[2]))
-            while t < T:
-                t += min(0.05, time.dt)
-                k = min(1.0, t / T)
-                truck.position = (a[0] + (b[0] - a[0]) * k, 0, a[2] + (b[2] - a[2]) * k)
-                truck.rotation_y += ang_diff(yaw, truck.rotation_y) * min(1, 0.1)
-                g.audio.set_loop("truck", pos=(truck.x, 1, truck.z))
-                yield None
+        yield from lorry.drive(g, truck, lorry.to_the_plant(truck.x, truck.z), 7.0)
         g.audio.stop_loop("truck", 2.0)
         yield 1.0
         # smoke from the chimney
         g.cam_set((20, 6, -20), (70, 11, -44))
-        smoke = Smoke((73, 13.2, -46))
-        self.fx.append(smoke)
+        self.fx.append(Chimney((73, 13.2, -46)))
         yield 7.0
         yield from g.fade_out(2.0)
         destroy(rider)
@@ -4530,42 +4512,6 @@ class _Temp:
     def remove(self):
         if self.e:
             destroy(self.e)
-
-
-class Smoke:
-    def __init__(self, pos):
-        self.pos = pos
-        self.puffs = []
-        self.t = 0.0
-        self.alive = True
-        self.spawn = 0.0
-
-    def update(self, dt):
-        self.t += dt
-        self.spawn -= dt
-        if self.spawn <= 0 and self.t < 60:
-            self.spawn = 0.35
-            mb = MeshBuilder().sphere((0, 0, 0), 0.5, color=(0.35, 0.35, 0.37, 1), segs=7, rings=5)
-            e = Entity(model=mb.build(), texture=tex("white"), shader=FARM_SHADER, position=self.pos)
-            self.puffs.append([e, 0.0])
-        keep = []
-        for pf in self.puffs:
-            e, a = pf
-            pf[1] = a + dt
-            e.y += dt * 1.3
-            e.x += dt * 0.6
-            e.scale = 1 + pf[1] * 0.9
-            if pf[1] > 7:
-                destroy(e)
-            else:
-                keep.append(pf)
-        self.puffs = keep
-
-    def remove(self):
-        for e, _ in self.puffs:
-            destroy(e)
-        self.puffs = []
-        self.alive = False
 
 
 # ----------------------------------------------------------------------

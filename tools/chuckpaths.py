@@ -59,7 +59,7 @@ def main():
         return g.coop
 
     routes = {0: [coop.L1_ROUTE_SHED, coop.L1_ROUTE_SOUTH], 1: [coop.L2_ROUTE], 2: [coop.L3_ROUTE],
-              3: [coop.L4_ROUTE]}
+              3: [coop.cooptruck.L4_ROUTE]}
     for lv in range(4):
         print(f"LEVEL {lv + 1}", flush=True)
         c = start(lv)

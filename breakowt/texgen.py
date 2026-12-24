@@ -10,7 +10,7 @@ import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-TEX_VERSION = "22"
+TEX_VERSION = "30"
 _rng = np.random.default_rng(1987)
 
 FONT_DIRS = [r"C:\Windows\Fonts", "/usr/share/fonts/truetype/dejavu", "/Library/Fonts",
@@ -38,6 +38,8 @@ IMPACT = ["impact.ttf", "arialbd.ttf", "Impact.ttf", "Arial Bold.ttf", "DejaVuSa
 BOLD = ["arialbd.ttf", "segoeuib.ttf", "Arial Bold.ttf", "DejaVuSans-Bold.ttf"]
 HAND = ["segoepr.ttf", "comic.ttf", "Comic Sans MS.ttf", "DejaVuSans.ttf"]
 HANDB = ["segoeprb.ttf", "comicbd.ttf", "Comic Sans MS Bold.ttf", "DejaVuSans-Bold.ttf"]
+PAINTED = ["COOPBL.TTF", "Superclarendon.ttc", "ROCKEB.TTF", "georgiab.ttf", "Georgia Bold.ttf", "DejaVuSerif-Bold.ttf"]     # a sign-painter's letters
+SLOGAN = ["georgiaz.ttf", "Georgia Bold Italic.ttf", "timesbi.ttf", "DejaVuSerif-Bold.ttf"]
 SERIF = ["georgiab.ttf", "timesbd.ttf", "Georgia Bold.ttf", "Times New Roman Bold.ttf", "DejaVuSerif-Bold.ttf"]
 
 
@@ -83,22 +85,51 @@ def wrap_draw(img: Image.Image, draw_fn):
 # tileable surfaces
 # --------------------------------------------------------------------------
 
+def _strands(d, size, strands):
+    """Blades or straws, each with its shadow under it and a lighter end, wrapped round the picture's edges.
+    strands: (x, y, angle, length, width, colour, how dark its shadow is), the undermost first."""
+    for x, y, ang, ln, w, c, sh in strands:
+        dx, dy = math.cos(ang) * ln, math.sin(ang) * ln
+        dark = tuple(int(v * sh) for v in c)
+        tip = tuple(min(255, int(v * 1.08 + 3)) for v in c)
+        reach = ln + 4
+        for ox in ((0,) if reach < x < size - reach else (-size, 0, size)):
+            for oy in ((0,) if reach < y < size - reach else (-size, 0, size)):
+                px, py = x + ox, y + oy
+                d.line([(px + 2, py + 3), (px + dx + 2, py + dy + 3)], fill=dark, width=w)
+                d.line([(px, py), (px + dx, py + dy)], fill=c, width=w)
+                d.line([(px + dx * 0.6, py + dy * 0.6), (px + dx, py + dy)], fill=tip, width=max(1, w - 1))
+
+
+def _toned(img, mean):
+    """The same picture with this average colour (so new detail doesn't change how light the farm is)."""
+    a = np.asarray(img).astype(float)
+    return to_img(np.clip(a * (np.array(mean) / a.reshape(-1, 3).mean(0)), 0, 255))
+
+
 def tex_grass():
     n = tile_noise(512, 1.2)
-    img = to_img(colorize(n, (72, 112, 42), (98, 142, 56)))
+    # (drawn at twice the size and shrunk: thin blades come out smooth)
+    img = to_img(colorize(n, (60, 96, 35), (80, 122, 46))).resize((1024, 1024), Image.BICUBIC)
     d = ImageDraw.Draw(img)
-    shades = [(68, 107, 40), (79, 122, 45), (90, 135, 51), (101, 146, 57), (114, 157, 65)]
+    shades = [(66, 105, 38), (76, 119, 43), (88, 133, 50), (99, 146, 55), (112, 157, 63)]
     for shade in shades:                    # the darkest first: the light ones lie on top
-        for _ in range(3000 if shade is not shades[-1] else 1300):
-            x, y = _rng.uniform(0, 512, 2)
-            # mostly lying the way the mower went, near enough
-            ln, ang = _rng.uniform(6, 15), math.pi / 2 + _rng.normal(0, 0.55)
-            c = tuple(int(v * _rng.uniform(0.94, 1.06)) for v in shade)
-            dx, dy = math.cos(ang) * ln, math.sin(ang) * ln
-            for ox in ((0,) if 14 < x < 498 else (-512, 0, 512)):
-                for oy in ((0,) if 14 < y < 498 else (-512, 0, 512)):
-                    d.line([(x + ox, y + oy), (x + ox + dx, y + oy + dy)], fill=c, width=2)
-    return img
+        blades = []
+        for _ in range(1000 if shade is not shades[-1] else 420):       # tufts: a few blades out of one root
+            x, y = _rng.uniform(0, 1024, 2)
+            way = math.pi / 2 + _rng.normal(0, 0.5)     # mostly lying the way the mower went, near enough
+            tone = _rng.uniform(0.93, 1.07)
+            for _ in range(_rng.integers(3, 8)):
+                c = tuple(int(v * tone * _rng.uniform(0.95, 1.05)) for v in shade)
+                if _rng.random() < 0.02:
+                    c = (134, 138, 74)                  # (a dry one)
+                blades.append((x + _rng.normal(0, 8), y + _rng.normal(0, 8), way + _rng.normal(0, 0.42),
+                               _rng.uniform(16, 38), int(_rng.integers(3, 6)), c, 0.74))
+        _strands(d, 1024, blades)
+    return _toned(img.resize((512, 512), Image.LANCZOS), GRASS_MEAN)
+
+
+GRASS_MEAN = (88.0, 131.0, 50.0)
 
 
 def tex_dirt():
@@ -205,18 +236,24 @@ def tex_fence_wood():
 
 
 def tex_hay():
-    n = tile_noise(256, 1.5)
-    img = to_img(colorize(n, (200, 165, 70), (235, 205, 110)))
+    n = tile_noise(512, 1.3)
+    img = to_img(colorize(n, (164, 124, 48), (198, 156, 68))).resize((1024, 1024), Image.BICUBIC)    # (in between)
     d = ImageDraw.Draw(img)
-    for _ in range(1400):
-        x, y = _rng.uniform(0, 256, 2)
-        l = _rng.uniform(6, 22)
-        ang = _rng.normal(0, 0.35)
-        c = tuple(int(v) for v in _rng.choice([(180, 140, 50), (245, 220, 130), (215, 180, 80), (160, 120, 40)]))
-        for ox in (-256, 0, 256):
-            for oy in (-256, 0, 256):
-                d.line([(x + ox, y + oy), (x + ox + math.cos(ang) * l, y + oy + math.sin(ang) * l)], fill=c, width=1)
-    return img
+    shades = [(180, 140, 56), (196, 157, 68), (210, 173, 80), (222, 189, 97), (233, 206, 119)]
+    for shade in shades:
+        straws = []
+        for _ in range(900 if shade is not shades[-1] else 380):
+            x, y = _rng.uniform(0, 1024, 2)
+            c = tuple(int(v * _rng.uniform(0.92, 1.06)) for v in shade)
+            if _rng.random() < 0.04:
+                c = (170, 164, 82)                      # (cut a bit green)
+            stray = 0.3 if _rng.random() < 0.8 else 1.1
+            straws.append((x, y, _rng.normal(0, stray), _rng.uniform(34, 120), int(_rng.integers(4, 9)), c, 0.72))
+        _strands(d, 1024, straws)
+    return _toned(img.resize((512, 512), Image.LANCZOS), HAY_MEAN)
+
+
+HAY_MEAN = (213.0, 176.0, 84.0)
 
 
 def tex_cowhide(spot=(25, 22, 22), base=(245, 242, 235), n_spots=9, seed=None):
@@ -249,6 +286,62 @@ def tex_concrete():
             y += _rng.uniform(5, 18)
             pts.append((x, y))
         d.line(pts, fill=(100, 100, 98), width=1)
+    return img
+
+
+def _courses(size, across, up, bond=0.5):
+    """Which brick each pixel's in, and how far it is from that brick's edge in pixels: (row, column, distance)."""
+    yy, xx = np.mgrid[0:size, 0:size]
+    bw, bh = size / across, size / up
+    row = (yy // bh).astype(int)
+    sx = (xx + (row % 2) * bw * bond) % size
+    col = (sx // bw).astype(int)
+    fx, fy = sx % bw, yy % bh
+    return row, col, np.minimum(np.minimum(fx, bw - 1 - fx), np.minimum(fy, bh - 1 - fy))
+
+
+def _plant_blocks(paint, joint, wear, seed):
+    """Painted concrete blocks, five across and ten up to the repeat. The paint's on thick, so the joints are soft."""
+    size, rng = 512, np.random.default_rng(seed)
+    row, col, off = _courses(size, 5, 10)
+    tone = rng.normal(0.0, 0.022, (10, 5))[row, col]
+    pits = tile_noise(size, 0.35, seed=seed)
+    broad = tile_noise(size, 2.2, seed=seed + 1)
+    v = 1.0 + tone + (pits - 0.5) * 0.10 + (broad - 0.5) * wear
+    a = np.array(paint, float)[None, None] * v[..., None]
+    k = np.clip(off / 5.0, 0.0, 1.0)[..., None]
+    a = a * (0.35 * k + 0.65 * k ** 0.5) + np.array(joint, float)[None, None] * (1.0 - (0.35 * k + 0.65 * k ** 0.5))
+    lit = np.clip(np.roll(off, 2, axis=0) - off, -1.0, 1.0)[..., None]      # the light catches each block's top edge
+    return to_img(np.clip(a + lit * 5.0, 0, 255))
+
+
+def tex_plant_block():
+    """The outside of Happy Acres."""
+    return _plant_blocks((176, 178, 172), (122, 124, 120), 0.26, 811)
+
+
+def tex_plant_block_in():
+    """And the inside, above the tiles."""
+    return _plant_blocks((206, 214, 206), (160, 170, 162), 0.14, 823)
+
+
+def tex_plant_tile():
+    """White tiles, for hosing down: ten to the repeat each way. A few have yellowed, and one or two have gone."""
+    size, rng = 640, np.random.default_rng(837)
+    row, col, off = _courses(size, 10, 10, 0.0)
+    tone = 1.0 + rng.normal(0.0, 0.018, (10, 10))
+    old = rng.random((10, 10)) < 0.09
+    base = np.where(old[..., None], np.array((226, 218, 192.0)), np.array((232, 238, 238.0))) * tone[..., None]
+    a = base[row, col]
+    yy = np.mgrid[0:size, 0:size][0] % (size // 10) / (size / 10)
+    a = a * (1.03 - 0.07 * yy)[..., None]                                   # glazed: paler at the top of each
+    a = a * (0.95 + 0.10 * tile_noise(size, 2.0, seed=838))[..., None]
+    grout = np.array((148, 150, 144), float) * (0.9 + 0.2 * tile_noise(size, 1.2, seed=839))[..., None]
+    k = np.clip((off - 1.5) / 1.5, 0.0, 1.0)[..., None]
+    img = to_img(np.clip(a * k + grout * (1.0 - k), 0, 255))
+    d = ImageDraw.Draw(img)
+    for r, c, pts in ((3, 6, [(4, 40), (22, 26), (34, 30), (59, 8)]), (7, 1, [(10, 4), (26, 24), (20, 38), (40, 60)])):
+        d.line([(c * 64 + x, r * 64 + y) for x, y in pts], fill=(120, 122, 118), width=2)
     return img
 
 
@@ -456,6 +549,22 @@ def tex_soft_circle():
     return Image.fromarray(img.astype(np.uint8), "RGBA")
 
 
+def tex_smoke():
+    """A puff of smoke: a round cloud with lumps in it, thin at the edge and darker underneath."""
+    size = 128
+    y, x = np.mgrid[0:size, 0:size]
+    r = np.hypot(x - size / 2 + 0.5, y - size / 2 + 0.5) / (size / 2)
+    lumps = 0.65 * tile_noise(size, 1.7, seed=31) + 0.35 * tile_noise(size, 0.9, seed=32)
+    lumps = (lumps - lumps.min()) / (lumps.max() - lumps.min())
+    a = np.clip(1.12 - r - 0.42 * lumps, 0, 1)
+    a = np.clip(a / 0.62, 0, 1)
+    a = a * a * (3 - 2 * a) * np.clip((1 - r) / 0.12, 0, 1)
+    img = np.empty((size, size, 4))
+    img[..., :3] = (255 * (0.78 + 0.22 * lumps))[..., None]
+    img[..., 3] = 255 * a
+    return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGBA")
+
+
 def tex_leaves():
     n = tile_noise(128, 1.0)
     img = to_img(colorize(n, (45, 95, 35), (95, 150, 55)))
@@ -480,6 +589,37 @@ def tex_bark():
 # --------------------------------------------------------------------------
 # signs & props
 # --------------------------------------------------------------------------
+
+class _Fine:
+    """Draws on a picture k times bigger than it's told, letters and all. The farm's small signs were laid out at about 400
+    dots to the metre, and went soft as soon as you walked up to one (Ethan: "some of the old signs are blurry")."""
+    LENGTHS = ("width", "radius", "spacing", "stroke_width")
+
+    def __init__(self, d, k):
+        self.d, self.k = d, k
+
+    def _up(self, v):
+        if isinstance(v, (list, tuple)):
+            return type(v)(self._up(q) for q in v)
+        return v * self.k
+
+    def __getattr__(self, name):
+        do, k = getattr(self.d, name), self.k
+
+        def call(where, *more, **how):
+            how = {x: self._up(v) if x in self.LENGTHS else v for x, v in how.items()}
+            if how.get("font") is not None and hasattr(how["font"], "font_variant"):
+                how["font"] = how["font"].font_variant(size=int(how["font"].size * k))
+            got = do(self._up(where), *more, **how)
+            return tuple(v / k for v in got) if name.endswith("bbox") else got
+        return call
+
+
+def _fine(size, colour, k):
+    """A picture k times this size, and something to draw on it with as if it were this size."""
+    img = Image.new("RGB", (size[0] * k, size[1] * k), colour)
+    return img, _Fine(ImageDraw.Draw(img), k)
+
 
 def centered(d, box, text, fnt, fill, spacing=4, stroke=0):
     """stroke: thicken the letters by this many pixels all round (in their own colour): thin strokes are the first
@@ -520,15 +660,6 @@ def sign_board(w, h, bg, border, lines, fonts_sizes, colors, wood=True, weights=
     return img
 
 
-def tex_sign_farm():
-    # twice the old size (it read soft up close), the name given half the board, and the two small lines heavier
-    # and darker: at 1024 x 384 with thin grey-brown type, everything under the name blurred away past 20 m
-    return sign_board(2048, 768, (240, 230, 200), (140, 30, 25),
-                      ["HAPPY ACRES", "FAMILY FARM  \u00b7  Est. 1987", "\u201cWhere Every Cow Is Family\u201d"],
-                      [(SERIF, 300), (BOLD, 120), (HANDB, 104)],
-                      [(165, 30, 25), (45, 35, 28), (55, 42, 32)], weights=[1.7, 1, 1], strokes=[2, 2, 1])
-
-
 def smiling_cow(d, cx, cy, s, wink=True):
     lw = max(1.0, s / 130)  # line widths were set for s = 130 (bigger cows get thicker lines)
     d.ellipse([cx - s, cy - s * 0.85, cx + s, cy + s * 0.85], fill=(250, 250, 250), outline=(30, 30, 30), width=max(1, int(6 * lw)))
@@ -550,43 +681,279 @@ def smiling_cow(d, cx, cy, s, wink=True):
     d.arc([cx - s * 0.35, cy + s * 0.45, cx + s * 0.35, cy + s * 0.85], 20, 160, fill=(30, 30, 30), width=max(1, int(5 * lw)))
 
 
-def app_icon():
-    """The game's own icon: the cow off the Happy Acres sign, on barn red."""
-    im = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+def app_icon(size=512):
+    """The game's own icon: the yellow cow-crossing sign, nothing behind it. It's the trailer page's picture
+    (projects/breakowt/sign.svg on the site) shape for shape, so change the two together."""
+    ink, gold = (27, 26, 23, 255), (245, 195, 48, 255)
+    up = max(4, 1024 // size)               # drawn this much too big, then shrunk: smooth edges
+    # the sign fills the picture (in the svg it's 97 of its 100 across)
+    k = size * up / 97.0
+    im = Image.new("RGBA", (size * up, size * up), gold[:3] + (0,))
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle([8, 8, 503, 503], 96, fill=(176, 40, 32, 255))
-    smiling_cow(d, 256, 282, 170)
-    return im
+
+    def turn(p, deg, about):
+        a = math.radians(deg)
+        x, y = p[0] - about[0], p[1] - about[1]
+        return (about[0] + x * math.cos(a) - y * math.sin(a), about[1] + x * math.sin(a) + y * math.cos(a))
+
+    def shape(pts, col, cow=False):
+        if cow:                             # the whole cow leaps: up on her back legs, and a touch up and left
+            pts = [turn(p, -12, (50, 44)) for p in pts]
+            pts = [(x - 1, y - 1) for x, y in pts]
+        d.polygon([((x - 1.5) * k, (y - 1.5) * k) for x, y in pts], fill=col)
+
+    def box(x, y, w, h, r, col, deg=0, about=(0, 0), cow=False):
+        pts = []
+        for cx, cy, a0 in ((x + w - r, y + r, -90), (x + w - r, y + h - r, 0), (x + r, y + h - r, 90), (x + r, y + r, 180)):
+            pts += [turn((cx + r * math.cos(math.radians(a0 + i * 9)), cy + r * math.sin(math.radians(a0 + i * 9))), deg, about)
+                    for i in range(11)]
+        shape(pts, col, cow)
+
+    def oval(cx, cy, rx, ry, col, deg=0):
+        shape([turn((cx + rx * math.cos(i * math.tau / 48), cy + ry * math.sin(i * math.tau / 48)), deg, (cx, cy))
+               for i in range(48)], col, True)
+
+    small = size <= 32                      # no room for the thin line round the inside, or for the cow's spots
+    mid = (50, 50)
+    box(14.4, 14.4, 71.2, 71.2, 8.6, ink, 45, mid)
+    box(17.6, 17.6, 64.8, 64.8, 5.4, gold, 45, mid)
+    if not small:
+        box(19.4, 19.4, 61.2, 61.2, 5.7, ink, 45, mid)
+        box(21.8, 21.8, 56.4, 56.4, 3.3, gold, 45, mid)
+    for x, y, w, h in ((31.5, 69, 37, 3.6), (34.4, 64.5, 3.8, 12.5), (48.1, 64.5, 3.8, 13.5), (61.8, 64.5, 3.8, 12.5)):
+        box(x, y, w, h, 1.2, ink)           # the fence
+    for x, y, w, h, r, deg, about in (
+            (27.5, 37, 33, 15, 2.6, 0, mid), (57.5, 30.5, 12, 12, 2, 0, mid), (64, 35.4, 10.4, 9.2, 2.4, 0, mid),
+            (51.8, 31.6, 7.4, 3.6, 1.5, 14, (55.5, 33.4)), (36.5, 50, 7.5, 4.2, 2, 0, mid),
+            (55, 48, 4.4, 12.5, 1.6, -50, (57.2, 50)), (49.4, 48, 4.4, 11.5, 1.6, -28, (51.6, 50)),
+            (33.6, 48, 4.4, 12.5, 1.6, 48, (35.8, 50)), (29, 47, 4.4, 11.5, 1.6, 66, (31.2, 49))):
+        box(x, y, w, h, r, ink, deg, about, True)
+
+    def curve(a, b, c, e):
+        return [tuple((1 - t) ** 3 * a[i] + 3 * (1 - t) ** 2 * t * b[i] + 3 * (1 - t) * t * t * c[i] + t ** 3 * e[i]
+                      for i in (0, 1)) for t in (j / 16 for j in range(17))]
+    for x in (0.0, 5.7):                    # horns
+        shape(curve((59.2 + x, 31.2), (59 + x, 28.6), (59.8 + x, 26.6), (61.6 + x, 25.4)) +
+              curve((61.6 + x, 25.4), (61.4 + x, 27.6), (61.9 + x, 29.6), (62.8 + x, 31.2)), ink, True)
+    for x, y in curve((28.5, 40.5), (25, 39.8), (22.9, 37.4), (22.4, 34)):      # tail, and the tuft on it
+        oval(x, y, 1.15, 1.15, ink)
+    oval(22.2, 32.4, 2.2, 2.2, ink)
+    for cx, cy, rx, ry, deg in ((35.6, 41.8, 4.4, 2.9, -8), (38.6, 44.2, 2.6, 2, 0), (49.4, 45.4, 3.4, 2.5, 10),
+                                (51.6, 43.6, 2, 1.7, 0), (55.6, 39.4, 1.9, 1.5, 0), (62, 34.8, 1.5, 1.5, 0)):
+        if not small:
+            oval(cx, cy, rx, ry, gold, deg)
+    return im.resize((size, size), Image.LANCZOS)
 
 
 def save_icon(path):
-    im = app_icon()
     if path.suffix == ".ico":
-        im.save(path, sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
+        # each size drawn for itself: shrunk from the big one, the little ones lose the cow
+        ims = [app_icon(n) for n in (256, 128, 64, 48, 40, 32, 24, 20, 16)]
+        ims[0].save(path, sizes=[i.size for i in ims], append_images=ims[1:])
     else:
-        im.save(path)
+        app_icon().save(path)
+
+
+def _curve(pts, n=14):
+    """A smooth closed line through these points."""
+    p = np.array(pts, float)
+    out = []
+    for i in range(len(p)):
+        a, b, c, d = p[i - 1], p[i], p[(i + 1) % len(p)], p[(i + 2) % len(p)]
+        for t in np.linspace(0, 1, n, endpoint=False):
+            out.append(tuple(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t
+                                    + (3 * b - a - 3 * c + d) * t ** 3)))
+    return out
+
+
+def happy_cow(size, wears="napkin"):
+    """The cow on Happy Acres' signs: a proper cartoon one, winking, with a daisy in her mouth. On the farm's she wears a
+    bell; on the plant's it's a napkin. (She hasn't asked what the napkin's for.) See-through round the edges."""
+    up = 3
+    W = size * up
+    im = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    ink, cream, brown, pink, deep = (52, 30, 26, 255), (255, 250, 238, 255), (122, 62, 38, 255), (246, 176, 170, 255), \
+        (214, 120, 118, 255)
+    lw = W * 0.013
+    P = lambda x, y: (W * (0.5 + x * 0.44), W * (0.52 + y * 0.44))
+
+    def shape(pts, fill, line=lw, smooth=True, to=None):
+        q = [P(x, y) for x, y in (_curve(pts) if smooth else pts)]
+        dd = to or d
+        dd.polygon(q, fill=fill)
+        if line:
+            dd.line(q + q[:2], fill=ink, width=int(line), joint="curve")
+
+    def oval(x, y, rx, ry, fill, line=0.0, tilt=0.0):
+        c, s = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+        shape([(x + rx * math.cos(t) * c - ry * math.sin(t) * s, y + rx * math.cos(t) * s + ry * math.sin(t) * c)
+               for t in np.linspace(0, 2 * math.pi, 40, endpoint=False)], fill, line, smooth=False)
+
+    def stroke(pts, width, col=ink):
+        q = [P(x, y) for x, y in pts]
+        d.line(q, fill=col, width=int(width), joint="curve")
+        for x, y in (q[0], q[-1]):
+            d.ellipse([x - width / 2, y - width / 2, x + width / 2, y + width / 2], fill=col)
+
+    def arc(x, y, rx, ry, a0, a1):
+        return [(x + rx * math.cos(math.radians(t)), y + ry * math.sin(math.radians(t))) for t in np.linspace(a0, a1, 24)]
+
+    if wears == "napkin":       # tucked in under her chin
+        shape([(-0.46, 0.66), (0, 0.80), (0.46, 0.66), (0.60, 1.02), (0, 1.10), (-0.60, 1.02)], (252, 252, 250, 255))
+        for x in (-0.36, -0.12, 0.12, 0.36):
+            stroke([(x, 0.80 + 0.06 * (1 - abs(x) * 2)), (x * 1.22, 1.03)], W * 0.018, (206, 58, 48, 255))
+    else:                       # her neck, a red collar, and the bell
+        shape([(-0.34, 0.50), (0.34, 0.50), (0.46, 0.84), (0.30, 1.00), (-0.30, 1.00), (-0.46, 0.84)], brown)
+        shape([(-0.44, 0.72), (0, 0.82), (0.44, 0.72), (0.47, 0.84), (0, 0.95), (-0.47, 0.84)], (196, 44, 38, 255))
+        shape([(-0.07, 0.86), (0.07, 0.86), (0.13, 1.02), (0.15, 1.07), (-0.15, 1.07), (-0.13, 1.02)], (246, 196, 50, 255))
+    # ears, then horns
+    for s in (-1, 1):
+        shape([(s * 0.34, -0.42), (s * 0.62, -0.60), (s * 0.94, -0.46), (s * 0.98, -0.28), (s * 0.70, -0.16), (s * 0.40, -0.20)],
+              brown if s < 0 else cream)
+        shape([(s * 0.50, -0.39), (s * 0.68, -0.47), (s * 0.86, -0.37), (s * 0.70, -0.27), (s * 0.52, -0.28)], pink, 0)
+        shape([(s * 0.14, -0.60), (s * 0.32, -0.66), (s * 0.47, -0.80), (s * 0.48, -1.02), (s * 0.39, -0.90),
+               (s * 0.25, -0.82), (s * 0.12, -0.78)], (240, 220, 172, 255))
+    # her face, with a patch over one eye that stops at the edge of it
+    face = [(0, -0.70), (0.26, -0.66), (0.44, -0.44), (0.45, -0.12), (0.38, 0.16), (0.34, 0.44), (0, 0.58), (-0.34, 0.44),
+            (-0.38, 0.16), (-0.45, -0.12), (-0.44, -0.44), (-0.26, -0.66)]
+    shape(face, cream)
+    patch, mask = Image.new("RGBA", (W, W), (0, 0, 0, 0)), Image.new("L", (W, W), 0)
+    shape([(-0.10, -0.80), (-0.06, -0.50), (-0.12, -0.24), (-0.10, 0.02), (-0.24, 0.20), (-0.60, 0.24), (-0.62, -0.40),
+           (-0.40, -0.80)], brown, 0, to=ImageDraw.Draw(patch))
+    ImageDraw.Draw(mask).polygon([P(x, y) for x, y in _curve(face)], fill=255)
+    im.paste(patch, (0, 0), Image.composite(patch.getchannel("A"), Image.new("L", (W, W), 0), mask))
+    d.line([P(x, y) for x, y in _curve(face)] + [P(*face[0])], fill=ink, width=int(lw), joint="curve")
+    shape([(-0.16, -0.72), (0.02, -0.84), (0.18, -0.72), (0.13, -0.56), (0.05, -0.62), (0.0, -0.50), (-0.06, -0.62), (-0.12, -0.55)],
+          (150, 82, 50, 255), lw * 0.8)
+    # eyes: one open, one winking
+    oval(-0.23, -0.14, 0.115, 0.155, (255, 255, 255, 255), lw * 0.9)
+    oval(-0.215, -0.115, 0.072, 0.105, ink)
+    oval(-0.24, -0.165, 0.028, 0.036, (255, 255, 255, 255))
+    for x0_, y0_, x1_, y1_ in ((-0.33, -0.22, -0.42, -0.29), (-0.29, -0.275, -0.35, -0.365)):
+        stroke([(x0_, y0_), (x1_, y1_)], lw * 0.9)
+    stroke(arc(0.23, -0.07, 0.125, 0.10, 195, 345), lw * 1.5)
+    for x0_, y0_, x1_, y1_ in ((0.34, -0.11, 0.42, -0.15), (0.31, -0.15, 0.37, -0.22)):
+        stroke([(x0_, y0_), (x1_, y1_)], lw * 0.9)
+    stroke(arc(-0.24, -0.27, 0.15, 0.10, 215, 320), lw)
+    stroke(arc(0.24, -0.24, 0.15, 0.10, 220, 325), lw)
+    # muzzle, nostrils, the smile, and the daisy
+    shape([(0, 0.18), (0.30, 0.20), (0.50, 0.38), (0.46, 0.62), (0.22, 0.76), (0, 0.78), (-0.22, 0.76), (-0.46, 0.62),
+           (-0.50, 0.38), (-0.30, 0.20)], pink)
+    for s in (-1, 1):
+        oval(s * 0.19, 0.36, 0.06, 0.042, deep, 0, s * 24)
+        oval(s * 0.19, 0.368, 0.042, 0.026, ink, 0, s * 24)
+    stroke(arc(0, 0.34, 0.33, 0.29, 28, 152), lw * 1.3)
+    stroke([(0.26, 0.54), (0.44, 0.60), (0.62, 0.53)], lw * 1.3, (74, 128, 62, 255))
+    for k in range(9):
+        a = math.radians(k * 40)
+        oval(0.70 + 0.085 * math.cos(a), 0.47 + 0.085 * math.sin(a), 0.062, 0.032, (255, 255, 255, 255), lw * 0.35, k * 40)
+    oval(0.70, 0.47, 0.05, 0.05, (246, 196, 50, 255), lw * 0.4)
+    return im.resize((size, size), Image.LANCZOS)
+
+
+class _Painted:
+    """A sign painter's board: a red frame, cream inside, a cow in a ring, a ribbon. Happy Acres had both its signs done
+    by the same man. Drawn twice the size and shrunk, so the edges are smooth."""
+    CREAM, RED, DARK = (247, 238, 214), (178, 34, 30), (74, 22, 20)
+    UP = 2
+
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+        self.img = Image.new("RGB", (w * self.UP, h * self.UP), self.RED)
+        self.d = ImageDraw.Draw(self.img)
+        self.panel(26, 46, fill=self.CREAM)
+        self.panel(44, 32, outline=self.RED, width=7 * self.UP)
+
+    def panel(self, m, r, **how):
+        self.d.rounded_rectangle([v * self.UP for v in (m, m, self.w - m, self.h - m)], r * self.UP, **how)
+
+    def words(self, box, text, face, size, col, **how):
+        centered(self.d, tuple(v * self.UP for v in box), text, font(face, size * self.UP), col, **how)
+
+    def ring(self, cx, cy, r, cow):
+        """The sunrise, and her in front of it."""
+        at = lambda q: [(cx - q) * self.UP, (cy - q) * self.UP, (cx + q) * self.UP, (cy + q) * self.UP]
+        self.d.ellipse(at(r * 1.06), fill=self.RED)
+        self.d.ellipse(at(r), fill=(250, 214, 112))
+        for k in range(0, 24, 2):
+            self.d.pieslice(at(r), k * 15, k * 15 + 15, fill=(244, 186, 66))
+        size = int(r * 2.06)
+        cow = happy_cow(size * self.UP, cow)
+        self.img.paste(cow, ((cx - size // 2) * self.UP, (cy - size // 2) * self.UP), cow)
+
+    def ribbon(self, mid, y, half, h, text, size):
+        U, d = self.UP, self.d
+        for s in (-1, 1):
+            d.polygon([(int((mid + s * x) * U), int((y + q) * U)) for x, q in
+                       ((half - 40, 14), (half + 96, 14), (half + 52, 14 + h / 2), (half + 96, 14 + h), (half - 40, 14 + h))],
+                      fill=(128, 22, 20))
+        d.rectangle([(mid - half) * U, y * U, (mid + half) * U, (y + h) * U], fill=self.RED)
+        self.words((mid - half, y, mid + half, y + h), text, SERIF, size, self.CREAM)
+
+    def done(self, seed):
+        """Weather: the paint's faded a little unevenly."""
+        fade = Image.fromarray((tile_noise(512, 2.4, seed=seed) * 255).astype(np.uint8)).resize((self.w, self.h), Image.BICUBIC)
+        a = np.asarray(self.img.resize((self.w, self.h), Image.LANCZOS), float)
+        return to_img(np.clip(a * (0.95 + 0.07 * np.asarray(fade, float) / 255)[..., None], 0, 255))
 
 
 def tex_sign_processing():
-    # twice the size (soft up close before); the slogan and the small print heavier and darker (the small print was mid-grey 26 px type: a smudge from the yard)
-    S = 2
-    w, h = 1024 * S, 512 * S
-    img = Image.new("RGB", (w, h), (235, 235, 225))
-    d = ImageDraw.Draw(img)
-    d.rectangle([6 * S, 6 * S, w - 7 * S, h - 7 * S], outline=(200, 40, 40), width=14 * S)
-    smiling_cow(d, 190 * S, 250 * S, 130 * S)
-    centered(d, (340 * S, 36 * S, w - 30 * S, 205 * S), "HAPPY ACRES\nPROCESSING", font(IMPACT, 96 * S), (200, 35, 35),
-             spacing=0, stroke=1 * S)
-    centered(d, (340 * S, 222 * S, w - 30 * S, 362 * S), "\u201cHappy Cows Come\nFrom Happy Acres!\u201d",
-             font(HANDB, 54 * S), (30, 30, 30), stroke=1 * S)
-    centered(d, (340 * S, 378 * S, w - 30 * S, 474 * S), "NO COWS BEYOND THIS POINT\n(except today)", font(BOLD, 34 * S),
-             (80, 80, 80), spacing=2 * S, stroke=1)
+    """The long board over the big door of the plant."""
+    b = _Painted(2560, 640)
+    b.ring(372, 320, 262, "napkin")
+    x0, x1 = 690, b.w - 96
+    b.words((x0 + 9, 53, x1 + 9, 329), "HAPPY ACRES", PAINTED, 268, b.DARK)         # (its drop shade)
+    b.words((x0, 44, x1, 320), "HAPPY ACRES", PAINTED, 268, b.RED)
+    b.ribbon((x0 + x1) // 2, 338, 640, 100, " ".join("PROCESSING"), 78)
+    b.words((x0, 462, x1, 580), "\u201cHappy Cows Come From Happy Acres!\u201d", SLOGAN, 86, b.DARK, stroke=1)
+    return b.done(91)
+
+
+def tex_sign_farm():
+    """Over the main gate, both sides. The same cow: here she's got a bell on."""
+    b = _Painted(2168, 800)
+    b.words((90, 58, b.w - 62, 388), "HAPPY ACRES", PAINTED, 330, b.DARK)
+    b.words((80, 48, b.w - 72, 378), "HAPPY ACRES", PAINTED, 330, b.RED)
+    b.ring(330, 560, 184, "bell")
+    mid = 1330
+    b.ribbon(mid, 424, 590, 112, "FAMILY FARM  \u00b7  Est. 1987", 80)
+    b.words((640, 566, 2040, 722), "\u201cWhere Every Cow Is Family\u201d", SLOGAN, 98, b.DARK, stroke=1)
+    return b.done(87)
+
+
+def tex_sign_no_cows():
+    """On the wall by the door."""
+    img, d = _fine((1024, 512), (246, 244, 236), 2)
+    d.rounded_rectangle([12, 12, 1011, 499], 34, outline=(178, 34, 30), width=18)
+    centered(d, (40, 40, 984, 330), "NO COWS BEYOND\nTHIS POINT", font(BOLD, 104), (178, 34, 30), spacing=10, stroke=1)
+    centered(d, (40, 340, 984, 470), "(except today)", font(HANDB, 84), (40, 40, 44), stroke=1)
     return img
 
 
+def tex_plant_glass():
+    """A window of glass blocks: light gets in, and nobody sees."""
+    w, h, nx, ny = 512, 256, 8, 4
+    yy, xx = np.mgrid[0:h, 0:w]
+    m = 16
+    gx, gy = (xx - m) / (w - 2 * m) * nx, (yy - m) / (h - 2 * m) * ny
+    fx, fy = np.abs(gx % 1 - 0.5) * 2, np.abs(gy % 1 - 0.5) * 2
+    e = np.maximum(fx, fy)
+    tone = np.random.default_rng(77).normal(0, 0.05, (ny + 2, nx + 2))[np.clip(gy.astype(int), 0, ny), np.clip(gx.astype(int), 0, nx)]
+    bulge = 0.72 + 0.20 * (1 - e) + 0.16 * np.clip(0.5 - (gy % 1), 0, 1) + tone
+    a = np.array((150, 182, 186.0))[None, None] * bulge[..., None]
+    a = np.where((e > 0.86)[..., None], np.array((172, 174, 168.0)), a)
+    edge = (xx < m) | (xx >= w - m) | (yy < m) | (yy >= h - m)
+    a = np.where(edge[..., None], np.array((92, 98, 102.0)), a)
+    return to_img(np.clip(a, 0, 255))
+
+
 def tex_sign_cowshed():
-    return sign_board(1024, 320, (230, 215, 170), (90, 60, 40), ["COWSHED"], [(IMPACT, 220)], [(80, 50, 32)],
-                      strokes=[2])
+    """Over the cowshed doors. The same sign painter as the big ones."""
+    b = _Painted(2160, 666)
+    b.words((70, 62, b.w - 54, 622), "COWSHED", PAINTED, 440, b.DARK)
+    b.words((60, 52, b.w - 64, 612), "COWSHED", PAINTED, 440, b.RED)
+    return b.done(83)
 
 
 def tex_apron():
@@ -600,8 +967,7 @@ def tex_apron():
 
 
 def tex_sign_47():
-    img = Image.new("RGB", (256, 256), (240, 200, 40))
-    d = ImageDraw.Draw(img)
+    img, d = _fine((256, 256), (240, 200, 40), 4)
     d.rectangle([8, 8, 247, 247], outline=(40, 40, 40), width=10)
     centered(d, (0, 0, 256, 256), "47", font(IMPACT, 170), (30, 30, 30))
     return img
@@ -631,8 +997,7 @@ def tex_john_steer():
 
 
 def tex_do_not_touch():
-    img = Image.new("RGB", (512, 256), (250, 220, 40))
-    d = ImageDraw.Draw(img)
+    img, d = _fine((512, 256), (250, 220, 40), 3)
     for i in range(-10, 40):
         d.polygon([(i * 30, 0), (i * 30 + 15, 0), (i * 30 - 35, 256), (i * 30 - 50, 256)], fill=(30, 30, 30))
     d.rectangle([30, 40, 482, 216], fill=(250, 250, 245))
@@ -641,16 +1006,14 @@ def tex_do_not_touch():
 
 
 def tex_sticky(text, color=(255, 240, 120), size=256, fsize=23):
-    img = Image.new("RGB", (size, size), color)
-    d = ImageDraw.Draw(img)
+    img, d = _fine((size, size), color, 3)
     d.rectangle([0, 0, size, 26], fill=tuple(int(c * 0.92) for c in color))
     centered(d, (10, 30, size - 10, size - 10), text, font(HANDB, fsize), (40, 40, 90))
     return img
 
 
 def tex_tape(text):
-    img = Image.new("RGB", (288, 88), (226, 212, 168))
-    d = ImageDraw.Draw(img)
+    img, d = _fine((288, 88), (226, 212, 168), 4)
     d.rectangle([0, 0, 287, 6], fill=(214, 198, 150))
     d.rectangle([0, 81, 287, 87], fill=(214, 198, 150))
     centered(d, (6, 6, 282, 82), text, font(HANDB, 44 if len(text) < 7 else 32), (25, 25, 30))
@@ -658,16 +1021,14 @@ def tex_tape(text):
 
 
 def tex_trophy_plaque():
-    img = Image.new("RGB", (256, 128), (60, 45, 30))
-    d = ImageDraw.Draw(img)
+    img, d = _fine((256, 128), (60, 45, 30), 4)
     d.rectangle([10, 10, 246, 118], fill=(210, 175, 70), outline=(120, 90, 30), width=4)
     centered(d, (10, 10, 246, 118), "CHUCK \u00b7 1998\nHIGH SCORE: 117", font(BOLD, 26), (60, 40, 10))
     return img
 
 
 def tex_poster_employee():
-    img = Image.new("RGB", (256, 360), (245, 245, 235))
-    d = ImageDraw.Draw(img)
+    img, d = _fine((256, 360), (245, 245, 235), 4)
     d.rectangle([4, 4, 251, 355], outline=(30, 60, 140), width=6)
     centered(d, (10, 10, 246, 90), "EMPLOYEE\nOF THE MONTH", font(IMPACT, 38), (30, 60, 140), spacing=0)
     # crude portrait of Chuck
@@ -996,8 +1357,7 @@ def tex_monitor_inbox():
 
 
 def tex_calendar():
-    img = Image.new("RGB", (256, 320), (250, 250, 245))
-    d = ImageDraw.Draw(img)
+    img, d = _fine((256, 320), (250, 250, 245), 3)
     d.rectangle([0, 0, 256, 120], fill=(120, 170, 90))
     smiling_cow(d, 128, 62, 42, wink=False)
     centered(d, (0, 122, 256, 150), "MOO-VEMBER", font(IMPACT, 26), (40, 40, 40))
@@ -1075,11 +1435,18 @@ def tex_welcome_mat():
 
 
 def tex_road_sign_steak():
-    img = Image.new("RGB", (1024, 512), (30, 110, 60))
-    d = ImageDraw.Draw(img)
-    d.rectangle([16, 16, 1007, 495], outline=(255, 255, 255), width=12)
-    centered(d, (30, 30, 994, 482), "\u2191 FREEDOM  12\n\u2193 HAPPY ACRES  0", font(BOLD, 96), (255, 255, 255),
-             spacing=20, stroke=2)
+    """The highway sign past the main gate: how far it is to anywhere."""
+    k, (w, h), white = 2, (1200, 600), (248, 250, 248)
+    img, d = _fine((w, h), (0, 96, 58), k)
+    d.rounded_rectangle([14, 14, w - 15, h - 15], radius=44, outline=white, width=9)
+    for y, up, name, miles in ((56, True, "FREEDOM", "12"), (312, False, "HAPPY ACRES", "0")):
+        mid, s = y + 116, -1 if up else 1
+        d.polygon([(118, mid + s * 88), (118 - 66, mid + s * 12), (118 - 22, mid + s * 12), (118 - 22, mid - s * 84),
+                   (118 + 22, mid - s * 84), (118 + 22, mid + s * 12), (118 + 66, mid + s * 12)], fill=white)
+        f = font(BOLD, 104)
+        for text, x in ((name, 224), (miles, None)):
+            bb = d.textbbox((0, 0), text, font=f)
+            d.text((x - bb[0] if x else w - 72 - bb[2], mid - (bb[1] + bb[3]) / 2), text, font=f, fill=white)
     return img
 
 
@@ -1189,9 +1556,11 @@ def icon_photo():
 
 def icon_glasses():
     img, d = _icon()
-    d.ellipse([10, 34, 44, 62], outline=OUT, width=5)
-    d.ellipse([52, 34, 86, 62], outline=OUT, width=5)
-    d.line([(44, 44), (52, 44)], fill=OUT, width=4)
+    # pale lenses and brown rims: black wire on the bar's black square, it was an empty slot
+    for x in (8, 52):
+        d.ellipse([x, 32, x + 36, 66], fill=(206, 226, 236), outline=(168, 112, 62), width=6)
+        d.line([(x + 11, 54), (x + 20, 41)], fill=(255, 255, 255), width=3)
+    d.line([(43, 45), (53, 45)], fill=(168, 112, 62), width=6)
     return img
 
 
@@ -1277,18 +1646,16 @@ def icon_ammo_tin():
 
 
 def tex_sign_deerstand():
-    img = Image.new("RGB", (256, 184), (150, 115, 70))
-    d = ImageDraw.Draw(img)
+    img, d = _fine((256, 184), (150, 115, 70), 4)
     for y in range(0, 184, 46):
         d.line([(0, y), (256, y)], fill=(120, 90, 55), width=3)
-    centered(d, (8, 8, 248, 176), "DEER STAND\nDO NOT SHAKE\n-C", font(IMPACT, 40), (250, 246, 232), spacing=2, stroke=1)
+    centered(d, (8, 8, 248, 176), "DEER STAND\nDO NOT SHAKE\n-C", font(IMPACT, 40), (250, 246, 232), spacing=6)
     return img
 
 
 def tex_hay_tag():
     """The label on the bale across the tractor's bonnet, right in front of whoever's driving, and Chuck's answer."""
-    img = Image.new("RGB", (640, 400), (246, 240, 222))
-    d = ImageDraw.Draw(img)
+    img, d = _fine((640, 400), (246, 240, 222), 3)
     d.rectangle([10, 10, 629, 389], outline=(190, 40, 35), width=10)
     d.rectangle([20, 20, 619, 104], fill=(190, 40, 35))
     centered(d, (30, 22, 610, 102), "WARNING", font(IMPACT, 66), (250, 246, 232))
@@ -1315,14 +1682,50 @@ def tex_bumper_dale():
     return _bumper("HONK IF YOU'RE HUNGRY", (250, 214, 70), (30, 40, 90))
 
 
-def tex_plant_board():
-    img = Image.new("RGB", (768, 320), (245, 245, 240))
-    d = ImageDraw.Draw(img)
+def tex_plant_board(days="4,212"):
+    img, d = _fine((768, 320), (245, 245, 240), 3)
     d.rectangle([6, 6, 761, 313], outline=(30, 120, 60), width=10)
     centered(d, (20, 20, 748, 110), "THIS PLANT HAS GONE", font(BOLD, 46), (30, 30, 30), stroke=1)
     d.rectangle([254, 118, 514, 214], fill=(25, 25, 25))
-    centered(d, (254, 118, 514, 214), "4,212", font(IMPACT, 80), (240, 220, 60))
+    centered(d, (254, 118, 514, 214), days, font(IMPACT, 80), (240, 220, 60) if days != "0" else (250, 80, 60))
     centered(d, (20, 222, 748, 300), "DAYS WITHOUT AN INCIDENT", font(BOLD, 46), (30, 30, 30), stroke=1)
+    return img
+
+
+def tex_sign_incident():
+    """By the plant's back door (co-op's last level): why it's locked."""
+    img, d = _fine((768, 480), (246, 246, 240), 3)
+    d.rectangle([8, 8, 759, 471], outline=(190, 30, 25), width=12)
+    d.rectangle([20, 20, 747, 140], fill=(190, 30, 25))
+    centered(d, (24, 24, 744, 136), "EMERGENCY EXIT", font(IMPACT, 88), (250, 246, 236))
+    centered(d, (30, 150, 738, 330), "UNLOCKS ONLY IN THE EVENT\nOF AN INCIDENT", font(BOLD, 48), (35, 33, 32), spacing=12)
+    centered(d, (40, 340, 728, 456), "Never needed it yet!  -C", font(HANDB, 56), (40, 60, 150), stroke=1)
+    return img
+
+
+def tex_sign_estop():
+    img, d = _fine((520, 280), (200, 28, 24), 4)
+    d.rectangle([10, 10, 509, 269], outline=(250, 246, 236), width=8)
+    centered(d, (20, 24, 500, 142), "EMERGENCY", font(IMPACT, 88), (250, 246, 236))
+    centered(d, (20, 140, 500, 258), "STOP", font(IMPACT, 100), (250, 246, 236))
+    return img
+
+
+def tex_sign_pedal():
+    img, d = _fine((640, 384), (240, 196, 44), 3)
+    d.rectangle([10, 10, 629, 373], outline=(30, 28, 26), width=10)
+    centered(d, (24, 30, 616, 190), "LINE", font(IMPACT, 130), (30, 28, 26))
+    centered(d, (24, 196, 616, 350), "RUNS WHILE YOU\nSTAND ON PEDAL", font(BOLD, 54), (30, 28, 26), spacing=10)
+    return img
+
+
+def tex_stamp_grade_a():
+    """The face of the plant's press."""
+    img, d = _fine((512, 512), (78, 82, 88), 2)
+    d.ellipse([10, 10, 501, 501], fill=(214, 60, 70))
+    d.ellipse([34, 34, 477, 477], outline=(250, 240, 236), width=12)
+    centered(d, (60, 78, 452, 170), "GRADE", font(IMPACT, 88), (250, 240, 236))
+    centered(d, (60, 160, 452, 440), "A", font(IMPACT, 280), (250, 240, 236))
     return img
 
 
@@ -1410,7 +1813,7 @@ def icon_chimes():
     img, d = _icon()
     d.ellipse([24, 6, 72, 18], fill=(120, 80, 50), outline=OUT, width=2)
     for i, x in enumerate([30, 40, 50, 60, 68]):
-        d.line([(x, 14), (x, 30)], fill=OUT, width=1)
+        d.line([(x, 14), (x, 30)], fill=(214, 200, 170), width=2)
         d.rectangle([x - 3, 30, x + 3, 60 + i * 5], fill=(200, 200, 210), outline=OUT, width=1)
     return img
 
@@ -1475,10 +1878,11 @@ def all_textures():
         "ground_wear": tex_ground_wear, "grass": tex_grass, "dirt": tex_dirt, "mud": tex_mud, "gravel": tex_gravel, "wood": tex_wood,
         "wood_dark": tex_wood_dark, "barn_red": tex_barn_red, "floorboards": tex_floorboards, "siding": tex_siding,
         "fence_wood": tex_fence_wood, "hay": tex_hay, "concrete": tex_concrete, "metal": tex_metal,
+        "plant_block": tex_plant_block, "plant_block_in": tex_plant_block_in, "plant_tile": tex_plant_tile,
         "metal_rust": tex_metal_rust, "shingles": tex_shingles, "stone": tex_stone, "wallpaper": tex_wallpaper,
         "tiles": tex_tiles, "carpet": tex_carpet, "water": tex_water, "plaid": tex_plaid, "denim": tex_denim,
         "straw": tex_straw, "white": tex_white, "paper": tex_paper, "blob_shadow": tex_blob_shadow, "vignette": tex_vignette,
-        "soft_circle": tex_soft_circle, "leaves": tex_leaves, "bark": tex_bark,
+        "soft_circle": tex_soft_circle, "smoke": tex_smoke, "leaves": tex_leaves, "bark": tex_bark,
         "cowhide": lambda: tex_cowhide(seed=11),
         "cowhide_brown": lambda: tex_cowhide(spot=(120, 70, 40), seed=12),
         "cowhide_black": lambda: tex_cowhide(spot=(245, 242, 235), base=(28, 25, 25), n_spots=4, seed=13),
@@ -1486,7 +1890,8 @@ def all_textures():
         "cowhide_red": lambda: tex_cowhide(spot=(245, 242, 235), base=(130, 55, 35), n_spots=5, seed=15),
         "cowhide_dun": lambda: tex_cowhide(spot=(245, 240, 225), base=(185, 150, 100), n_spots=6, seed=16),
         "apron": tex_apron,
-        "sign_farm": tex_sign_farm, "sign_processing": tex_sign_processing, "sign_cowshed": tex_sign_cowshed,
+        "sign_farm": tex_sign_farm, "sign_processing": tex_sign_processing, "sign_no_cows": tex_sign_no_cows,
+        "plant_glass": tex_plant_glass, "sign_cowshed": tex_sign_cowshed,
         "sign_47": tex_sign_47, "tag_47": lambda: tex_eartag(47), "tag_12_mud": tex_eartag_mud, "tag_12": lambda: tex_eartag(12),
         "tag_blank": lambda: tex_eartag(""),
         "john_steer": tex_john_steer, "do_not_touch": tex_do_not_touch,
@@ -1498,6 +1903,8 @@ def all_textures():
                                             (255, 225, 160)),
         "sign_deerstand": tex_sign_deerstand, "hay_tag": tex_hay_tag,
         "bumper_chuck": tex_bumper_chuck, "bumper_dale": tex_bumper_dale, "plant_board": tex_plant_board,
+        "plant_board_zero": lambda: tex_plant_board("0"), "sign_incident": tex_sign_incident,
+        "sign_estop": tex_sign_estop, "sign_pedal": tex_sign_pedal, "stamp_grade_a": tex_stamp_grade_a,
         "label_fence": lambda: tex_tape("FENCE"), "label_house": lambda: tex_tape("HOUSE"),
         "label_shed": lambda: tex_tape("SHED LIGHT"),
         "sticky_fuses": lambda: tex_sticky("ELECTRICIAN SAYS\nEVERY LABEL ON\nHERE IS WRONG.\nNot paying $80\n"

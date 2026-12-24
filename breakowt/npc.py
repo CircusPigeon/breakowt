@@ -166,8 +166,9 @@ class Walker:
                 self.cur_speed += (spd_target - self.cur_speed) * min(1, dt * 4)
                 step = min(d, self.cur_speed * dt)
                 ox, oz = self.x, self.z
+                # (a gate he's opening doesn't carry him off with it: it took Chuck round and shut him in behind it)
                 self.x, self.z = self.g.phys.move(self.x, self.z, dx / d * step, dz / d * step, self.radius,
-                                                  self.y, 1.5, ignore=col)
+                                                  self.y, 1.5, ignore=col, swept=False)
                 moved = math.hypot(self.x - ox, self.z - oz)
                 if moved < step * 0.2 and step > 0.01:
                     self.stuck_t += dt

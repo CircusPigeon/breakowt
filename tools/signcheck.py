@@ -4,9 +4,8 @@
      negative LOD bias (crisp_sign_texture in world.py); without them the driver's box-filtered mips under plain
      trilinear filtering turned lettering to mush well before it was too small to read
   2. the big signs (over 1.5 m wide) carry at least MIN_PX_PER_M texels per metre, so they're sharp up close
-  3. each big sign drawn from MID_DIST and FAR_DIST on low (3D at 50%), medium (75%) and high: the fine detail left
-     in the lettering (the image minus a blurred copy of itself, RMS over the sign) must be at least MIN_DETAIL;
-     the old signs (thin grey type on 1024-wide boards, driver mipmaps) measured under it
+  3. each big sign drawn from MID_DIST and FAR_DIST on low (3D at 50%), medium (75%) and high: the fine detail left in
+     the lettering (the image minus a blurred copy of itself, RMS over the sign) must beat the ordinary mipmaps' by BETTER
 
     xvfb-run -a python tools/signcheck.py [OUT_DIR]       # exits 1 on any failure; OUT_DIR gets the crops
 """
@@ -24,15 +23,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import harness  # noqa: E402
 import windowcheck as WC  # noqa: E402
 
-MIN_PX_PER_M = 280
+MIN_PX_PER_M, MIN_PX_CLOSE = 280, 650
+OVERHEAD = ("sign_farm", "sign_processing")
+PICTURES = ("tv", "monitor", "painting_barn", "photo_earl", "john_steer")      # (not lettering)
 MID_DIST, FAR_DIST = 16.0, 30.0
-# the least fine detail (RMS of image minus blur, 0-255 levels) a sign may show from MID_DIST and FAR_DIST, per sign and
-# setting. The old signs measured (16 m / 30 m): farm 15/18 low, 21/19 medium, 25/24 high; processing 11/12, 11/9,
-# 13/13; cowshed 17/17, 10/13, 13/14. The new ones: farm 25/28, 26/28, 30/35; processing 17/15, 15/14, 18/18;
-# cowshed 24/24, 13/15, 15/17.
-MIN_DETAIL = {"sign_farm": {"low": 22.0, "medium": 23.0, "high": 27.0},
-              "sign_processing": {"low": 14.0, "medium": 12.5, "high": 15.5},
-              "sign_cowshed": {"low": 20.0, "medium": 11.5, "high": 14.2}}
+# the fine detail (RMS of image minus blur) each big sign shows from MID_DIST and FAR_DIST must beat the same sign drawn the
+# ordinary way (the driver's own mipmaps) by this much, whatever's painted on it. (This was a number per sign, measured on
+# one design: when both Happy Acres signs were painted again it failed them for having less small print.)
+BETTER = 1.12
 BIG = ("sign_farm", "sign_processing", "sign_cowshed")
 
 
@@ -66,6 +64,22 @@ def detail(img, mask):
     a = np.asarray(L).astype(float)
     hp = a - b
     return float(np.sqrt((hp[mask] ** 2).mean())) if mask.any() else 0.0
+
+
+PLAIN = {}
+
+
+def plain(t):
+    """The same picture with the driver's own mipmaps, sampled the ordinary way."""
+    from panda3d.core import Filename, PNMImage, SamplerState, Texture
+    if t.path not in PLAIN:
+        im = PNMImage(Filename.fromOsSpecific(str(t.path)))
+        p = Texture("plain")
+        p.load(im)
+        p.setMinfilter(SamplerState.FT_linear_mipmap_linear)
+        p.setMagfilter(SamplerState.FT_linear)
+        PLAIN[t.path] = p
+    return PLAIN[t.path]
 
 
 def main():
@@ -105,9 +119,10 @@ def main():
               f"{name}: own mipmaps {pt.getNumRamMipmapImages()}/{full}, anisotropy {sm.getAnisotropicDegree()}, "
               f"LOD bias {sm.getLodBias():.2f}")
         c, n, w, h, pts = sign_geom(e)
-        if w > 1.5:
-            check(pt.getXSize() / w >= MIN_PX_PER_M, f"{name}: {pt.getXSize() / w:.0f} texels per metre "
-                                                     f"(at least {MIN_PX_PER_M})")
+        # (the big ones are over your head; the rest you can walk right up to)
+        least = MIN_PX_PER_M if name in OVERHEAD else MIN_PX_CLOSE
+        if name not in PICTURES:
+            check(pt.getXSize() / w >= least, f"{name}: {pt.getXSize() / w:.0f} texels per metre (at least {least})")
     grab = str(out / "_grab.png")
     for q, scale in (("low", 0.5), ("medium", 0.75), ("high", 1.0)):
         WC.set_quality(g, q, scale)
@@ -135,8 +150,15 @@ def main():
                 if len(xs) == 0:
                     continue
                 d = detail(img, m)
-                lim = MIN_DETAIL[name][q]
-                check(d >= lim, f"{q} {int(scale * 100)}% {name} from {dist:.0f} m: detail {d:.1f} (at least {lim})")
+                was = e.texture
+                e.model.setTexture(plain(was), 10)
+                app.step()
+                app.step()
+                p = detail(WC.grab(app, grab), m)
+                e.model.clearTexture()
+                e.texture = was
+                check(d >= p * BETTER, f"{q} {int(scale * 100)}% {name} from {dist:.0f} m: detail {d:.1f}, {d / max(p, 0.1):.2f} "
+                                       f"times the ordinary way's {p:.1f} (at least {BETTER})")
                 x0, x1, y0, y1 = xs.min() - 12, xs.max() + 12, ys.min() - 12, ys.max() + 12
                 crop = Image.fromarray(img[max(0, y0):y1, max(0, x0):x1].astype(np.uint8))
                 k = max(1, int(240 / max(1, crop.height)))

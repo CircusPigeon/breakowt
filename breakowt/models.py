@@ -84,6 +84,8 @@ def _mb():
 
 
 def part(parent, mb: MeshBuilder, texture="atlas", **kw):
+    if parent is None:
+        parent = scene          # (Entity(parent=None) is hung from nothing: it's there, and it's never drawn)
     m = mb.build(solid_rect=WHITE if texture == "atlas" else None)
     if m is None:
         return Entity(parent=parent, **kw)
@@ -138,6 +140,7 @@ class CowModel(Entity):
         H = uvr(self.hide_key, 0.02)
         sz = 1.1 if self.bull else 1.0
         self.body = Entity(parent=self.rig)
+        self.lantern = None
         mb = MeshBuilder()
         MK = makeover_on()
         rb = _rounded(mb, MK)
@@ -179,15 +182,17 @@ class CowModel(Entity):
         if "lantern" in self.acc:
             # Diogenes' lamp, on a cord round the neck: he carried one in broad daylight, looking for an honest man
             cz = 1.16 * sz
-            mb.box((0, 1.16, 1.06 * sz), (0.52, 0.04, 0.04), color=(0.3, 0.22, 0.14, 1), uv_rect=WHITE)
-            mb.box((0, 1.04, cz), (0.02, 0.22, 0.02), color=(0.3, 0.22, 0.14, 1), uv_rect=WHITE)
-            mb.box((0, 0.86, cz), (0.16, 0.04, 0.16), color=(0.18, 0.18, 0.2, 1), uv_rect=WHITE)
-            mb.box((0, 0.74, cz), (0.13, 0.2, 0.13), color=(1.0, 0.85, 0.45, 1), uv_rect=WHITE)
-            mb.box((0, 0.62, cz), (0.16, 0.04, 0.16), color=(0.18, 0.18, 0.2, 1), uv_rect=WHITE)
+            lamp = MeshBuilder()        # (a part of its own: he gives it away on the last co-op level)
+            lamp.box((0, 1.16, 1.06 * sz), (0.52, 0.04, 0.04), color=(0.3, 0.22, 0.14, 1), uv_rect=WHITE)
+            lamp.box((0, 1.04, cz), (0.02, 0.22, 0.02), color=(0.3, 0.22, 0.14, 1), uv_rect=WHITE)
+            lamp.box((0, 0.86, cz), (0.16, 0.04, 0.16), color=(0.18, 0.18, 0.2, 1), uv_rect=WHITE)
+            lamp.box((0, 0.74, cz), (0.13, 0.2, 0.13), color=(1.0, 0.85, 0.45, 1), uv_rect=WHITE)
+            lamp.box((0, 0.62, cz), (0.16, 0.04, 0.16), color=(0.18, 0.18, 0.2, 1), uv_rect=WHITE)
             for sx in (-1, 1):
                 for sz2 in (-1, 1):
-                    mb.box((sx * 0.07, 0.74, cz + sz2 * 0.07), (0.02, 0.22, 0.02), color=(0.18, 0.18, 0.2, 1),
-                           uv_rect=WHITE)
+                    lamp.box((sx * 0.07, 0.74, cz + sz2 * 0.07), (0.02, 0.22, 0.02), color=(0.18, 0.18, 0.2, 1),
+                             uv_rect=WHITE)
+            self.lantern = part(self.body, lamp)
         part(self.body, mb)
 
         self.head = Entity(parent=self.body, position=(0, 1.4, 1.02 * sz))
@@ -1156,8 +1161,7 @@ def pickup_model(parent=None, color_=(0.7, 0.12, 0.1, 1), trim=(0.9, 0.86, 0.76,
     mb.box((0.42, 0.56, -2.724), (0.36, 0.15, 0.012), color=trim, uv_rect=WHITE)
     # and what's in the back
     if load == "hay":
-        straw = (0.85, 0.7, 0.32, 1)
-        mb.soft_box((-0.28, 1.04, -1.12), (0.94, 0.46, 0.62), radius=0.05, color=straw, uv_rect=WHITE, rot=(0, 8, 0))
+        mb.soft_box((-0.28, 1.04, -1.12), (0.94, 0.46, 0.62), radius=0.05, uv_rect=uvr("hay", 0.02), rot=(0, 8, 0))
         for dx in (-0.22, 0.22):
             mb.soft_box((-0.28 + dx, 1.04, -1.12 - dx * 0.14), (0.03, 0.475, 0.635), radius=0.05, color=(0.6, 0.36, 0.16, 1),
                         uv_rect=WHITE, rot=(0, 8, 0))
@@ -1181,8 +1185,25 @@ def pickup_model(parent=None, color_=(0.7, 0.12, 0.1, 1), trim=(0.9, 0.86, 0.76,
     return root
 
 
+class CattleTruck(Entity):
+    """The cattle truck: its wheels go round and its front ones steer (lorry.drive). .door: the tailgate."""
+
+    def __init__(self, parent=None, **kw):
+        super().__init__(parent=parent or scene, **kw)
+        self.body = Entity(parent=self)         # (all but the wheels: it rocks on its springs)
+        self.wheels = []        # (the hub it turns on, the wheel, whether it steers)
+        self.spin = 0.0
+
+    def roll(self, metres, steer=0.0):
+        self.spin = (self.spin + math.degrees(metres / 0.5)) % 360
+        for hub, wheel, steers in self.wheels:
+            wheel.rotation_x = self.spin
+            if steers:
+                hub.rotation_y = steer
+
+
 def cattle_truck_model(parent=None, **kw):
-    root = Entity(parent=parent or scene, **kw)
+    root = CattleTruck(parent=parent, **kw)
     mb = MeshBuilder()
     W, rail = (0.9, 0.9, 0.88, 1), (0.75, 0.75, 0.78, 1)
     # the cab: a blunt nose, a windscreen, a face, and somebody's name for it over the top
@@ -1220,11 +1241,17 @@ def cattle_truck_model(parent=None, **kw):
     mb.box((0, 2.2, 2.5), (2.46, 2.4, 0.08), color=(0.7, 0.7, 0.72, 1), uv_rect=WHITE)
     for sx in (-1, 1):
         for zz in (3.4, -1.0, -2.3):
-            _wheel(mb, sx * 1.07, 0.5, zz, 0.5, 0.34, (0.78, 0.78, 0.8, 1))
+            hub = Entity(parent=root, position=(sx * 1.07, 0.5, zz))
+            wm = MeshBuilder()
+            _wheel(wm, 0.001 * sx, 0, 0, 0.5, 0.34, (0.78, 0.78, 0.8, 1))
+            for k in range(6):          # (the nuts: without them you can't see it turning)
+                a = math.radians(60 * k)
+                wm.box((sx * 0.185, 0.2 * math.sin(a), 0.2 * math.cos(a)), (0.03, 0.05, 0.05), color=DARK, uv_rect=WHITE)
+            root.wheels.append((hub, part(hub, wm), zz > 0))
         mb.cylinder((sx * 0.86, 0.52, 3.4), 0.6, 0.3, color=(0.05, 0.05, 0.055, 1), segs=20, rot=(0, 0, -90 * sx))
         mb.box((sx * 1.06, 0.42, -2.86), (0.34, 0.5, 0.02), color=DARK, uv_rect=WHITE)
-    part(root, mb)
-    root.door = Entity(parent=root, position=(0, 1.0, -2.95))
+    part(root.body, mb)
+    root.door = Entity(parent=root.body, position=(0, 1.0, -2.95))
     dm = MeshBuilder()
     dm.box((0, 1.2, 0), (2.4, 2.4, 0.08), color=(0.7, 0.7, 0.72, 1), uv_rect=WHITE)
     part(root.door, dm)
@@ -1237,6 +1264,18 @@ def rock_model(parent=None, **kw):
     mb.sphere((0, 0, 0), 0.12, color=(0.55, 0.54, 0.5, 1), segs=7, rings=5, scale=(1.2, 0.8, 1.0))
     part(e, mb)
     return e
+
+
+def _loop(mb, c, r, wide, thick, col, up=False, n=14):
+    """A flat ring: lying down, or (up) standing and facing you."""
+    for k in range(n):
+        a = math.tau * k / n
+        s, t = math.sin(a) * r, math.cos(a) * r
+        along = math.tau * (r + wide / 2) / n * 1.06
+        if up:
+            mb.box((c[0] + s, c[1] + t, c[2]), (along, wide, thick), color=col, uv_rect=WHITE, rot=(0, 0, -math.degrees(a)))
+        else:
+            mb.box((c[0] + s, c[1], c[2] + t), (along, thick, wide), color=col, uv_rect=WHITE, rot=(0, math.degrees(a), 0))
 
 
 def item_model(name, parent=None, **kw):
@@ -1257,10 +1296,13 @@ def item_model(name, parent=None, **kw):
         mb.box((0.03, 0, -0.08), (0.03, 0.02, 0.2), color=RED, uv_rect=WHITE, rot=(0, -10, 0))
         mb.box((0, 0, 0.08), (0.04, 0.025, 0.12), color=METAL, uv_rect=WHITE)
     elif name in ("key", "tractor_key", "house_key", "cabinet_key"):
+        # all one flat piece: a ring to hold it by, a collar, the shaft and its teeth
         c = {"tractor_key": (0.2, 0.6, 0.25, 1), "cabinet_key": (0.6, 0.45, 0.25, 1), "house_key": METAL}.get(name, BRASS)
-        mb.cylinder((0, 0, -0.06), 0.045, 0.012, color=c, segs=10, rot=(90, 0, 0))
-        mb.box((0, 0, 0.04), (0.02, 0.012, 0.14), color=c, uv_rect=WHITE)
-        mb.box((0.02, 0, 0.09), (0.03, 0.012, 0.015), color=c, uv_rect=WHITE)
+        _loop(mb, (0, 0, -0.065), 0.036, 0.016, 0.014, c)
+        mb.box((0, 0, -0.022), (0.036, 0.016, 0.016), color=c, uv_rect=WHITE)
+        mb.box((0, 0, 0.04), (0.018, 0.014, 0.14), color=c, uv_rect=WHITE)
+        for z, w in ((0.073, 0.022), (0.099, 0.032)):
+            mb.box((0.009 + w / 2, 0, z), (w, 0.014, 0.016), color=c, uv_rect=WHITE)
     elif name == "jerrycan":
         mb.box((0, 0, 0), (0.18, 0.4, 0.32), color=(0.78, 0.15, 0.12, 1), uv_rect=WHITE)
         mb.box((0, 0.24, 0.08), (0.06, 0.1, 0.06), color=DARK, uv_rect=WHITE)
@@ -1273,10 +1315,13 @@ def item_model(name, parent=None, **kw):
         mb.cylinder((0, -0.15, 0), 0.15, 0.3, color=METAL, segs=12, radius_top=0.18)
         mb.cylinder((0, 0.135, 0), 0.165, 0.02, color=(0.22, 0.2, 0.18, 1), segs=12)
         mb.cylinder((0, 0.145, 0), 0.185, 0.012, color=(0.5, 0.52, 0.55, 1), segs=12)
-        for k in range(7):
-            a = math.pi * k / 6
-            mb.box((math.cos(a) * 0.18, 0.15 + math.sin(a) * 0.14, 0), (0.06, 0.012, 0.012), color=DARK,
-                   uv_rect=WHITE, rot=(0, 0, math.degrees(a) + 90))
+        # the handle: one bent wire, each piece running on into the next, hooked into an ear either side of the rim
+        bend = [(math.cos(math.pi * k / 20) * 0.183, 0.14 + math.sin(math.pi * k / 20) * 0.15) for k in range(21)]
+        for (x0, y0), (x1, y1) in zip(bend, bend[1:]):
+            mb.box(((x0 + x1) / 2, (y0 + y1) / 2, 0), (math.hypot(x1 - x0, y1 - y0) + 0.006, 0.011, 0.011), color=DARK,
+                   uv_rect=WHITE, rot=(0, 0, math.degrees(math.atan2(y1 - y0, x1 - x0))))
+        for sx in (-1, 1):
+            mb.box((sx * 0.184, 0.128, 0), (0.014, 0.05, 0.036), color=METAL, uv_rect=WHITE)
     elif name == "boot":
         # a green wellington: shaft with a lighter rolled top and a dark opening, foot, rounded toe, thick sole
         G = (0.2, 0.45, 0.22, 1)
@@ -1329,8 +1374,9 @@ def item_model(name, parent=None, **kw):
                                color=ink, uv_rect=WHITE)
     elif name == "glasses":
         for sx in (-1, 1):
-            mb.cylinder((sx * 0.05, 0, 0), 0.04, 0.008, color=DARK, segs=10, rot=(90, 0, 0))
-        mb.box((0, 0, 0), (0.04, 0.008, 0.008), color=DARK, uv_rect=WHITE)
+            _loop(mb, (sx * 0.052, 0, 0), 0.037, 0.009, 0.009, DARK, up=True)
+            mb.box((sx * 0.09, 0.012, 0.055), (0.007, 0.009, 0.11), color=DARK, uv_rect=WHITE)
+        mb.box((0, 0.008, 0), (0.034, 0.009, 0.009), color=DARK, uv_rect=WHITE)
     elif name == "pencil":
         mb.box((0, 0, 0), (0.015, 0.015, 0.18), color=(0.98, 0.8, 0.2, 1), uv_rect=WHITE)
     elif name == "horseshoe":
@@ -1354,7 +1400,9 @@ def item_model(name, parent=None, **kw):
         mb.cylinder((0, 0.1, 0), 0.08, 0.02, color=WOOD, segs=10)
         for k in range(5):
             a = k / 5 * 6.283
-            mb.cylinder((math.sin(a) * 0.06, -0.12, math.cos(a) * 0.06), 0.012, 0.2 - k * 0.02, color=METAL, segs=5)
+            x, z, top = math.sin(a) * 0.06, math.cos(a) * 0.06, 0.05 - k * 0.02
+            mb.cylinder((x, -0.12, z), 0.012, top + 0.12, color=METAL, segs=5)
+            mb.box((x, (top + 0.105) / 2, z), (0.005, 0.105 - top + 0.01, 0.005), color=(0.8, 0.76, 0.66, 1), uv_rect=WHITE)
     elif name == "moustache":
         mb.box((0, 0, 0), (0.2, 0.04, 0.03), color=MUSTACHE, uv_rect=WHITE)
     elif name == "hat":
@@ -1370,8 +1418,8 @@ def item_model(name, parent=None, **kw):
             mb.box((0, 0.02, sz), (0.22, 0.08, 0.005), color=(0.95, 0.85, 0.25, 1), uv_rect=WHITE)
     elif name == "shells":
         for k in (-0.035, 0.035):
-            mb.cylinder((k, 0, 0), 0.028, 0.11, color=(0.75, 0.12, 0.1, 1), segs=8, rot=(90, 0, 0))
-            mb.cylinder((k, 0, -0.07), 0.03, 0.03, color=(0.85, 0.7, 0.3, 1), segs=8, rot=(90, 0, 0))
+            mb.box((k, 0, 0.02), (0.05, 0.05, 0.1), color=(0.75, 0.12, 0.1, 1), uv_rect=WHITE)
+            mb.box((k, 0, -0.045), (0.056, 0.056, 0.032), color=(0.85, 0.7, 0.3, 1), uv_rect=WHITE)
     elif name == "clover":
         G = (1.0, 0.82, 0.15, 1)
         for k in range(3):

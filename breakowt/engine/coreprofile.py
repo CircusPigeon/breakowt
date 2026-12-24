@@ -21,6 +21,16 @@ Reproduced and checked on Linux with BREAKOWT_GL_CORE=1 (Mesa core profile), and
 from __future__ import annotations
 
 
+def glyphs_in_colour(f):
+    """Item 2 above, for one font. Cleared first: once it has drawn a letter Panda won't change its background, and a real
+    Mac (an M1) crashed on the loading screen, where a title gets its font after its words."""
+    ppu, lh = f.getPixelsPerUnit(), f.getLineHeight()
+    f.clear()
+    f.setBg((1, 1, 0.996, 0))
+    f.setPixelsPerUnit(ppu)
+    f.setLineHeight(lh)
+
+
 def apply():
     from panda3d.core import PNMImage, Texture, TransparencyAttrib
     from ursina import Text, camera, scene
@@ -45,11 +55,9 @@ def apply():
         orig(self, value)
         f = getattr(self, "_font", None)
         if f is not None and hasattr(f, "setBg") and tuple(f.getBg())[:3] == (1.0, 1.0, 1.0):
-            f.setBg((1, 1, 0.996, 0))
-            ppu, lh = f.getPixelsPerUnit(), f.getLineHeight()
-            f.clear()
-            f.setPixelsPerUnit(ppu)
-            f.setLineHeight(lh)
+            glyphs_in_colour(f)
+            if self.text:
+                self.text = self.raw_text       # (its letters went with the old pages)
 
     Text.font = property(prop.fget, font_setter)
     Text._core_profile_patched = True

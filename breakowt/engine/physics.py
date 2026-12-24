@@ -37,6 +37,11 @@ class Circle:
     owner: object = None
 
 
+# A house door on the move nudges you out of its way. A gate longer than this doesn't: the pasture's is 6 m, and it took
+# whoever opened it 9 m round with it and left them in the corner behind it. It swings by, and is solid once it's stopped.
+LONG_GATE = 2.5
+
+
 @dataclass(eq=False)
 class Leaf:
     """A door standing open, or on its way: an upright panel at any angle, from its hinge (x, z) along (dx, dz). Not
@@ -228,10 +233,10 @@ class Physics:
         return zs[0] if zs else None
 
     # ------------------------------------------------------------------
-    def resolve(self, x, z, r, y=0.0, h=1.6, ignore=None, iterations=3, include_dynamic=True, climb=0.0):
+    def resolve(self, x, z, r, y=0.0, h=1.6, ignore=None, iterations=3, include_dynamic=True, climb=0.0, swept=True):
         """Push a circle (x,z,r) spanning [y, y+h] out of solid shapes. climb: shapes tagged "climb" (crates,
         bales: things with a floor on top) stop blocking once their top is within this much of y, so a walker
-        can step or hop up onto them."""
+        can step or hop up onto them. swept: whether a door on the move takes her along with it."""
         for _ in range(iterations):
             moved = False
             for s in self.nearby(x - r, x + r, z - r, z + r):
@@ -260,6 +265,8 @@ class Physics:
                             z += sz * dist
                         moved = True
                 elif isinstance(s, Leaf):
+                    if s.swinging and (not swept or s.length > LONG_GATE):
+                        continue
                     dx, dz = s.off(x, z)
                     d = math.hypot(dx, dz)
                     if d < r + s.half:
@@ -309,12 +316,13 @@ class Physics:
                 break
         return x, z
 
-    def move(self, x, z, dx, dz, r, y=0.0, h=1.6, ignore=None, include_dynamic=True, climb=0.0):
+    def move(self, x, z, dx, dz, r, y=0.0, h=1.6, ignore=None, include_dynamic=True, climb=0.0, swept=True):
         dist = math.hypot(dx, dz)
         steps = max(1, int(dist / (r * 0.5)) + 1)
         sx, sz = dx / steps, dz / steps
         for _ in range(steps):
-            x, z = self.resolve(x + sx, z + sz, r, y, h, ignore, include_dynamic=include_dynamic, climb=climb)
+            x, z = self.resolve(x + sx, z + sz, r, y, h, ignore, include_dynamic=include_dynamic, climb=climb,
+                                swept=swept)
         return x, z
 
     def blocked_at(self, x, z, r, y=0.0, h=1.6):

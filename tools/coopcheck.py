@@ -119,12 +119,12 @@ class Bot:
             raise Caught()
         self.last_pos = (p.x, p.z)
 
-    def walk(self, x, z, run=False, tol=0.9, timeout=60.0, route=None, direct=False):
+    def walk(self, x, z, run=False, tol=0.9, timeout=60.0, route=None, direct=False, sneak=False):
         """Walk (or gallop) there with the real controls, along the farm's paths."""
         from ursina import held_keys
         g = self.g
         p = g.player
-        p.crouch_toggle = False
+        p.crouch_toggle = sneak
         self.last_pos = (p.x, p.z)
         from breakowt import coop
         if self.gs().get("lv") == 0 and self.gs().get("g1") and not self.gs().get("gt") \
@@ -818,44 +818,196 @@ class Bot:
         host = self.role == "host"
         p = self.g.player
         ch = self.chuck
-        door_in, door_out = (74.6, coop.PLANT_BACK), (77.6, coop.PLANT_BACK)
-        if not gs().get("wd"):
-            if not host:
-                # the guest leans on the push bar; the host slips out and wedges the door
-                yield from self.walk(*coop.L4_PUSH, tol=0.5, direct=True)
-                self.say("on the push bar")
-                yield from self.wait_until(lambda: gs().get("wd") or gs().get("lv") != 3, 150, "the door wedged")
-            else:
-                if p.x < 76.3:
-                    yield from self.walk(*door_in, tol=0.6, direct=True)
-                    yield from self.wait_until(lambda: gs().get("bk"), 90, "the back door open")
-                    yield from self.walk(*door_out, tol=0.6, direct=True)
-                yield from self.walk(*coop.L4_WEDGE, tol=0.5, direct=True)
-                self.say("on the wedge")
-                yield from self.wait_until(lambda: gs().get("wd") or gs().get("lv") != 3, 30, "the wedge")
-                if "l4_wedge" not in self.taken:
-                    self.taken.add("l4_wedge")
-                    self.shot("4_wedged", face=(76.0, coop.PLANT_BACK))
-        if p.x < 76.3 and p.z > -50.5:
-            yield from self.walk(*door_in, tol=0.6, direct=True)
-            yield from self.walk(*door_out, tol=0.6, direct=True)
-        # behind the plant till Chuck's torch is well away from the hole, then gallop for it
-        yield from self.walk(78.0, -52.0 - (0.0 if host else 1.5), tol=0.7, direct=True)
-        gx, gz = coop.L1_CUT
+        if not gs().get("ki"):
+            yield from (self.plant_hook() if host else self.plant_pedal())
+        if 55.5 < p.x < 76.3 and -50.5 < p.z < -31.5:
+            # out of the pen's gate, round the tables and away
+            pts = [(63.6, -36.1), (66.5, -34.4), (70.6, -34.7), (74.6, coop.PLANT_BACK), (77.8, coop.PLANT_BACK)]
+            for q in [q for q in pts if q[0] > p.x + 0.4]:
+                yield from self.walk(*q, tol=0.5, direct=True, run=q[0] > 70)
+        T = coop.cooptruck
+        i = 0 if host else 1
+        me = self.g.coop.my_id()
 
-        def clear():
-            c = ch()
-            return bool(c) and c[5] != "!" and math.hypot(c[0] - gx, c[1] - gz) > 26.0 and \
-                math.hypot(c[0] - p.x, c[1] - p.z) > 22.0 and not (c[0] > 36.0 and c[1] < -50.0)
-        yield from self.wait_until(clear, 240, "Chuck's torch away from the hole")
-        self.say("running for the hole")
-        yield from self.walk(gx + (0.4 if host else -0.4), gz + 0.8, run=True, timeout=90)
-        yield from self.walk(gx + (0.4 if host else -0.4), gz - 5.0, direct=True)
+        def mine():
+            lm = gs().get("lm") or []
+            return len(lm) == 2 and any(v[2] == me for v in lm)
+        if not mine() and not gs().get("gt"):
+            if p.x > 50.0 and p.z < -30.0:
+                # he comes running to the noise: be gone, up the east side, before he's across the yard
+                yield from self.walk(79.0 + i, -20.0, run=True, tol=1.5, direct=True)
+                yield from self.walk(72.0 + i, 6.0, run=True, tol=1.5)
+            lm = gs().get("lm")
+            x, z = next(((v[0], v[1]) for v in (lm[i], lm[1 - i]) if v[2] < 0), (None, None))
+            if x is None:
+                return                      # (the other cow's got both as far as this one knows: look again)
+            pts = [(34.0, 46.0), (-12.0, 44.0)] if x < -20.0 and p.x > 10.0 else []
+            for q in pts:
+                yield from self.past_chuck(*q, run=True, tol=2.0)
+            at_home = math.hypot(x - T.MOOGENES[0], z - T.MOOGENES[1]) < 0.2
+            yield from self.past_chuck(x + (1.6 if at_home else 0.0), z - (1.6 if at_home else 0.0), tol=1.0)
+            for _ in range(40):             # (Moogenes asks what it's for first)
+                if mine():
+                    break
+                self.g.input("e")
+                yield from self.stand(0.6)
+            if not mine():
+                raise TimeoutError(f"{self.role}: no lantern at ({x}, {z})")
+            self.say("got a lantern")
+            if host and "l4_lantern" not in self.taken:
+                self.taken.add("l4_lantern")
+                self.shot("4_lantern")
+        if not gs().get("gt"):
+            sx, sz = T.STAND[i]
+            pts = [(-10.0, 50.0)] if host else [(40.0, 46.0)]
+            for q in pts if p.z < 60.0 else []:
+                yield from self.past_chuck(*q, sneak=True, tol=2.0)     # (it doesn't show, held under her chin)
+            yield from self.past_chuck(sx, sz, sneak=True, tol=0.35)
+            p.yaw = 0.0
+            p.crouch_toggle = False
+            self.say("being a headlight")
+            t = 0.0
+            while not gs().get("gt"):
+                if not mine():
+                    return
+                yield from self.wait_until(lambda: gs().get("ln") or gs().get("gt") or not mine(), 200, "the other headlight")
+                if gs().get("ea"):
+                    yield from self.stand(0.2)
+                    continue
+                yield from self.stand(1.0)
+                if gs().get("ln") and not gs().get("ea"):
+                    self.g.input("m")
+                    yield from self.stand(1.5)
+                    t += 1.0
+                    if t > 20:
+                        raise TimeoutError(f"{self.role}: he won't take us for a truck")
+                if host and gs().get("ea") and "l4_truck" not in self.taken:
+                    self.taken.add("l4_truck")
+                    self.overview("4_headlights", (3.0, 1.7, 62.0), (0.0, 1.0, 75.0))
+        self.say("the gate's open: running")
+        yield from self.walk(0.8 if i else -0.8, 94.0, run=True, direct=True)
         if host and "l4_out" not in self.taken:
             self.taken.add("l4_out")
-            self.overview("4_out_overview", (10, 8, -88), (10, 0, -72))
+            self.overview("4_out_overview", (10, 9, 102), (0, 0, 82))
         yield from self.wait_until(lambda: gs().get("ph") != "play" or gs().get("lv") != 3, 30, "the level to end")
 
+    def plant_pedal(self):
+        """The guest runs the line, watching the press for the cow who can't say anything."""
+        from breakowt import coopline as L
+        from ursina import held_keys
+        gs, p = self.gs, self.g.player
+        line = self.c._own().line
+        yield from self.walk(61.0, -38.4, tol=0.6, direct=True)
+        yield from self.walk(*L.PEDAL, tol=0.35, direct=True)
+        self.say("on the pedal")
+        off, t = False, 0.0
+        while not gs().get("ki") and gs().get("lv") == 3:
+            kg = gs().get("kg") or []
+            x = kg[0][1] + line.kl - kg[0][2] if kg else 0.0
+            every = line.every()
+            left = every - gs().get("kp", 0.0) % every          # till it's gone back in
+            need = (L.PRESS_X + L.PRESS_R - x) / L.SPEED + 0.5
+            short = L.PRESS_X - L.PRESS_R - 1.6 < x < L.PRESS_X - L.PRESS_R - 0.25
+            hold = short and (left < L.PRESS_DOWN + 0.1 or left - L.PRESS_DOWN < need)
+            if hold != off:
+                off = hold
+                if off and "l6_press" not in self.taken:
+                    self.taken.add("l6_press")
+                    self.shot("6_short_of_the_press", face=(x, L.RAIL_Z))
+            # a step off, and a step back on
+            to = (L.PEDAL[0] + 2.0, L.PEDAL[1]) if off else L.PEDAL
+            far = math.hypot(to[0] - p.x, to[1] - p.z)
+            p.yaw = math.degrees(math.atan2(to[0] - p.x, to[1] - p.z)) if far > 0.3 else 120.0
+            held_keys["w"] = int(far > 0.3)
+            yield
+            t += DT
+            if t > 240:
+                raise TimeoutError("guest: no incident")
+        held_keys["w"] = 0
+
+    def plant_hook(self):
+        """The host pushes the trolley in, takes a hook and rides it to the cord."""
+        from breakowt import coopline as L
+        from ursina import held_keys
+        gs, p, g = self.gs, self.g.player, self.g
+        line = self.c._own().line
+        for go in range(8):
+            if gs().get("ki") or gs().get("lv") != 3:
+                return
+            if p.x > L.FENCE_X:                 # she came off on the far side: back in by the gate
+                yield from self.walk(67.0, -36.9, tol=0.6, direct=True)
+                yield from self.walk(66.0, -36.1, tol=0.4, direct=True)
+                if not gs().get("ko"):
+                    g.input("e")
+                    yield from self.wait_until(lambda: gs().get("ko"), 5, "the pen's gate")
+                yield from self.walk(63.4, -36.1, tol=0.5, direct=True)
+            if gs()["kt"] != L.RAIL_Z:
+                yield from self.walk(61.2, L.TRACK[0] - 1.9, tol=0.5, route=[(61.0, -44.2)], direct=True)
+                yield from self.walk(L.TROLLEY_X, gs()["kt"] - 1.7, tol=0.3, direct=True)
+                p.yaw = 0.0
+                held_keys["w"] = 1
+                yield from self.wait_until(lambda: gs()["kt"] == L.RAIL_Z, 20, "the trolley")
+                held_keys["w"] = 0
+            yield from self.walk(61.2, L.RAIL_Z, tol=0.35, direct=True)
+            p.yaw = 270.0
+            held_keys["w"] = 1
+            for k in range(26):
+                if k in (6, 18) and p.y < 0.5:
+                    g.input("space")
+                if p.y > 0.8 and p.x < L.TROLLEY_X + 0.3:
+                    break
+                yield
+            held_keys["w"] = 0
+            yield from self.stand(0.4)
+            if p.y < 0.8:
+                continue
+            p.yaw = 90.0
+            yield from self.wait_until(lambda: gs().get("kr"), 40, "the line to run")
+            g.input("e")
+            yield from self.wait_until(lambda: line.riding is not None, 4, "a hook")
+            self.say("on the hook")
+            up = False
+            while line.riding is not None and not gs().get("ki"):
+                x = line.riding[0] + line.kl - line.riding[1]
+                if not up and x > L.FENCE_X - 0.95:
+                    up = True
+                    g.input("c")
+                if abs(x - 63.0) < 0.1 and "l6_hook" not in self.taken:
+                    self.taken.add("l6_hook")
+                    self.shot("6_on_the_hook")
+                if x > L.CORD_X - 0.4 and line.fell is None:
+                    g.input("e")
+                yield
+            yield from self.stand(0.6)
+            if gs().get("ki"):
+                self.say("an incident")
+                self.shot("6_incident", face=(75.8, -35.9))
+                return
+        raise TimeoutError("host: never got to the cord")
+
+    def past_chuck(self, x, z, sneak=False, run=False, tol=0.9):
+        """Walk there, but not through where he is: wait, down low, till he's clear of the way."""
+        p = self.g.player
+        path = [(q[0], q[2]) for q in self.g.world.find_path((p.x, p.y, p.z), (x, 0.0, z))]
+        near = 15.0 if sneak else 24.0
+
+        def clear():
+            c = self.chuck()
+            if not c or c[5] == "!":
+                return False
+            a = (p.x, p.z)
+            for b in path:
+                dx, dz = b[0] - a[0], b[1] - a[1]
+                n = dx * dx + dz * dz
+                k = 0.0 if n < 1e-6 else max(0.0, min(1.0, ((c[0] - a[0]) * dx + (c[1] - a[1]) * dz) / n))
+                if math.hypot(a[0] + dx * k - c[0], a[1] + dz * k - c[1]) < near:
+                    return False
+                a = b
+            return True
+        if not clear():
+            p.crouch_toggle = True
+            yield from self.wait_until(clear, 150, f"Chuck clear of the way to ({x:.0f}, {z:.0f})")
+        yield from self.walk(x, z, sneak=sneak, run=run, tol=tol, timeout=120.0)
 
     # ---------------------------------------------------------------- The Hay Run
     # out of the barn, round into the drive, and up it through the gaps between the churns
@@ -902,6 +1054,12 @@ class Bot:
         own = self.c._own()
         lv = gs().get("lv")
         gone = lambda: gs().get("lv") != lv or gs().get("ph") != "play"
+        if p.x < 10.0 and own.role is None and not gs().get("db"):      # out of the pasture, and in by the barn's side door
+            if p.x < -18.0:
+                yield from self.walk(-15.0, -35.0, tol=1.0)
+            yield from self.past_chuck(6.5, 0.7 if host else -0.6, tol=0.9)
+            yield from self.walk(8.4, 0.7, tol=0.4, direct=True)
+            yield from self.walk(13.0, 0.7, tol=0.6, direct=True)
         if host:
             if own.role != "driver":
                 yield from self.walk(*own.tr.at(-2.4 if own.tr.at(-2.4, 0)[0] < 30 else 2.4, 0.0), tol=0.7, timeout=90)
@@ -1007,6 +1165,9 @@ class Bot:
         keyfor = {v: k for k, v in CALL_KEYS.items() if len(k) == 1}
         legs = not host             # the guest does the walking, and the host's the one on top
         inside = [(66.0, 41.0), (49.0, 41.0), (49.0, 38.0)]
+        if p.x < 40.0 and own.place_i is None and not gs().get("co"):   # out of the pasture, and round to his back door
+            for q in ((-15.0, -35.0), (40.0, 24.0), (74.0, 24.0), (74.0, 41.0)):
+                yield from self.walk(*q, tol=1.4, run=True)
         if own.place_i is None and not gs().get("co"):
             if legs:
                 if p.x > 68.0:

@@ -1,7 +1,6 @@
 """Co-op: The Hay Run. Out of the barn and through the main gate on Chuck's own tractor.
 
-He's shut the cows in the barn for the afternoon, with the tractor, which he'd loaded with hay for Dale to take away.
-The battery's flat, so one cow sits at the wheel while the other shoves, and only the one shoving can see when it's
+He's loaded it with hay for Dale to take away, up in the barn, and he's left the pasture gate open. The battery's flat, so one cow sits at the wheel while the other shoves, and only the one shoving can see when it's
 rolling fast enough to let the clutch out. After that the hay does two jobs. Nobody outside can see who's driving, so
 Chuck takes it for Dale; and the driver can't see out. So the other cow gets up on top and tells her where to go, by
 stamping if they've no other way of talking: left, right, go, whoa. She can see everything, and be seen: Chuck will
@@ -18,7 +17,7 @@ import random
 from ursina import Entity, camera, destroy
 
 from . import models, netproto
-from .cooplevel import CALL_KEYS, GO, OUT_OF_SIGHT, OwnLevel
+from .cooplevel import BY_OAK, CALL_KEYS, GO, OUT_OF_SIGHT, OwnLevel
 from .engine.assets import tex
 from .engine.meshbuilder import MeshBuilder
 from .engine.shading import FARM_SHADER
@@ -57,12 +56,14 @@ WHEEL, UP, DOWN, CLUTCH = 1, 2, 3, 4        # what a cow can ask for
 
 HAY_LEVEL = dict(
     key="tractor", name="The Hay Run", sub="The one at the wheel can't see. The one who can see can't steer",
-    sky="overcast", spawn=(22.0, -5.6, 0.0), friend=(12.4, -0.8, 105.0),
-    line=["He's shut us in the barn, where he can hear us. He's also left us a tractor.",
-          "The battery's flat. One of you gets in, and the other one shoves."],
+    sky="overcast", spawn=(-31.0, -37.0, 90.0), friend=BY_OAK,
+    line=["He's left our gate open. He's had his mind on that tractor: he's been piling hay on it for Dale, up in the "
+          "barn.",
+          "The barn's side door's open too, and the battery's flat. One of you gets in, and the other one shoves."],
     ask=["One of you has the wheel and one of you has the eyes. So which of you is driving?",
          "Take your time. If you hit something, I'll ask again, and I expect you'll both change your answer."],
-    hints=[["One of you takes the wheel (E). The other gets behind the hay and shoves.",
+    hints=[["It's in the barn. Go in by the side door, on the west. One of you takes the wheel (E), and the other gets "
+            "behind the hay and shoves.",
             "It has to be going at a good walk before she lets the clutch out (Space), and she can't see how fast "
             "that is. You can, so give it a kick."],
            ["The doors are straight ahead. They open outwards.", "They've never been opened by a tractor, but it comes "
@@ -128,7 +129,7 @@ class HayTractor(Tractor):
         self.least = {"gate": GATE_SPEED}
         self.seat.position = SEAT_EYE
         self.look_pitch = 0.0
-        self.puff_size = 0.28               # there's a cow up there trying to see past it
+        self.puff_thick = 0.6               # there's a cow up there trying to see past it
         self.hands = False                  # you're the one at the wheel
         self.held_back = False              # ... but it's not going any further (the level's not on, or it's out)
 
@@ -201,7 +202,7 @@ class HayRun(OwnLevel):
     LINES = HAY_LINES
     # in the stall by the ladder; under the loft's far corner; and out on the drive, between two rows of churns
     CLOVERS = [(13.25, 9.75), (28.0, 8.0), (-1.5, 49.5)]
-    # the two he's shut in with you
+    # the two who are in the barn already
     TALK = {
         "cowpernicus": dict(at=(30.5, -5.5, 285.0), say=[
             "She'll say left. You'll go left. Has it struck you how rare that is?",
@@ -235,7 +236,6 @@ class HayRun(OwnLevel):
         self.c.st.update(driver=-1, ride=[-1] * len(SLOTS), on=0, roll=0.0, gone=0.0, tc=[*PARK, 0.0], hits=[], nhit=0,
                          bdoor=0, coughs=0, thuds=0, off=[0, -1, 0], grass_t=0.0, grass_n=0, waved=0, bumps=None,
                          dive_cd=0.0, said=0, hay_out=[])
-        self.c.chuck.home = None
         self.c.chuck.start_patrol(ROUTE, night=False)
 
     def _aboard(self, st, pid):
@@ -338,13 +338,14 @@ class HayRun(OwnLevel):
             for i, pid in enumerate(st["ride"][:2]):
                 if pid >= 0 and not players[pid].get("crouch") and GATE_Z - 1.0 < players[pid]["z"] < GATE_Z + 0.8:
                     self._pitch_off(st, i, sign=1)
-        for pid, p in players.items():
-            if p["z"] > OUT_Z and pid not in st["hay_out"]:
-                st["hay_out"].append(pid)
+        if play and st["gate"]:         # (as it starts they're all still where the last level left them)
+            for pid, p in players.items():
+                if p["z"] > OUT_Z and pid not in st["hay_out"]:
+                    st["hay_out"].append(pid)
         outn = sum(1 for pid in players if pid in st["hay_out"])
         up = any(r >= 0 for r in st["ride"])
         north = t[1] > 66.0 or st["gate"]
-        steps = [("Start the tractor: one at the wheel, one shoving", bool(st["on"])),
+        steps = [("Start the tractor in the barn: one at the wheel, one shoving", bool(st["on"])),
                  ("Out through the barn doors", bool(st["bdoor"])),
                  ("Someone up on the hay to see for the driver", up or bool(north)),
                  ("Up the drive, round the churns", bool(north)),
@@ -494,6 +495,7 @@ class HayRun(OwnLevel):
         for col in (w.colliders["tractor"], w.tractor_floor):
             col.enabled = False
             c.hidden.append(col)
+        w.doors["barn_side"].set_open(True, instant=True)
         self.parked = (tuple(w.tractor.position), w.tractor.rotation_y)
         self.tr = HayTractor(self)
         self.tr.place(*PARK)
@@ -540,11 +542,12 @@ class HayRun(OwnLevel):
             mb.box((sx * 0.45, 0.52, -2.3), (0.12, 0.1, 3.4), color=iron, uv_rect=W)
             mb.cylinder((sx * 1.1, 0.32, -3.0), 0.32, 0.16, color=(0.12, 0.12, 0.12, 1), segs=12, rot=(0, 0, 90))
         # the hollow on top: a rim of loose hay to lie behind
-        hay = coop.HAYC
+        hay = MeshBuilder()
         lo = NEST_Y - 0.05
-        mb.soft_box((0, lo + 0.3, -1.52), (2.35, 0.62, 0.34), radius=0.12, color=hay, uv_rect=W)
+        hay.soft_box((0, lo + 0.3, -1.52), (2.35, 0.62, 0.34), radius=0.12, uv_density=0.8)
         for sx in (-1, 1):
-            mb.soft_box((sx * 1.08, lo + 0.24, -2.55), (0.3, 0.5, 1.8), radius=0.12, color=hay, uv_rect=W)
+            hay.soft_box((sx * 1.08, lo + 0.24, -2.55), (0.3, 0.5, 1.8), radius=0.12, uv_density=0.8)
+        self.load.append(models.part(tr, hay, texture="hay"))
         rnd = random.Random(7)
         for _ in range(26):
             a = rnd.uniform(0, 360)
@@ -620,10 +623,10 @@ class HayRun(OwnLevel):
         self.heading = None
         if role == "driver":
             self.tr.sit()
-            self._hint("[WASD] drive    [E] get down    [H] hint    [Esc] menu")
+            self._hint("[E] get down")
         else:
             self.eye = EYE_DOWN if p.crouch_toggle else EYE_UP
-            self._hint("[WASD] stamp    [C] lie flat    [E] get down    [H] hint    [Esc] menu")
+            self._hint("[C] lie flat    [E] get down")
 
     def _step_off(self, where):
         """where: the spot you come down on, or None to stay wherever you've been put."""
@@ -870,6 +873,9 @@ class HayRun(OwnLevel):
         if tr is None:
             return []
         if sg == 0:
+            p = self.g.player
+            if not (BARN[0] < p.x < BARN[1] and BARN[2] < p.z < BARN[3]):
+                return [(BARN[0] - 0.9, 0, 0.7, 1.1, "In by the side door")]
             x, z = tr.at(-2.3, -0.3)
             bx, bz = tr.at(0.0, LOAD[1] - 0.75)
             out = [(bx, 0, bz, 1.2, "Shove")]

@@ -6,7 +6,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import fontfiles
+from . import fontfiles, persistence
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -70,6 +70,22 @@ FONT_SEARCH = [r"C:\Windows\Fonts", os.path.expandvars(r"%LOCALAPPDATA%\Microsof
                "/usr/share/fonts/truetype/dejavu", "/Library/Fonts", "/System/Library/Fonts/Supplemental", "/System/Library/Fonts", os.path.expanduser("~/Library/Fonts")]
 
 
+def _make(path, write):
+    """Write a picture or a sound, and only then put it where it belongs. Two copies of the game started together just after
+    an update both make them, and one read a picture the other had half written: no game."""
+    part = path.with_name(f"part-{os.getpid()}-{path.name}")
+    try:
+        write(part)
+        try:
+            persistence._swap_in(part, path)
+        except PermissionError:
+            if not path.exists():       # (else the other copy has it open: it's made the same one)
+                raise
+    finally:
+        if part.exists():
+            part.unlink()
+
+
 def generation_steps():
     """Yield (label, fraction) while generating whatever is missing."""
     from .. import synth, texgen
@@ -84,7 +100,7 @@ def generation_steps():
         TEX_DIR.mkdir(parents=True, exist_ok=True)
         tex = texgen.all_textures()
         for i, (name, fn) in enumerate(tex.items()):
-            fn().save(TEX_DIR / f"{name}.png")
+            _make(TEX_DIR / f"{name}.png", lambda q, im=fn(): im.save(q))
             yield f"Painting {name.replace('_', ' ')}", 0.1 * (i + 1) / len(tex)
         (TEX_DIR / ".version").write_text(texgen.TEX_VERSION)
     else:
@@ -92,14 +108,14 @@ def generation_steps():
         tex = texgen.all_textures()
         missing = [n for n in tex if not (TEX_DIR / f"{n}.png").exists()]
         for i, name in enumerate(missing):
-            tex[name]().save(TEX_DIR / f"{name}.png")
+            _make(TEX_DIR / f"{name}.png", lambda q, im=tex[name](): im.save(q))
             yield f"Painting {name.replace('_', ' ')}", 0.1 * (i + 1) / len(missing)
     if need(AUDIO_DIR, synth.AUDIO_VERSION):
         AUDIO_DIR.mkdir(parents=True, exist_ok=True)
         cat = synth.catalog()
         names = list(cat)
         for i, name in enumerate(names):
-            synth.write_wav(str(AUDIO_DIR / f"{name}.wav"), cat[name](), name=name)
+            _make(AUDIO_DIR / f"{name}.wav", lambda q, x=cat[name](): synth.write_wav(str(q), x, name=name))
             yield f"Teaching cows to {name.split('_')[0]}", 0.1 + 0.9 * (i + 1) / len(names)
         (AUDIO_DIR / ".version").write_text(synth.AUDIO_VERSION)
     else:
@@ -107,7 +123,7 @@ def generation_steps():
         cat = synth.catalog()
         missing = [n for n in cat if not (AUDIO_DIR / f"{n}.wav").exists()]
         for i, name in enumerate(missing):
-            synth.write_wav(str(AUDIO_DIR / f"{name}.wav"), cat[name](), name=name)
+            _make(AUDIO_DIR / f"{name}.wav", lambda q, x=cat[name](): synth.write_wav(str(q), x, name=name))
             yield f"Teaching cows to {name.split('_')[0]}", 0.1 + 0.9 * (i + 1) / len(missing)
     yield "Done", 1.0
 

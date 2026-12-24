@@ -11,7 +11,7 @@ time you run it. There are no asset downloads.
 
 - **Windows 11** is where it's made and tested, including on a Windows-on-ARM laptop. Windows 10 should be
   fine. The automated tests also run on Linux. On a **Mac**
-  it starts and plays in automated tests (Apple Silicon and Intel), but nobody has sat down and played it on one yet.
+  version 1.1 with the fixes in `MAC.md` has been played on an M1; Intel Macs have only had the automated tests.
 - **Python 3.12 or newer** (tested on 3.13), unless you use the Windows download below. Get it from
   [python.org](https://www.python.org/downloads/) or the Microsoft Store. On python.org's installer, tick
   **"Add python.exe to PATH"**.
@@ -63,7 +63,7 @@ python main.py --windowed
 textures, with a progress bar. It also checks once what your graphics card can handle, and a tiny window
 may flash for a second while it does. After that it starts in a few seconds.
 
-On the title screen pick **New game**. **Continue** appears once you've made some progress, and
+On the title screen pick **Story**, then **New game**. **Resume** appears there once you've made some progress, and
 **Chapter select** jumps straight to any day of the week. Esc pauses (settings, restart from the
 last checkpoint, quit). Press **H** any time you're stuck for a hint.
 
@@ -97,7 +97,7 @@ you go back to the keyboard. Look speed, inverted look and vibration are under S
 ## Good to know
 
 - **It saves by itself** at every checkpoint and at milestones within Monday's introductions and Friday's
-  and Saturday's longer objectives. **Continue** picks up from the last one. Saves keep a backup, and a
+  and Saturday's longer objectives. **Resume** picks up from the last one. Saves keep a backup, and a
   failed write shows a notice instead of quietly losing progress.
 - **Chuck can only catch you where a cow shouldn't be.** The pasture is safe. Sneak, stay out of his
   line of sight, sneak into tall grass to hide, and throw rocks to make him look the other way. When
@@ -138,7 +138,7 @@ Saves, settings, Moo-dals, screenshots and the generated sounds and textures all
 folder, in **Documents\My Games\BREAKOWT** (on Linux or macOS without a Documents folder:
 `~/.breakowt`).
 
-- To replay the story, just pick **New game**. To wipe everything, including settings and Moo-dals, delete
+- To replay the story, just pick **Story**, **New game**. To wipe everything, including settings and Moo-dals, delete
   `saves` in there.
 - To regenerate the sounds and textures, delete `generated`.
 - To re-run the graphics check, delete `gpu.json`.

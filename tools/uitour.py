@@ -43,7 +43,7 @@ def main():
     s.start(0)
     harness.step(app, 30)
     if want("title"):
-        for mode in ("main", "coop", "coop_levels"):
+        for mode in ("main", "story", "coop", "coop_levels"):
             s.open_title(mode)
             harness.step(app, 3)
             shot(f"title_{mode}")

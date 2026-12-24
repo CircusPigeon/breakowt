@@ -97,6 +97,12 @@ def _leave(game, code):
             PortOpener.close_all(wait=3.0)
     except Exception:
         traceback.print_exc()
+    if sys.platform == "darwin":
+        try:
+            from .engine.mouseinput import release      # the pointer's the player's again (os._exit skips Panda's own tidying)
+            release()
+        except Exception:
+            traceback.print_exc()
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.flush()
@@ -131,6 +137,8 @@ def run(args):
                 g.log = Log()
                 print(f"[breakowt] playtest notes: {g.log.path}", flush=True)
             g.story.start(args.day)
+            if g.state == "title":
+                print(f"[breakowt] title ready, {len(g.story.title_buttons)} buttons", flush=True)
             if getattr(args, "coop_solo", False):
                 from . import coop
                 coop.begin(g, "solo", level=coop.by_number(getattr(args, "coop_level", 1)))

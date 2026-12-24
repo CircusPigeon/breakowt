@@ -820,23 +820,25 @@ def s_coop_lamp(d, clip, n):
 
 
 def s_coop_door(d, clip, n):
-    """Level 4, inside the plant: under the EXIT sign one cow leans on the push bar, and the other goes out through
-    the door she's holding open."""
-    from breakowt import coop
+    """The last level, inside the plant: one cow on the pedal, and the other going down the line by her teeth, legs up
+    over the fence."""
+    from breakowt import coopline as L
     k = Coop(d)
     k.level(3)
-    px, pz = coop.L4_PUSH
-    k.place("me", px - 0.75, pz, yaw=90.0)          # nose on the bar
-    k.place("other", 72.0, coop.PLANT_BACK - 0.05, yaw=90.0)
-    k.run(0.9)
+    k.st["kt"] = L.RAIL_Z
+    k.place("me", *L.PEDAL, yaw=125.0)
+    k.st["kg"] = [[1 - k.c.my_id(), 62.6, k.st["kl"]]]
+    k.other()["crouch"] = True                       # (her legs up, and nothing in the way of the shot has her off)
+    line = k.c._own().line
+    line.meets = lambda *a: None
+    k.run(0.5)
+    k.st["kg"] = [[1 - k.c.my_id(), 63.3, k.st["kl"]]]
     k.cinematic("night", PLANT_LIGHT)
-    cam = free_cam(d, [(0.0, (69.2, 2.1, -33.2), (75.4, 1.25, -37.0)),
-                       (n * DT, (69.8, 2.0, -33.3), (75.4, 1.25, -37.0))])
-
-    def out(i):
-        k.place("me", px - 0.75, pz, yaw=90.0)
-        k.place("other", 72.0 + max(0, i - 6) * DT * 2.1, coop.PLANT_BACK - 0.05, yaw=90.0)
-    d.roll(clip, n, k.rolling(cam, out))
+    cam = free_cam(d, [(0.0, (69.4, 1.7, -45.6), (63.6, 1.9, -40.4)),
+                       (n * DT, (69.9, 1.7, -45.4), (65.6, 1.9, -40.4))])
+    d.roll(clip, n, k.rolling(cam, lambda i: k.place("me", *L.PEDAL, yaw=125.0)))
+    del line.meets
+    k.other()["crouch"] = False
     k.cut()
 
 

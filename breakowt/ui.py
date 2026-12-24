@@ -300,6 +300,29 @@ def banner_y(left):
     return 0.2 + max(0.0, left - (BANNER_T - 0.3)) * 0.4
 
 
+def to_do(lines):
+    """What's left to do off a list of goals, (text, done) each, one plain line per thing: nothing that's done, and not
+    the goal of it all (done None, at the margin). Names indented under a thing go on the end of its line (tell the
+    others: Moozart, Moomaw); a note indented under it is a line of its own, after the things to do."""
+    out, notes = [], []
+    under = None                        # the thing the indented ones belong to, while it's still to do
+    for text, done in lines:
+        words = text.strip()
+        if text.startswith(" "):
+            if done:
+                continue
+            if done is False and under is not None and " " not in words:
+                out[under] += (", " if ": " in out[under] else ": ") + words
+            else:
+                notes.append(words)
+        elif done is False:
+            under = len(out)
+            out.append(words)
+        else:
+            under = None
+    return out + notes
+
+
 class UI:
     def __init__(self, g, fonts):
         global YELLOW_FONT, PAD
@@ -330,8 +353,10 @@ class UI:
 
         # --- day header + objectives (top-left)
         self.day_text = txt(self.hud, "", self.L + 0.03, 0.47, 1.35, HEAD, font=fonts.get("title"), heading=True)
-        self.day_sub = txt(self.hud, "", self.L + 0.03, 0.425, 0.85, DIM, heading=True)     # as it always was
-        self.obj_texts = [txt(self.hud, "", self.L + 0.03, 0.38 - i * 0.034, 0.95, CREAM, heading=True)
+        self.day_sub = txt(self.hud, "", self.L + 0.03, 0.425, 0.85, CREAM, heading=True)   # (brass for the name, cream for the rest)
+        self.obj_root = Entity(parent=self.hud)     # (all of it moves up when the header over it goes: slim_header)
+        self.obj_lines, self.slim, self.slim_k = [], False, 0.0
+        self.obj_texts = [txt(self.obj_root, "", self.L + 0.03, 0.38 - i * 0.034, 0.95, CREAM, heading=True)
                           for i in range(9)]
         self.mk = makeover_ui()
         if self.mk:
@@ -513,37 +538,59 @@ class UI:
 
     def set_day(self, title, sub):
         # co-op sets this every frame (its sub carries the clock): rebuild the text only when it changes
-        if self.day_text.text != title:
-            self.day_text.text = title
-        if self.day_sub.text != sub:
-            self.day_sub.text = sub
+        if self.day_text.text == title and self.day_sub.text == sub:
+            return
+        self.day_text.text, self.day_sub.text = title, sub
+        self._fit_rule()
+
+    def _fit_rule(self):
+        """The rule under the header runs the width of what's written over it (it was one length for all of them)."""
+        if self.mk:
+            w = max([t.width * t.scale_x for t in (self.day_text, self.day_sub) if t.text] or [0.0])
+            self.header_rule.scale_x, self.header_rule.x = max(w, 0.001), self.L + 0.03 + w / 2
 
     OBJ_W = 0.6         # how wide the objectives list on the HUD may get
 
+    SLIM_UP = 0.075     # how far the list moves up into the header's place
+
+    def slim_header(self, on):
+        """Co-op, once you know where you are: just what to do now, without the title and the clock over it."""
+        self.slim = bool(on)
+
+    def _update_slim(self, dt):
+        if self.slim_k == float(self.slim):
+            return
+        k = self.slim_k + (dt if self.slim else -dt) / 0.4
+        self.slim_k = max(0.0, min(1.0, k))
+        self.obj_root.y = self.SLIM_UP * self.slim_k
+        for e in (self.day_text, self.day_sub) + ((self.header_rule,) if self.mk else ()):
+            e.alpha = (0.45 if self.mk and e is self.header_rule else 1.0) * (1.0 - self.slim_k)
+            e.enabled = self.slim_k < 1.0
+        self._shade_header()
+
+    def _shade_header(self):
+        if getattr(self, "hud_shade", None) is not None:
+            up = self.obj_root.y
+            self.hud_shade.scale_y = max(0.2 - up, 0.5 - self.obj_box[1] + 0.06)
+
     def set_objectives(self, lines):
+        """Top left: what there is to do now, in plain words, and nothing else (Ethan: the ticks, dashes, indents and
+        three colours of the whole list were a muddle). The whole list's in the journal."""
+        self.obj_lines = lines
         y, right = 0.38, self.L
+        todo = to_do(lines)
         for i, t in enumerate(self.obj_texts):
             t._wrap_chars = None
-            if i < len(lines) and y > -0.05:
-                text, done = lines[i]
-                indent = 0.035 if text.startswith(" ") else 0.0
-                # done None: the goal (a header) or, indented, a note under a step; neither gets a tick box
-                mark = "" if done is None else ("[x] " if done else "- ")
-                body = wrap_to(mark + text.strip(), self.OBJ_W - indent, 0.95)
+            if i < len(todo) and y > -0.05:
+                body = wrap_to(todo[i], self.OBJ_W, 0.95)
                 t.text = body
-                head = done is None and not indent
-                t.color = HEAD if head else (DIM if done is None else (DIM if done else CREAM))
-                want = YELLOW_FONT if head and YELLOW_FONT is not None else Text.default_font
-                if t.font != want:
-                    t.font = want
-                t.x, t.y = self.L + 0.03 + indent, y
-                y -= 0.034 * (body.count("\n") + 1)
+                t.y = y
+                y -= 0.031 * (body.count("\n") + 1) + 0.008      # (a gap between two things, none inside one)
                 right = max(right, t.x + t.width * t.scale_x)
             else:
                 t.text = ""
-        if getattr(self, "hud_shade", None) is not None:
-            self.hud_shade.scale_y = max(0.2, 0.5 - y + 0.06)
-        self.obj_box = (right, y)
+        self.obj_box = (right, y + self.obj_root.y)
+        self._shade_header()
         self._place_bark()
 
     def _place_bark(self):
@@ -654,7 +701,7 @@ class UI:
         if self.mk:
             # the header's shade and brass rule stayed where the first window put them
             self.hud_shade.x, self.header_rule.x = self.L, self.L + 0.15
-        self.set_objectives(self.g.objective_lines())
+        self.set_objectives(self.obj_lines)
         self.stam_bg.x, self.stam.x = self.L + 0.13, self.L + 0.03
         self._tr_layout()
         for t in self.toasts:
@@ -1828,6 +1875,7 @@ class UI:
     # ------------------------------------------------------------------
     def update(self, dt):
         self._update_banner(dt)
+        self._update_slim(dt)
         if PAD.active and self.modal in self.RINGED and (self._ring is None or self._ring.is_empty()):
             self.ring_show()
         # the counter line can be switched on or off directly (clover_text.enabled): keep the toasts under it

@@ -291,7 +291,7 @@ def main():
     cg = gs().get("cg") or {}
     check(all(cg.get(str(i), 0) > n.get(str(i), 0) for i in (0, 1)), "catch one of them and he's got the pair")
     check(not gs()["pi"] and not gs()["co"] and not gs()["bo"], "coat and boots back where they were")
-    check(p.x > 68.0 and o["x"] > 68.0, "and both of them back behind the house")
+    check(p.x < -25.0 and o["x"] < -25.0, "and both of them back where they started, in the pasture")
     # ---- Dale
     step(60)
     ch.set_on(False)

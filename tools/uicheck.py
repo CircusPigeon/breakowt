@@ -225,10 +225,43 @@ def main():
     destroy(ld.root)
     steps(1)
     print("title screen", flush=True)
-    for mode in ("main", "coop", "coop_levels"):
+    for mode in ("main", "story", "chapters", "coop", "coop_levels"):
         s.open_title(mode)
         steps(2)
         layout_check(f"title {mode}", [s.title_root])
+    # Story and Co-op each open onto their own page, and Esc goes back a page at a time
+    s.open_title("main")
+    steps(2)
+    names = lambda: [b.text.strip().split("  ")[0] for b in s.title_buttons]        # noqa: E731
+    check(names() == ["Story", "Co-op", "Moo-dals", "Settings", "Quit"], f"the title screen: {names()}")
+    s.title_buttons[0]._cb()
+    steps(2)
+    check(names() == ["New game", "Chapter select", "Back"], f"Story, with nothing saved: {names()}")
+    s.title_buttons[1]._cb()
+    steps(2)
+    check(s.title_mode == "chapters", "Chapter select opens the days")
+    s.title_input("escape")
+    steps(2)
+    check(s.title_mode == "story", "Esc from the days goes back to Story")
+    load, g.load_save = g.load_save, lambda *a, **k: {"day": 4, "done": ["d4_wake"], "flags": {}}
+    import breakowt.story as story_mod
+    real, story_mod.save_has_progress = story_mod.save_has_progress, lambda sv: sv is not None
+    s.open_title("story")
+    steps(2)
+    check(names() == ["Resume", "New game", "Chapter select", "Back"] and "Thursday" in s.title_buttons[0].text,
+          f"and with a game to go back to: {[b.text.strip() for b in s.title_buttons]}")
+    layout_check("title story with a save", [s.title_root])
+    s.title_buttons[1]._cb()
+    steps(2)
+    check(s.title_mode == "confirm", "New game over a saved one asks first")
+    layout_check("title confirm", [s.title_root])
+    s.title_input("escape")
+    steps(2)
+    check(s.title_mode == "story", "and Esc from there goes back to Story")
+    g.load_save, story_mod.save_has_progress = load, real
+    s.title_input("escape")
+    steps(2)
+    check(s.title_mode == "main", "and from there to the title")
     s.open_title("main")
     steps(2)
     labels = [b.text.strip() for b in s.title_buttons]

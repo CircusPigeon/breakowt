@@ -7,48 +7,12 @@ import random
 from ursina import Entity, camera, destroy, held_keys, mouse
 
 from . import models
-from .engine.meshbuilder import MeshBuilder
-from .engine.shading import FARM_SHADER
-from .engine.assets import tex
 from .npc import ang_diff
+from .smoke import Puff
 
 MAX_SPEED = 9.5
 REVERSE_SPEED = 3.0
 RADIUS = 1.25
-
-
-PUFF_LIFE = 1.1
-
-
-def puff_scale(t):
-    """An exhaust puff's size at age t: grows to 2.6x by just over half its life, then shrinks away to nothing."""
-    k = t / PUFF_LIFE
-    return max(0.01, (1 + 1.6 * min(1.0, k / 0.55)) * (1.0 if k < 0.55 else max(0.0, (1 - k) / 0.45)))
-
-
-class Puff:
-    def __init__(self, pos, size=1.0):
-        # pale grey, and it grows then shrinks away: it was near-black and grew to a 0.7 m ball that vanished at
-        # full size, so any view from outside the cab (a cutscene, the site's clip) showed black blobs in the sky
-        mb = MeshBuilder().sphere((0, 0, 0), 0.18, color=(0.62, 0.62, 0.64, 1), segs=6, rings=4)
-        self.e = Entity(model=mb.build(solid_rect=models.WHITE), texture=tex("atlas"), shader=FARM_SHADER,
-                        position=pos)
-        self.t = 0.0
-        self.size = size
-        self.e.scale = size
-        self.alive = True
-
-    def update(self, dt):
-        self.t += dt
-        self.e.y += dt * 1.4
-        self.e.scale = puff_scale(self.t) * self.size
-        if self.t > PUFF_LIFE:
-            self.remove()
-
-    def remove(self):
-        if self.alive:
-            destroy(self.e)
-        self.alive = False
 
 
 class Tractor:
@@ -72,7 +36,7 @@ class Tractor:
         self.bump_cd = 0.0
         self.bumps = 0                 # how many times it's run into something solid
         self.least = {}                # smashable -> how fast it has to be going, if more than the usual
-        self.puff_size = 1.0
+        self.puff_thick = 1.0
         self.knock = g.knock           # what running something over does (co-op tells the host instead)
 
     # ------------------------------------------------------------------
@@ -216,10 +180,10 @@ class Tractor:
         """Exhaust: a puff now and then, more when it's pulling."""
         self.puff_t -= dt
         if self.puff_t <= 0:
-            self.puff_t = 0.25 if working else 0.6
+            self.puff_t = 0.14 if working else 0.34
             # the exhaust stack sits at (0.3, 2.7, 1.3) in the tractor's own space
             ex = self.ent.world_position + self.ent.right * 0.3 + self.ent.forward * 1.3 + (0, 2.7, 0)
-            self.puffs.append(Puff(ex, self.puff_size))
+            self.puffs.append(Puff(ex, end=1.3 if working else 0.9, alpha=(0.55 if working else 0.32) * self.puff_thick))
         for pf in self.puffs:
             pf.update(dt)
         self.puffs = [pf for pf in self.puffs if pf.alive]

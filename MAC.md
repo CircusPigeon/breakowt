@@ -1,8 +1,9 @@
 # BREAKOWT on a Mac
 
 The game starts, plays, saves and loads on Apple Silicon and Intel Macs, from the code and as an app. That was
-checked on GitHub's Macs (December 2026), which have no graphics card, no speakers and nobody at the mouse. So how
-fast it runs on a real Mac, how the mouse feels and how it sounds still need a person: see "Check these first" below.
+checked on GitHub's Macs (December 2026), which have no graphics card, no speakers and nobody at the mouse. Version 1.1
+was then tried on a real one (an M1, macOS 27) and needed fixing: it crashed on the loading screen, the M1 turned down the menu's
+shaders, and turning with the trackpad stuck. All three fixes are in. Co-op online and a real Intel Mac haven't been tried.
 
 ## Play from source (simplest)
 
@@ -11,8 +12,9 @@ fast it runs on a real Mac, how the mouse feels and how it sounds still need a p
 2. In Terminal, in this folder:
    ```
    python3 -m pip install -r requirements.txt
-   python3 main.py --windowed
+   python3 main.py
    ```
+   It opens in a window; F11 (fn+F11 on most Mac keyboards) makes it fullscreen.
    The first launch takes a couple of minutes while it makes the sounds and textures.
 
 ## Make an app you can send to people (no Python needed to play)
@@ -42,8 +44,9 @@ ditto -c -k --keepParent dist/BREAKOWT.app BREAKOWT-mac.zip
 - **The cowshed roof, on Apple Silicon.** In the self-test's pictures a big triangle of it is missing. That's the
   software renderer GitHub's Macs draw with, which an ordinary Mac doesn't use: it leaves the same holes in one
   plain white sheet with none of the game in it. Still, look up when the game starts.
-- **Mouse look.** Ursina locks the mouse differently on macOS; if turning feels stuck or jumpy, that's
-  the thing to fix.
+- **Start it the ordinary way as well as with `--selftest`.** The self-test once said OK while every real launch crashed.
+- **Mouse look** (`engine/mouseinput.py`). Look diagonally, lift your finger: the camera should stop dead. Pause: the pointer's
+  back. Resume: looking works again.
 - **Retina fullscreen**, and that the text is sharp.
 - **F11 and F12** need the fn key on most Mac keyboards.
 - If the screen is blank or white, run `BREAKOWT_GL_CORE=0 python3 main.py --windowed` and tell me
@@ -59,6 +62,13 @@ ditto -c -k --keepParent dist/BREAKOWT.app BREAKOWT-mac.zip
   Silicon one, macOS 26, was fine.) The self-test looks for the menu now.
 - `tools/pyinstaller/hook-panda3d.py`: leaves out Panda3D's few Intel-only libraries on Apple Silicon (they stop the
   build, and the game never uses them).
+- `engine/coreprofile.py`: clears a font before changing its background. The loading screen's title gets its font after its
+  words, and Panda stops the game if the font has already drawn a letter. The self-test goes through the loading screen now, and
+  tools/test_corefont.py has the crash.
+- `engine/boot.py`: Ursina's three shaders for the interface ask for GLSL 1.30, which an M1 turns down: they're 1.50 there. The
+  window goes by the Mac's own screen size, and has the game's icon.
+- `engine/mouseinput.py`: looking around uses the movement macOS reports, instead of putting the pointer back in the middle of the
+  window every frame.
 - `engine/coreprofile.py` (new): four fixes for things Ursina draws wrong in that mode (untextured
   objects, text drawn as solid boxes, invisible fade cards covering the screen, Ursina's own overlay).
   Before these, the whole screen was white; after, it matches the normal build.

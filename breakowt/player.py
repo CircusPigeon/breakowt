@@ -18,6 +18,36 @@ HOP_VEL = 4.6
 EYE_SNEAK = 0.95
 RADIUS = 0.55
 SNOUT_Y = -0.36
+# How what she's carrying sits in her mouth, as she sees it: (turned, size, how much of it shows over her nose).
+# Long things go crosswise, like a stick in a dog's mouth, their flat side to her. (Half of these were hidden behind
+# the nose altogether, and most hung off to the right of it.)
+NOSE = 0.4035                   # how far below straight ahead the top of her nose is (down per metre out)
+LIPS = 0.8                      # just past the end of it
+IN_MOUTH = {
+    "plank": ((0, 90, -35), 0.3, 0.16), "radio": ((0, 14, 0), 0.34, 0.37),
+    "jerrycan": ((0, 90, 0), 0.4, 0.17), "bucket": ((0, 0, 0), 0.5, 0.16), "boot": ((0, 90, 0), 0.42, 0.15),
+    "photo": ((-14, 0, 0), 0.72, 0.15), "score": ((-14, 0, 0), 0.72, 0.17), "page": ((-14, 0, 0), 0.72, 0.17),
+    "pencil": ((0, 90, 0), 1.7, 0.1), "wrench": ((0, 90, -50), 1.2, 0.1), "pliers": ((0, 90, -50), 1.15, 0.12),
+    "key": ((0, 90, -50), 1.35, 0.12), "house_key": ((0, 90, -50), 1.35, 0.12), "tractor_key": ((0, 90, -50), 1.35, 0.12),
+    "cabinet_key": ((0, 90, -50), 1.35, 0.12), "horseshoe": ((-50, 0, 0), 1.3, 0.12), "shells": ((0, 90, -30), 1.3, 0.12),
+    "glasses": ((0, 0, 0), 1.35, 0.12), "moustache": ((0, 0, 0), 1.3, 0.1), "egg": ((0, 0, 0), 1.25, 0.12),
+    "coffee": ((0, 0, 0), 1.1, 0.13), "tincan": ((0, 0, 0), 1.1, 0.13), "bottle": ((0, 0, 0), 0.85, 0.16),
+    "sparkplug": ((0, 0, 0), 1.0, 0.13), "shoes": ((-50, 0, 0), 0.95, 0.12), "cowbell": ((0, 45, 0), 0.85, 0.14),
+    "rock": ((0, 0, 0), 0.8, 0.12), "rubber_chicken": ((0, 20, 0), 0.62, 0.24), "hat": ((-8, 0, 0), 0.55, 0.13),
+    "chimes": ((0, 0, 0), 0.75, 0.17),
+}
+
+
+def at_the_lips(e, turned, size, shows):
+    """Put this, whatever it is, in the mouth of the cow whose eyes the camera is: in the middle, just past her nose,
+    with this much of it showing over the top (a little thing sits on her lip instead of floating over it)."""
+    e.parent = camera
+    e.position, e.rotation, e.scale = (0, 0, 0), turned, size
+    lo, hi = e.getTightBounds(camera)
+    out = LIPS + (hi[2] - lo[2]) / 2
+    tall = hi[1] - lo[1]
+    top = min((shows - NOSE) * out, -NOSE * out - min(0.012, tall * 0.15) + tall)
+    e.position = (-(lo[0] + hi[0]) / 2, top - hi[1], out - (lo[2] + hi[2]) / 2)
 
 MOO_THOUGHTS = ["Moo.", "Moo.", "Mooo.", "Moooo.", "MOO.", "Moo?", "Moo!", "Mm. Moo."]
 
@@ -216,13 +246,11 @@ class Player:
         self.held_name = name
         if not name:
             return
-        scale = {"plank": 0.3, "shotgun": 0.5, "radio": 0.34, "jerrycan": 0.34, "bucket": 0.42, "boot": 0.38,
-                 "photo": 0.6, "score": 0.6, "page": 0.6}.get(name, 0.62)
-        rot = {"plank": (0, 90, 0), "shotgun": (0, 0, 0), "pencil": (0, 90, 0)}.get(name, (0, 20, 0))
-        # in the mouth, low in the frame so it doesn't hide what you're looking at
-        y = -0.26 if name == "photo" else (-0.33 if name == "bucket" else -0.3)
-        z = 0.7 if name == "bucket" else 0.62
-        self.held = models.item_model(name, parent=camera, position=(0.03, y, z), rotation=rot, scale=scale)
+        self.held = models.item_model(name, parent=camera)
+        if name == "shotgun":               # along her nose, pointing where she looks
+            self.held.position, self.held.scale = (0, -0.235, 0.78), 0.5
+        else:
+            at_the_lips(self.held, *IN_MOUTH.get(name, ((0, 0, 0), 0.8, 0.13)))
         for c in self.held.children:
             c.set_shader_input("u_unlit", 0.55 if name in ("page", "score", "photo") else 0.3)
         # the held item rides on the camera, so hide it while the camera is off doing a cutscene

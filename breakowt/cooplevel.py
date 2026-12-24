@@ -18,6 +18,7 @@ CALL_KEYS = {"a": LEFT, "left arrow": LEFT, "d": RIGHT, "right arrow": RIGHT, "w
              "down arrow": WHOA}
 CALL_SECS = 1.3
 
+BY_OAK = (-47.6, -36.6, 300.0)      # Moocrates, by the Old Oak in the pasture: the same on every level
 OUT_OF_SIGHT = 2            # p["hid"]: he couldn't see her if he was standing next to her (1: not from any way off)
 
 
@@ -122,6 +123,10 @@ class OwnLevel:
     def cue(self, gs):
         """The line under the crosshair, or None."""
         return None
+
+    def stands(self):
+        """The places a cow has to stand and what each is doing meanwhile (Coop._stand_specs says how)."""
+        return []
 
     def holding(self, gs):
         """Whether something's carrying you: the walking keys don't walk."""

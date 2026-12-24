@@ -104,7 +104,7 @@ def main():
                     got.append("showed the waiting lobby")
                 if menu_over_card:
                     got.append("Esc opened the menu over the level title")
-                if g.ui.day_text.text != L["name"] or f"Level {no} of" not in g.ui.day_sub.text:
+                if g.ui.day_text.text != L["name"] or not g.ui.day_sub.text.startswith(f"Level {no}: "):
                     got.append(f"HUD title {g.ui.day_text.text!r} / {g.ui.day_sub.text!r}")
                 if c.last_card != want:
                     got.append(f"title card {c.last_card!r}")

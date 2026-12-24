@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import coopcheck  # noqa: E402
+from plantline import Solo  # noqa: E402
 
 
 def main():
@@ -216,34 +217,54 @@ def main():
     run(bot.walk(*coop.L3_FUSE, tol=0.5, timeout=120))
     check(until(lambda: not c().gs.get("fl"), 150), "held the fuse box: the yard light goes out")
     if len(coop.LEVELS) > 3:
-        # the truck (level 4): one cow on the push bar, the other out the back door to the wedge, then the hole
+        # the truck (the last level): out of the plant by way of an incident (linecheck.py has the ins and outs)
         c()._host_level(3)
         check(until(lambda: c().gs.get("lv") == 3 and c().gs.get("ph") == "play", 300), "level 4 starts")
         chuck_off()
         steps(10)
-        run(bot.walk(*coop.L4_PUSH, tol=0.5, direct=True))
-        check(until(lambda: c().gs.get("bk"), 60), "the push bar opens the back door")
+        two = Solo(app, g)
+        check(two.incident(), "one on the pedal and one on the hook: an incident, and the back door's open")
+        chuck_off()
+        harness.shot(app, str(Path(shots) / "solo_5_incident"))
+        check(two.out(), "out through the back door, both of them")
+        # a lantern each: Moogenes hands his over once he's heard what it's for, and there's one on Chuck's porch
+        T = coop.cooptruck
         g.input("tab")
         steps(3)
-        run(bot.walk(74.6, coop.PLANT_BACK, tol=0.6, direct=True))
-        run(bot.walk(77.6, coop.PLANT_BACK, tol=0.6, direct=True))
-        check(p.x > 76.4, "out through the back door")
-        run(bot.walk(*coop.L4_WEDGE, tol=0.5, direct=True))
-        check(until(lambda: c().gs.get("wd"), 150), "held the wedge: the door stays open")
-        harness.shot(app, str(Path(shots) / "solo_5_wedged"))
+        run(bot.walk(78.0, -20.0, tol=0.7, direct=True))
+        run(bot.walk(T.PORCH[0] - 1.2, T.PORCH[1], tol=0.8, timeout=120))
+        g.input("e")
+        check(until(lambda: c().gs["lm"][1][2] == c().my_id(), 30), "took the lantern off Chuck's porch")
+        run(bot.walk(*T.STAND[1], tol=0.3, timeout=120))
+        p.yaw = 0.0
+        steps(5)
         g.input("tab")
-        steps(3)
-        for xz in ((74.6, coop.PLANT_BACK), (77.6, coop.PLANT_BACK), (78.0, -52.0)):
-            run(bot.walk(*xz, tol=0.7, direct=True))
-        gx, gz = coop.L1_CUT
-        run(bot.walk(gx, gz + 0.8, tol=0.8, timeout=120))
-        run(bot.walk(gx, gz - 5.0, direct=True))
-        g.input("tab")          # and the other cow, from the wedge, the same way
         steps(3)
         run(bot.walk(78.0, -52.0, tol=0.7, direct=True))
-        run(bot.walk(gx, gz + 0.8, tol=0.8, timeout=120))
-        run(bot.walk(gx, gz - 5.0, direct=True), stop=lambda: c().gs.get("ph") != "play")
-        check(until(lambda: c().phase != "play" or c().gs.get("ph") != "play", 300), "both through the hole: level 4 done")
+        run(bot.walk(T.MOOGENES[0] + 1.6, T.MOOGENES[1] - 1.6, tol=0.8, timeout=150))
+        for _ in range(30):
+            if c().gs["lm"][0][2] == c().my_id():
+                break
+            g.input("e")
+            steps(18)
+        check(c().gs["lm"][0][2] == c().my_id(), "Moogenes hands his over")
+        run(bot.walk(*T.STAND[0], tol=0.3, timeout=150))
+        p.yaw = 0.0
+        check(until(lambda: c().gs.get("ln"), 60), "side by side at the gate, they're a pair of headlights")
+        harness.shot(app, str(Path(shots) / "solo_6_headlights"))
+        c().chuck.start_patrol(T.L4_ROUTE, night=True, torch=True)
+        c().chuck.place(20.0, 48.0, 0.0)
+        steps(5)
+        g.input("m")
+        steps(6)
+        g.input("g")
+        check(until(lambda: c().gs.get("ea") == 1, 30), "and that's the horn: he comes to let the truck in")
+        check(until(lambda: c().gs.get("gt"), 1200), "he opens the main gate")
+        run(bot.walk(-0.6, 94.0, run=True, direct=True))
+        g.input("tab")
+        steps(3)
+        run(bot.walk(0.8, 94.0, run=True, direct=True), stop=lambda: c().gs.get("ph") != "play")
+        check(until(lambda: c().phase != "play" or c().gs.get("ph") != "play", 300), "both through the gate: level 4 done")
     print("SOLOCHECK " + ("OK" if not fails else "FAILED: " + "; ".join(fails)), flush=True)
     os._exit(0 if not fails else 1)
 

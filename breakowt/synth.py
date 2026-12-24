@@ -13,7 +13,7 @@ import numpy as np
 from scipy import signal
 
 SR = 44100
-AUDIO_VERSION = "13"
+AUDIO_VERSION = "14"
 
 _rng = np.random.default_rng(47)
 
@@ -784,40 +784,96 @@ def sfx_gate_smash():
     return reverb(tr.out(0.5), 1.8, 0.3)
 
 
-def sfx_tractor_start():
-    tr = Track(2.2)
-    # starter motor whine
-    t = tt(1.0)
-    whine = np.sin(2 * np.pi * (180 + 40 * np.sin(2 * np.pi * 9 * t)) * t) * 0.3
-    tr.add(0, bandpass(whine + noise(len(t)) * 0.1, 100, 2000))
-    # catch
-    pulses = tractor_pulses(1.2, rate=9, low=48)
-    tr.add(0.9, pulses * np.linspace(1.5, 1.0, len(pulses)))
-    return tr.out(0.2)
+def engine(secs, rpm, fires, seed, pipe, clatter=0.3, breath=0.25, uneven=0.02):
+    """A four-stroke diesel ticking over, as a loop. fires: when each cylinder goes off, as a share of the cycle (two
+    turns). No two of them hit alike, none is quite on time, and no two cycles are the same: a row of identical
+    thumps is what gives a made-up engine away. pipe: the exhaust's and the body's ringing, (Hz, sharpness, how much)."""
+    rng = np.random.default_rng(seed)
+    cycles = round(secs * rpm / 120)
+    n = int(cycles * 120 / rpm * SR)
+    puff, tick, open_ = np.zeros(n), np.zeros(n), np.zeros(n)
+    m = int(0.022 * SR)
+    tm = np.arange(m) / SR
+    shape = np.where(tm < 0.006, np.sin(np.pi * tm / 0.006), -0.35 * np.sin(np.pi * (tm - 0.006) / 0.016))
+    swell = np.exp(-tm / 0.012)
+    own = rng.uniform(0.5, 1.0, len(fires))
+    late = rng.normal(0, uneven, len(fires)) / len(fires)
+    drift = 1 + 0.05 * np.sin(2 * np.pi * np.arange(cycles) / cycles + 1)       # (it hunts a little)
+    for c in range(cycles):
+        for k, at in enumerate(fires):
+            i = int((c + at + late[k] + rng.normal(0, uneven) / len(fires)) / cycles * n)
+            g = own[k] * drift[c] * rng.uniform(0.78, 1.1)
+            j = (i + np.arange(m)) % n
+            puff[j] += g * shape
+            open_[j] += g * swell
+            tick[j] += g * rng.standard_normal(m) * np.exp(-tm / rng.uniform(0.0015, 0.004))
+    ring = lambda f: sum(a / (1 + 1j * q * (f / hz - hz / (f + 1e-3))) for hz, q, a in pipe) + 0.05
+    x = fft_filter_periodic(puff, ring)
+    x = np.tanh(1.6 * x / (np.max(np.abs(x)) + 1e-9))
+    x += clatter * fft_filter_periodic(tick, lambda f: (f / 1400) / (1 + (f / 1400) ** 2) / (1 + (f / 4500) ** 4))
+    x += breath * open_ * fft_filter_periodic(rng.standard_normal(n), lambda f: (f / 180) / (1 + (f / 180) ** 2) / (1 + (f / 900) ** 2))
+    return x
 
 
-def tractor_pulses(dur, rate=11.0, low=55):
-    tr = Track(dur)
-    n_p = int(dur * rate)
-    for i in range(n_p):
-        m = int(0.09 * SR)
-        tm = np.arange(m) / SR
-        p = np.sin(2 * np.pi * (low + 30 * np.exp(-tm / 0.01)) * tm) * np.exp(-tm / 0.03)
-        p += bandpass(noise(m), 150, 1200) * np.exp(-tm / 0.02) * 0.6
-        tr.add_wrapped(i / rate, p, _rng.uniform(0.8, 1.0))
-    return tr.loop()
+# the tractor is an old two-cylinder: its two go off close together, then a gap (pop-pop, ... pop-pop)
+TRACTOR = dict(fires=(0.0, 0.25), pipe=((62, 2.2, 1.0), (118, 3.0, 0.7), (265, 4.0, 0.35), (540, 4.0, 0.12)), clatter=0.22, breath=0.3)
+TRUCK = dict(fires=tuple(k / 6 for k in range(6)), pipe=((48, 2.0, 1.0), (93, 3.0, 0.8), (190, 3.5, 0.5), (410, 4.0, 0.2)),
+             clatter=0.42, breath=0.3)
 
 
 def loop_tractor():
-    x = tractor_pulses(2.0, rate=11, low=55)
-    x += fft_filter_periodic(noise(len(x)), lambda f: (f > 60) * (f < 400) * 1.0) * 0.08
-    return x
+    return engine(4.0, 560, seed=8, **TRACTOR)
 
 
 def loop_truck():
-    x = tractor_pulses(2.0, rate=8, low=40)
-    x += fft_filter_periodic(noise(len(x)), lambda f: (f > 40) * (f < 250) * 1.0) * 0.12
-    return x
+    return engine(4.0, 640, seed=12, **TRUCK)
+
+
+def sfx_tractor_start():
+    """The starter labouring against each squeeze of the pistons, then it coughs, catches and settles."""
+    rng = np.random.default_rng(3)
+    tr = Track(2.4)
+    t = tt(1.05)
+    squeeze = 0.5 + 0.5 * np.sin(2 * np.pi * (5.2 * t + 0.9 * t ** 2))
+    ph = 2 * np.pi * np.cumsum(150 + 70 * t - 38 * squeeze) / SR
+    grind = sum(np.sin(k * ph + k) / k for k in (1, 2, 3, 5, 7)) * 0.3
+    teeth = bandpass(rng.standard_normal(len(t)), 700, 3200) * (0.5 + 0.5 * np.sin(6 * ph)) * 0.35
+    tr.add(0.0, metal_hit(0.12, base=900, vel=0.35))
+    tr.add(0.02, fade_edges(lowpass((grind + teeth) * (1.15 - 0.6 * squeeze), 3500), 0.02, 0.12), 0.8)
+    for at, g in ((0.72, 0.7), (0.9, 1.0)):                     # (coughs)
+        tr.add(at, engine(0.4, 420, seed=int(at * 100), **TRACTOR)[:int(0.16 * SR)] * np.linspace(g, 0, int(0.16 * SR)))
+    run = engine(4.0, 560, seed=8, **TRACTOR)
+    at = np.cumsum(1 + 0.45 * np.exp(-((tt(1.4) - 0.3) / 0.28) ** 2))        # (it races as it catches, then settles)
+    tr.add(1.05, fade_edges(np.interp(at, np.arange(len(run)), run), 0.02, 0.2), 1.5)
+    return tr.out(0.2)
+
+
+def sfx_air_brake():
+    """A lorry's brakes letting go of their air: a clunk, a long tshhh that sags as the pressure drops, a last spit."""
+    rng = np.random.default_rng(5)
+    tr = Track(1.3)
+    t = tt(0.9)
+    air = rng.standard_normal(len(t))
+    hi, lo = bandpass(air, 2200, 9000), bandpass(air, 700, 3000)
+    fall = np.exp(-t / 0.22)
+    tr.add(0.03, (hi * fall + lo * (1 - fall) * 0.7) * np.minimum(1, t / 0.012) * np.exp(-t / 0.26))
+    tr.add(0.0, sfx_clunk(rng), 0.5)
+    t = tt(0.12)
+    tr.add(0.98, bandpass(rng.standard_normal(len(t)), 1800, 8000) * np.minimum(1, t / 0.006) * np.exp(-t / 0.03), 0.4)
+    return tr.out(0.05)
+
+
+def sfx_clunk(rng):
+    t = tt(0.14)
+    return (np.sin(2 * np.pi * 88 * t) * np.exp(-t / 0.03) + 0.5 * np.sin(2 * np.pi * 231 * t) * np.exp(-t / 0.018) +
+            0.4 * bandpass(rng.standard_normal(len(t)), 400, 2500) * np.exp(-t / 0.008))
+
+
+def loop_reversing():
+    """The beep of something big going backwards: a cheap sounder in a plastic box."""
+    t = tt(1.0)
+    x = sum(np.sin(2 * np.pi * 1180 * k * t + 0.4 * k) * a for k, a in ((1, 1.0), (2, 0.12), (3, 0.28), (5, 0.07)))
+    return x * np.clip(np.minimum(t / 0.004, (0.48 - t) / 0.012), 0, 1)
 
 
 def loop_generator():
@@ -1927,6 +1983,8 @@ def catalog():
         # change every sound after it)
         "truck_horn": sfx_truck_horn,
         "splat": sfx_splat,
+        "air_brake": sfx_air_brake,
+        "loop_reversing": loop_reversing,
     })
     return c
 

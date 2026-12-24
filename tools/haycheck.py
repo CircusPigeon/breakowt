@@ -221,7 +221,7 @@ def main():
     n = (gs().get("cg") or {}).get(str(c.my_id()), 0)
     check(until(lambda: (gs().get("cg") or {}).get(str(c.my_id()), 0) > n, 3), "stopped, he lifts her down off it")
     step(10)
-    check(own.role is None and gs()["wh"] == -1 and p.z < 0 and g.vehicle is None, "back in the barn, and nobody driving")
+    check(own.role is None and gs()["wh"] == -1 and p.z < 0 and g.vehicle is None, "back in the pasture, and nobody driving")
     step(60)
     check(gs()["rd"][0] == 1 - c.my_id(), "and he never found the one lying flat on top")
     chuck_off()

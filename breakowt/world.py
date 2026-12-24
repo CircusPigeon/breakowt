@@ -44,6 +44,7 @@ HOUSE_Y = 0.3
 KX = 57.6          # x of the wall between the living room and the kitchen
 PROC = (56, 76, -50, -32)
 PLANT_BACK = -35.9          # z of the middle of the plant's back door (east wall)
+PLANT_LAMPS = ("plant", "plant_pen", "plant_far")
 SOUTH_PATCH = (8.6, 11.4)    # x span of the south fence's weak bit: Chuck patched it with electric wire, not
                              # rails (co-op level 1 cuts through it; the hole stays for level 4)
 EAST_BREAK = (3.6, 8.4)     # z span of the broken, sagging stretch of the east fence (co-op level 2 climbs it)
@@ -758,6 +759,10 @@ class World:
 
     def hay_bale(self, x, y, z, rot=0, size=(1.2, 0.9, 2.2), collide=True, sight=True):
         self.mb("hay").box((x, y + size[1] / 2, z), size, rot=(0, rot, 0), uv_density=0.8)
+        r = math.radians(rot)
+        for at in (-size[2] / 4, size[2] / 4):          # its two strings
+            self.mb("hay").box((x + math.sin(r) * at, y + size[1] / 2, z + math.cos(r) * at),
+                               (size[0] + 0.02, size[1] + 0.02, 0.035), rot=(0, rot, 0), color=(0.5, 0.42, 0.36, 1), uv_density=0.8)
         w, d = (size[0], size[2]) if abs(rot % 180) < 45 else (size[2], size[0])
         if not hasattr(self, "bale_boxes"):
             self.bale_boxes = []
@@ -795,12 +800,13 @@ class World:
         keep_out = [(-12, 12, 70, 92), (-36, -22, 66, 84), (26, 40, 70, 86),     # main gate, lookout, lever
                     (-24, -12, -42, -28)]                                          # the pasture gate
         segs = []
-        for route in (C.L1_ROUTE_SHED, C.L1_ROUTE_SOUTH, C.L2_ROUTE, C.L3_ROUTE, C.L4_ROUTE):
+        lane = [(48.0, -28.0), (48.0, -60.0), (28.0, -71.0), (-6.0, -71.0), (28.0, -63.0), (48.0, -56.0)]   # by the south fence
+        for route in (C.L1_ROUTE_SHED, C.L1_ROUTE_SOUTH, C.L2_ROUTE, C.L3_ROUTE, lane):
             pts = [p[:2] for p in route]
             segs += list(zip(pts, pts[1:] + pts[:1]))
         spots = list(C.L1_LATCHES) + [C.L1_SHED_PLATE, C.L1_CUTTERS, C.L1_CUT, C.L1_BREAKER, C.L1_HENS, C.CS_BAR,
                                       C.CS_BOLT, C.L2_BRACE, C.L2_STAIR, C.L3_LEVER, C.L3_PLANK, C.L3_GRID,
-                                      C.L3_FUSE, C.L3_FLOOD, C.L4_PUSH, C.L4_WEDGE] + \
+                                      C.L3_FUSE, C.L3_FLOOD, C.L4_IN, C.L4_OUT] + \
             [(b[0], b[1]) for b in C.L2_BALES] + [(x, C.L2_LAND_Z) for x in C.L2_LANES] + \
             [(DEER_STAND[0], DEER_STAND[1] - 0.9)] + [(c["x"], c["z"]) for cs in C.CAMS.values() for c in cs]
         # (the deer stand is built after this: its front stays clear, so you can still headbutt it)
@@ -2439,24 +2445,29 @@ class World:
     def build_processing(self):
         x0, x1, z0, z1 = PROC
         H = 6.0
-        self.wall(x0, z0, x1, z0, H, 0.4, "concrete")
-        self.wall(x0, z1, x1, z1, H, 0.4, "concrete")
+        both = dict(tex_in="plant_block_in", inside=((x0 + x1) / 2, (z0 + z1) / 2))
+        self.wall(x0, z0, x1, z0, H, 0.4, "plant_block", **both)
+        self.wall(x0, z1, x1, z1, H, 0.4, "plant_block", **both)
         # east wall: a staff door at the back, onto the strip of grass between the plant and the fence
         bz0, bz1 = PLANT_BACK - 0.7, PLANT_BACK + 0.7
-        self.wall(x1, z0, x1, bz0, H, 0.4, "concrete")
-        self.wall(x1, bz1, x1, z1, H, 0.4, "concrete")
-        self.wall(x1, bz0, x1, bz1, H - 2.3, 0.4, "concrete", y0=2.3)
-        self.wall(x0, z0, x0, z1, H, 0.4, "concrete")
+        self.wall(x1, z0, x1, bz0, H, 0.4, "plant_block", **both)
+        self.wall(x1, bz1, x1, z1, H, 0.4, "plant_block", **both)
+        self.wall(x1, bz0, x1, bz1, H - 2.3, 0.4, "plant_block", y0=2.3, **both)
+        self.wall(x0, z0, x0, z1, H, 0.4, "plant_block", **both)
+        # outside: a dark band along the foot of the walls, where it gets splashed (not across the chute or the door)
+        foot = (0.33, 0.35, 0.36, 1)
+        for a, b in ((z0 - 0.24, -43.6), (-38.4, z1 + 0.24)):
+            self.mb("white").box((x0 - 0.22, 0.28, (a + b) / 2), (0.05, 0.56, b - a), color=foot)
+        for a, b in ((z0 - 0.24, bz0 - 0.1), (bz1 + 0.1, z1 + 0.24)):
+            self.mb("white").box((x1 + 0.22, 0.28, (a + b) / 2), (0.05, 0.56, b - a), color=foot)
+        for z in (z0 - 0.22, z1 + 0.22):
+            self.mb("white").box(((x0 + x1) / 2, 0.28, z), (x1 - x0 + 0.39, 0.56, 0.05), color=foot)
         self.build_plant_inside(x0, x1, z0, z1, H)
         self.mb("concrete").box(((x0 + x1) / 2, H + 0.1, (z0 + z1) / 2), (x1 - x0 + 0.6, 0.3, z1 - z0 + 0.6))
         self.mb("metal").box((x0 - 0.25, 2.2, -41), (0.1, 4.4, 5.0), uv_density=0.5)
-        # the sign stands on a steel frame at the roof's edge, clear of the door below it. It used to hang in
-        # the plane of the roof's edge (x0 - 0.3) and of the door's face, and flickered against both.
-        self.mb("metal").box((x0 - 0.315, 5.85, -41), (0.19, 2.7, 5.5), color=(0.35, 0.37, 0.4, 1), uv_density=0.5)
-        self.sign("sign_processing", (x0 - 0.44, 5.85, -41), (5.2, 2.6), rot_y=90)
-        self.mb("metal").cylinder((73, H, -46), 0.7, 7.0, segs=10)
+        self.build_plant_outside(x0, x1, z0, z1, H)
         self.add_ia("processing_door", (x0 - 0.3, 1.5, -41), 2.0, "Big door", reach=3.5)
-        self.add_ia("processing_sign", (x0 - 0.44, 5.85, -41), 2.5, "Sign", reach=8.0)
+        self.add_ia("processing_sign", (x0 - 0.5, 6.05, -41), 2.5, "Sign", reach=8.0)
         # cattle chute (ominous)
         self.wood_fence(50.5, -44, 56, -44, h=1.5)
         self.wood_fence(50.5, -38, 56, -38, h=1.5)
@@ -2465,16 +2476,106 @@ class World:
                   arm_to=(x0 - 0.2, -36.6))
         self.spawns["processing_front"] = (52, 0, -41, 90)
 
+    def build_plant_outside(self, x0, x1, z0, z1, H):
+        """What makes a box a building: pillars up the walls, windows, a red edge to the roof and things standing on it,
+        and a front that goes up higher than the roof to put the sign on. (Nothing here is solid: it's all against the
+        walls or over your head.)"""
+        red, steel, pale = (0.56, 0.13, 0.11, 1), (0.36, 0.4, 0.42, 1), (0.84, 0.85, 0.82, 1)
+        cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+        plain = self.mb("white")
+        # pillars, and glass blocks up high between them (you can see they're there from inside, and that's all)
+        for z, s in ((z0 - 0.2, -1), (z1 + 0.2, 1)):
+            for x in (x0 + 0.1, x0 + 5.0, cx, x1 - 5.0, x1 - 0.1):
+                self.mb("plant_block").box((x, H / 2, z + s * 0.05), (0.6, H, 0.14), color=pale, uv_mode="world")
+            for x in (x0 + 2.55, x0 + 7.5, x1 - 7.5, x1 - 2.55):
+                self.mb("plant_glass").box((x, 3.7, z - s * 0.2), (2.2, 1.1, 0.46), uv_rect=(0, 0, 1, 1), faces=[0, 1])
+                plain.box((x, 3.09, z + s * 0.06), (2.4, 0.1, 0.16), color=steel)
+        for z in (z0 + 0.1, -44.6, -37.4, z1 - 0.1):
+            self.mb("plant_block").box((x0 - 0.25, H / 2, z), (0.14, H, 0.6), color=pale, uv_mode="world")
+        for z in (z0 + 0.1, cz, z1 - 0.1):
+            self.mb("plant_block").box((x1 + 0.25, H / 2, z), (0.14, H, 0.6), color=pale, uv_mode="world")
+        for z in (-47.25, -34.75):
+            self.mb("plant_glass").box((x0, 3.2, z), (0.46, 1.1, 2.2), uv_rect=(0, 0, 1, 1), faces=[2, 3])
+            plain.box((x0 - 0.26, 2.59, z), (0.16, 0.1, 2.4), color=steel)
+        # the edge of the roof, a gutter down either side, and its pipes
+        for z, s in ((z0 - 0.33, -1), (z1 + 0.33, 1)):
+            plain.box((cx, H + 0.14, z), (x1 - x0 + 0.72, 0.46, 0.06), color=red)
+            for x in (x0 + 0.65, x1 - 0.65):
+                plain.cylinder((x, 0.0, z - s * 0.03), 0.07, H - 0.05, color=steel, segs=8)
+        for x in (x0 - 0.33, x1 + 0.33):
+            plain.box((x, H + 0.14, cz), (0.06, 0.46, z1 - z0 + 0.6), color=red)
+        # the front, up past the roof, with a step at either end; and the sign on it, on a board of its own
+        for half, top in ((5.1, 7.75), (6.1, 7.1)):
+            self.mb("plant_block").box((x0 - 0.16 - (0.02 if half < 6 else 0.0), (4.72 + top) / 2, -41), (0.5, top - 4.72, half * 2),
+                                       color=pale, uv_mode="world")
+            plain.box((x0 - 0.16, top + 0.05, -41), (0.64, 0.12, half * 2 + 0.14), color=red)
+        plain.box((x0 - 0.46, 6.05, -41), (0.1, 2.26, 8.56), color=(0.2, 0.17, 0.15, 1))
+        self.sign("sign_processing", (x0 - 0.54, 6.05, -41), (8.4, 2.1), rot_y=90)
+        for z in (-43.8, -41.0, -38.2):         # a lamp over it on a swan's neck, three times
+            plain.cylinder((x0 - 0.2, 7.72, z), 0.03, 0.42, color=steel, segs=6)
+            plain.box((x0 - 0.62, 8.12, z), (0.86, 0.05, 0.05), color=steel)
+            plain.cylinder((x0 - 1.02, 7.9, z), 0.2, 0.2, color=red, segs=12, radius_top=0.06)
+        # the big door's frame, and a canopy over it
+        for z in (-43.62, -38.38):
+            plain.box((x0 - 0.3, 2.25, z), (0.22, 4.5, 0.2), color=steel)
+        plain.box((x0 - 0.7, 4.56, -41), (1.02, 0.12, 5.9), color=red)
+        for z in (-43.62, -41.0, -38.38):
+            plain.box((x0 - 0.7, 4.47, z), (0.96, 0.08, 0.08), color=steel)
+        self.sign_board("sign_no_cows", (x0 - 0.26, 1.75, -36.3), (1.3, 0.65), rot_y=90, wood="white", color=steel)
+        # round the back: a little roof over the staff door, and a grille beside it
+        plain.box((x1 + 0.56, 2.62, PLANT_BACK), (0.72, 0.08, 1.9), color=red)
+        for k in range(6):
+            plain.box((x1 + 0.23, 3.2 + k * 0.16, -45.6), (0.1, 0.05, 1.6), color=steel, rot=(0, 0, 25))
+        plain.box((x1 + 0.2, 3.6, -45.6), (0.04, 1.1, 1.7), color=(0.12, 0.13, 0.14, 1))
+        # on the roof: the stack with its bands, a duct up the south wall, two vents and a cooler
+        self.mb("metal").cylinder((73, H, -46), 0.7, 7.0, segs=14)
+        for y in (H + 0.25, H + 2.4, H + 4.6, H + 6.7):
+            plain.cylinder((73, y, -46), 0.76, 0.16, color=steel, segs=14)
+        plain.cylinder((73, H + 6.0, -46), 0.73, 0.6, color=red, segs=14)
+        self.mb("metal").box((63.5 - 1.15, 4.7, z0 - 0.52), (0.7, 3.2, 0.56), uv_density=0.5)
+        self.mb("metal").box((63.5 - 1.15, 6.55, z0 + 0.45), (0.7, 0.6, 2.5), uv_density=0.5)
+        for x, z in ((61.0, -36.5), (66.5, -44.0)):
+            plain.cylinder((x, H + 0.2, z), 0.32, 0.6, color=steel, segs=12)
+            plain.cylinder((x, H + 0.8, z), 0.52, 0.3, color=(0.5, 0.54, 0.56, 1), segs=12, radius_top=0.14)
+        plain.box((69.5, H + 0.75, -36.5), (2.6, 1.1, 1.7), color=(0.68, 0.71, 0.7, 1))
+        for k in range(5):
+            plain.box((69.5, H + 0.42 + k * 0.17, -37.37), (2.2, 0.06, 0.05), color=steel)
+
     def build_plant_inside(self, x0, x1, z0, z1, H):
         """The inside of Happy Acres: clean, quiet, and much too well organised."""
         self.mb("concrete").ground(x0 + 0.2, z0 + 0.2, x1 - 0.2, z1 - 0.2, y=0.03, uv_density=0.3)
+        # white tiles as high as it splashes, with a steel rail along the top of them
+        T, th = 2.2, 0.03
+        ix0, ix1, iz0, iz1 = x0 + 0.2, x1 - 0.2, z0 + 0.2, z1 - 0.2
+        bz0, bz1 = PLANT_BACK - 0.7, PLANT_BACK + 0.7
+        for x, s, a, b in ((ix0, 1, iz0, -43.6), (ix0, 1, -38.4, iz1), (ix1, -1, iz0, bz0), (ix1, -1, bz1, iz1)):
+            self.mb("plant_tile").box((x + s * th / 2, T / 2, (a + b) / 2), (th, T, b - a), uv_density=0.5, uv_mode="world")
+            self.mb("white").box((x + s * 0.03, T + 0.03, (a + b) / 2), (0.06, 0.06, b - a), color=(0.62, 0.65, 0.68, 1))
+        for z, s in ((iz0, 1), (iz1, -1)):
+            self.mb("plant_tile").box(((ix0 + ix1) / 2, T / 2, z + s * th / 2), (ix1 - ix0, T, th), uv_density=0.5, uv_mode="world")
+            self.mb("white").box(((ix0 + ix1) / 2, T + 0.03, z + s * 0.03), (ix1 - ix0, 0.06, 0.06), color=(0.62, 0.65, 0.68, 1))
+        # the big door from this side, shut, in its frame
+        self.mb("metal").box((ix0 + 0.03, 2.2, -41), (0.06, 4.4, 5.0), uv_density=0.5)
+        for z in (-43.55, -38.45):
+            self.mb("white").box((ix0 + 0.06, 2.25, z), (0.12, 4.5, 0.14), color=(0.95, 0.76, 0.16, 1))
+        self.mb("white").box((ix0 + 0.06, 4.48, -41), (0.12, 0.16, 5.24), color=(0.95, 0.76, 0.16, 1))
+        # steel beams under the roof, and the rail hangs off them
+        for bx in (58.4, 63.0, 68.0, 73.4):
+            self.mb("white").box((bx, H - 0.19, (iz0 + iz1) / 2), (0.16, 0.26, iz1 - iz0), color=(0.4, 0.44, 0.46, 1))
+            self.mb("white").box((bx, (3.76 + H - 0.32) / 2, -41), (0.05, H - 0.32 - 3.76, 0.05), color=(0.4, 0.44, 0.46, 1))
         # the rail of hooks down the middle, from the big door to the far wall
         self.mb("metal").box(((x0 + x1) / 2, 3.7, -41), (x1 - x0 - 1.0, 0.12, 0.12))
+        hooks = MeshBuilder()
         for k in range(10):
             hx = x0 + 1.6 + k * 1.75
-            self.mb("metal").cylinder((hx, 3.0, -41), 0.025, 0.65, segs=5)
-            self.mb("metal").box((hx, 2.98, -40.92), (0.03, 0.03, 0.18))
-            self.mb("metal").box((hx, 3.05, -40.84), (0.03, 0.14, 0.03))
+            hooks.cylinder((hx, 3.0, -41), 0.025, 0.65, segs=5)
+            hooks.box((hx, 2.98, -40.92), (0.03, 0.03, 0.18))
+            hooks.box((hx, 3.05, -40.84), (0.03, 0.14, 0.03))
+        # (theirs to move: in co-op's last level the line runs. They go in and out of a box at either end)
+        self.plant_hooks = Entity(model=hooks.build(), texture=tex("metal"), shader=FARM_SHADER)
+        self.entities.append(self.plant_hooks)
+        for a, b in ((x0 + 0.2, x0 + 2.0), (x1 - 1.5, x1 - 0.2)):
+            self.mb("white").box(((a + b) / 2, 3.42, -41), (b - a, 1.14, 0.8), color=(0.36, 0.4, 0.42, 1))
         self.add_ia("plant_hooks", (66, 3.0, -41), 1.2, "Hooks", reach=6.0)
         # stainless tables and the floor drains
         for (tx, tz) in [(62, -36.0), (68, -36.0), (62, -46.0), (68, -46.0)]:
@@ -2498,8 +2599,10 @@ class World:
         self.mb("white").box((dx_ - 0.2, 0.8, dz_), (0.5, 0.05, 0.36), color=(0.2, 0.25, 0.45, 1))
         self.mb("white").box((dx_ - 0.2, 0.83, dz_), (0.46, 0.01, 0.32), color=(0.93, 0.9, 0.82, 1))
         self.add_ia("ledger", (dx_ - 0.2, 0.9, dz_), 0.35, "Ledger", reach=2.4)
-        self.lamp("plant", (66, H - 0.9, -41), radius=16, col=(0.82, 0.92, 1.0), intensity=1.1, on=False,
-                  hang_to=H)
+        # one lamp in the middle left both ends of the room in the dark
+        for key, lx, lz in (("plant", 66, -41), ("plant_pen", 60, -38.6), ("plant_far", 71.6, -44.8)):
+            self.lamp(key, (lx, H - 0.9, lz), radius=16, col=(0.82, 0.92, 1.0),
+                      intensity=1.1 if key == "plant" else 0.95, on=False, hang_to=H)
         # the back door's keypad, and the note under it
         self.mb("metal").box((x1 + 0.24, 1.35, PLANT_BACK - 1.05), (0.06, 0.26, 0.18))
         self.keypad_light = Entity(model=MeshBuilder().box((0, 0, 0), (0.01, 0.1, 0.1)).build(), texture=tex("white"),
@@ -2646,12 +2749,20 @@ class World:
         self._broken_fence(fx1, bz0, bz1)
         self.wood_fence(fx0, fz1, -4.5, fz1, h=1.8)
         self.wood_fence(4.5, fz1, fx1, fz1, h=1.8)
-        # gate posts + arch sign
+        # the gate: two posts on stone feet, a beam across them, and the farm's sign hung off it on chains: one board,
+        # painted both sides (there used to be two pictures half a metre apart with nothing between them)
         for gx in (-4.6, 4.6):
-            self.box("wood_dark", (gx, 3.0, GATE_Z), (0.5, 6.0, 0.5), collide=True)
-        self.box("wood_dark", (0, 6.1, GATE_Z), (9.8, 0.4, 0.4))
-        self.sign("sign_farm", (0, 5.0, GATE_Z - 0.25), (6.5, 2.4), rot_y=0)
-        self.sign("sign_farm", (0, 5.0, GATE_Z + 0.25), (6.5, 2.4), rot_y=180)
+            self.box("wood_dark", (gx, 3.95, GATE_Z), (0.5, 7.9, 0.5), collide=True)
+            self.mb("stone").box((gx, 0.35, GATE_Z), (0.78, 0.7, 0.78))
+            self.mb("white").box((gx, 7.95, GATE_Z), (0.62, 0.1, 0.62), color=(0.2, 0.17, 0.15, 1))
+            s = 1 if gx < 0 else -1
+            self.mb("wood_dark").box((gx + s * 0.75, 6.95, GATE_Z), (0.2, 1.75, 0.2), rot=(0, 0, -s * 45))      # a brace
+        self.box("wood_dark", (0, 7.62, GATE_Z), (10.2, 0.4, 0.36))
+        self.mb("wood_dark").box((0, 5.94, GATE_Z), (6.66, 2.56, 0.2))
+        for gx in (-2.6, 2.6):
+            self.mb("metal").cylinder((gx, 7.3, GATE_Z), 0.035, 0.26, color=(0.4, 0.4, 0.42, 1), segs=6)
+        self.sign("sign_farm", (0, 5.94, GATE_Z - 0.13), (6.5, 2.4), rot_y=0)
+        self.sign("sign_farm", (0, 5.94, GATE_Z + 0.13), (6.5, 2.4), rot_y=180)
         # cattle grid
         # the pit under the bars: its top 1.5 cm above the ground (flush with it, under the gate sign, the grass and
         # the black flickered through each other)

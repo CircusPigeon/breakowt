@@ -127,7 +127,11 @@ def main():
                                                          for ln, s in zip(lines, src)),
                           f"L{lv + 1} {name}: cow {i + 1} hears all {len(src)} of her lines")
                     heard += [ln for ln in lines]
-                if i == 1:          # (after both halves)
+                if i == 1 and L["key"] == "truck" and k == "sirloin":
+                    # he's asked what it's for: now E is for his lantern (cooptruck.py)
+                    check(g.ui.prompt.text == "[E] Take his lantern", f"L{lv + 1} {name}: then his lantern's yours "
+                                                                      f"({g.ui.prompt.text!r})")
+                elif i == 1:        # (after both halves)
                     lines = hear(name)
                     check(lines and lines[0].startswith(name), f"L{lv + 1} {name}: a last word if you ask again")
                     heard += lines
@@ -164,25 +168,21 @@ def main():
             c.chuck.set_on(False)
             check(all(c._crew_line(k) is None for k in c.crew), "L1 restarted: they don't start over")
         lamps = g.env.lamps
-        check(("coop_exit" in lamps) == (lv == 3) and ("coop_lantern" in lamps) == (lv == 2),
-              f"L{lv + 1}: the exit sign's light (level 4) and the lantern's (level 3): {sorted(lamps)}")
+        check(("coop_exit" in lamps) == (lv == 3) and ("coop_lantern" in lamps) == (lv in (2, 3)) and
+              ("truck_lamp1" in lamps) == (lv == 3),
+              f"L{lv + 1}: the exit sign's light (the plant), Moogenes' lantern's (at night) and the porch one's: "
+              f"{sorted(lamps)}")
         if lv == 3:
-            g.player.teleport(coop.L4_PUSH[0], 0.0, coop.L4_PUSH[1], 90.0)
-            harness.step(app, 25)
-            pressed = c.push_bar.bar.x
-            g.player.teleport(66.0, 0.0, -44.0, 90.0)
-            harness.step(app, 25)
-            check(pressed > 0.06 and c.push_bar.bar.x < 0.02, "L4: the push bar goes in while you lean on it, and back out")
-            # the other cow on the bar: her nose doesn't come out of the wall (it's 75.8 to 76.2), and away from any
-            # wall she's drawn right where she is
+            # a cow standing up against the plant's wall: her nose doesn't come out of it (it's 75.8 to 76.2), and away
+            # from any wall she's drawn right where she is
             r = next(iter(c.remotes.values()))
-            c.core.other.update(x=coop.L4_PUSH[0], z=coop.L4_PUSH[1], yaw=90.0)
+            c.core.other.update(x=74.7, z=-38.0, yaw=90.0)
             harness.step(app, 45)
             nose = r.model.getTightBounds(r.model.getParent())[1][0]
-            c.core.other.update(x=66.0, z=-41.0, yaw=90.0)
+            c.core.other.update(x=66.0, z=-43.0, yaw=90.0)
             harness.step(app, 45)
             check(nose < 75.95 and abs(r.model.getX() - 66.0) < 0.05,
-                  f"L4: a cow on the push bar keeps her nose inside the wall (it's at x {nose:.2f})")
+                  f"L4: a cow up against the wall keeps her nose inside it (it's at x {nose:.2f})")
     check(len(heard) == len(set(heard)), f"no line comes twice ({len(heard)} boxes, {len(set(heard))} different)")
     print(f"     {len(heard)} boxes in all", flush=True)
     # the ending puts everyone's name over her cow: a name is only ever a name (Ursina's Text took "<" for markup and

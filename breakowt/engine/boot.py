@@ -26,6 +26,14 @@ def _dpi_aware():
 
 
 def screen_size():
+    if sys.platform == "darwin":
+        try:
+            from screeninfo import get_monitors
+            screens = get_monitors()
+            main = next((m for m in screens if m.is_primary), screens[0])
+            return main.width, main.height
+        except Exception:
+            pass
     if sys.platform == "win32":
         try:
             import ctypes
@@ -46,12 +54,12 @@ def core_profile_wanted():
 
 
 def window_icon():
-    """The picture on the window and the taskbar (Windows only), drawn once into the game's own folder."""
-    if sys.platform != "win32":
+    """The picture on the window and the taskbar (Windows and Mac), drawn once into the game's own folder."""
+    if sys.platform not in ("win32", "darwin"):
         return "textures/ursina.ico"
     from panda3d.core import Filename
     from .assets import GEN
-    path = GEN / "icon.ico"
+    path = GEN / ("sign.png" if sys.platform == "darwin" else "sign.ico")          # (a new name for a new picture: the old one's kept in players' folders)
     try:
         if not path.exists():
             from ..texgen import save_icon
@@ -60,6 +68,24 @@ def window_icon():
         return Filename.fromOsSpecific(str(path)).getFullpath()
     except Exception:
         return "textures/ursina.ico"        # (a plain window is fine too)
+
+
+def _shaders_for_core_profile():
+    """Ursina's shaders for the interface and its writing ask for GLSL 1.30, which an M1's driver won't take in a core
+    profile. They're the same in 1.50. (Ursina's camera has them on already, so they're put on again.)"""
+    from ursina import camera, scene
+    from ursina.shaders.text_shader import text_shader
+    from ursina.shaders.unlit_shader import unlit_shader
+    from ursina.shaders.unlit_with_fog_shader import unlit_with_fog_shader
+    shaders = (unlit_shader, unlit_with_fog_shader, text_shader)
+    for s in shaders:
+        s.vertex = s.vertex.replace("#version 130", "#version 150")
+        s.fragment = s.fragment.replace("#version 130", "#version 150").replace("#version 140", "#version 150")
+        if s.compiled:
+            s.compile()
+    for e in [camera.ui, camera.overlay, *scene.entities]:
+        if getattr(e, "shader", None) in shaders:
+            e.shader = e.shader
 
 
 def create_app(windowed=False, offscreen=False, size=None, msaa=True):
@@ -83,6 +109,8 @@ def create_app(windowed=False, offscreen=False, size=None, msaa=True):
         # a computer with no graphics card (GitHub's Macs): the system's own software renderer, very slowly
         loadPrcFileData("", "framebuffer-hardware #f")
     from ursina import Ursina, application, window
+    if core_profile_wanted():
+        _shaders_for_core_profile()
     application.development_mode = False
     sw, sh = screen_size()
     icon = window_icon()
@@ -99,6 +127,9 @@ def create_app(windowed=False, offscreen=False, size=None, msaa=True):
     # Ursina sizes the interface's lens when Panda reports that the window has changed shape, and on an Intel Mac that
     # report didn't come: the menu and all the writing were 20 times too big, so nearly all of it was off the screen
     from ursina import camera
+    if sys.platform == "darwin" and not offscreen:
+        from .mouseinput import install
+        install()
     camera.ui_lens.set_film_size(camera._ui_size * 0.5 * window.aspect_ratio, camera._ui_size * 0.5)
     if os.environ.get("BREAKOWT_FASTLOOP", "1") != "0":
         from . import fastloop

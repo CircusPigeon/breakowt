@@ -47,15 +47,16 @@ Chuck sees and catches the other cow too, so leave it somewhere safe.
 
 ## The levels
 
-Same farm, same Chuck. Moocrates opens each level with a line or two about what to do. The other philosophers are
-about too, where they stand in the story (two are up at night, and two are shut in the plant with you): go up to one
-and press E if you'd like an argument. None of it is needed to get out, though Moothagoras has a different half of his
+Same farm, same Chuck. Every level starts in with the herd, all but the last, and you start out looking at Moocrates,
+who opens each one with a line or two about what to do. He's always by the oak, and Epicowrus is always in his hay bale
+hideout at the west end of the pasture. The other philosophers are about too, where they stand in the story (two are up
+at night): go up to one and press E if you'd like an argument. None of it is needed to get out, though Moothagoras has a different half of his
 for each of you. Part of the herd grazes the pasture by day and lies in the cowshed stalls at
 night, as scenery. There's no score: just the level timer. If Chuck catches someone, that cow goes back to the
 start.
 
 Each one gets out a different way: level 1 is timing, level 2 is weight, level 3 is steering what you can't see, level 4
-is passing for Chuck, level 5 is noise, level 6 is a door you can't hold open alone.
+is passing for Chuck, level 5 is noise, level 6 is passing for a truck.
 
 1. **Wire Cutters** (morning). You start shut in the cowshed: the doors are barred inside, with the bar at
    one end and the bolt at the other, so one cow lifts the bar while the other slides the bolt. The
@@ -82,14 +83,14 @@ is passing for Chuck, level 5 is noise, level 6 is a door you can't hold open al
    Three make steps; hop up them and over. Chuck's round takes him round the farmhouse and then over to the
    barn's back wall, where he stops a while; from the house's front corner he can see the broken fence. A cow up on the feed sacks by the silo makes Chuck's name tag show through the house
    and the barn (just the name, not him), for everyone.
-3. **The Hay Run** (a grey afternoon). Chuck's shut you in the barn with his tractor, loaded for Dale and stacked so high that
-   whoever drives it can't see out. One cow takes the wheel; the other lies on top of the load, where she can see
+3. **The Hay Run** (a grey afternoon). The pasture gate's been left open, and so has the barn's side door. In the barn is
+   Chuck's tractor, loaded for Dale and stacked so high that whoever drives it can't see out. One cow takes the wheel; the other lies on top of the load, where she can see
    everything and touch nothing. It won't start: she shoves from behind while the driver drops the clutch at the right
    moment. Then through the barn doors, up the drive between the milk churns and out of the main gate at a run. The
    lookout stamps (WASD: left, right, go, whoa) and the driver feels it through the hay, on the side it came from. When Chuck looks
    up she lies flat (C) and it's only his tractor; standing, she's a cow on his hay. A bump throws her off if she's
    up. Nothing hit at all is a Moo-dal.
-4. **Tall, Dark and Bovine** (sunset). Out of the main gate as Chuck. He's in the bath, singing, and while he sings
+4. **Tall, Dark and Bovine** (sunset). Out of the pasture, round to Chuck's back door, and out of the main gate as Chuck. He's in the bath, singing, and while he sings
    he can't hear a thing; when he stops, stop. His boots are outside the bathroom door (hooves go through a cattle grid,
    boots don't). His coat and good hat are on a peg no cow can reach, so one stands on the other. In the coat, the one
    underneath walks and sees only the lining, and the one on top sees and can't walk: she stamps. Ten seconds after
@@ -108,12 +109,25 @@ is passing for Chuck, level 5 is noise, level 6 is a door you can't hold open al
    springs shut 15 seconds later. The yard light over the lever is on, and Chuck sees anyone under it from
    across the yard; holding the fuse box on the farmhouse wall facing the silo for two seconds pops it, but the bang
    brings Chuck over to look.
-6. **The Truck** (night). Shut in the processing plant, and the truck comes at dawn (seven minutes). The
-   back door (under the EXIT sign) only opens while a cow leans on the red push bar beside it, inside, so one holds it and the other slips out
-   and holds the wedge lever beside the door for three seconds, which props it open for good (Chuck hears
-   that). Chuck has his torch tonight: he sees a long way straight ahead and little to the sides. Wait
-   behind the plant till it's pointed away, then everyone out through the hole cut in the south fence on
-   level 1. If the truck comes first, you're back in the plant.
+6. **The Truck** (night). You two have got out five times today, so tonight he's shut you in the processing plant, in the
+   pen by the big door, and the truck comes at dawn (nine minutes). The back door (under the EXIT sign) only unlocks in
+   the event of an incident, and the board on the wall says there hasn't been one for 4,212 days. So have one. The
+   emergency cord hangs at the far end of the line of hooks, too high for a cow, unless she's hanging up. Push the
+   trolley along its groove till it clicks in under the hooks and one cow can hop up on it and take a hook in her teeth
+   (E). The other stands on the pedal, and the line runs while she's on it. The one on the hook gets her legs up (C) to
+   clear the pen's fence, but can't hold them there long. Next comes the GRADE A press: she can't see its light from
+   there, the one on the pedal can, and steps off to stop her short of it and back on once it's gone in. Then she pulls
+   the cord as she goes by (E). The bell rings, the board goes back to 0, and the pen's gate and the back door both open
+   and stay open, so the cow on the pedal just walks out. If the fence, the press or the end of the line has her off,
+   she's not hurt: the pen's gate undoes from the outside, and she can go round again.
+   Chuck heard the bell, and comes running from wherever he is. And that's only the way out of the plant: he's
+   mended the hole in the south fence, and he opens the main gate for nobody but the truck. So be the truck. There are
+   two lanterns, one on Chuck's porch in the northeast and one Moogenes has in the northwest, and he'll want to know
+   what it's for. A lit lantern shows a cow up from right across the yard, unless she sneaks with it under her
+   chin; caught, she drops it there. Then at the main gate the two stand side by side facing it, a little apart and still:
+   headlights. Moo at the same moment: a horn. Chuck comes to let the truck in, and can't make anybody out behind the
+   lights as long as they stay up and level (let them wander for a second and he isn't so sure any more). The gate
+   opens, he walks up to say hello, and by then you should be going. If the truck comes first, you're back in the plant.
 
 After the last level there's an ending: dawn, the truck rolls in through the main gate for an empty farm, Chuck
 looks round and works it out, and your cows walk out of the gate and off up the road past the Freedom sign.
@@ -140,9 +154,9 @@ itself, and it rests for ten seconds after.
 
 - Each level opens with its title alone, then Moocrates' two short lines, one after the other; each clears by
   itself. E next to him gives the step you're on, as H does; ask again and he has a question for you instead.
-- The checklist (top left) shows the level's goal as a header, then its steps in order: each step shows once
-  you're on it, is ticked off (shortened to its name) once done, and stays. A step you're back on (the pasture
-  gate Chuck shut behind you) shows again. Places are named by what you can see (the little tool shed, the
+- Top left is only what there is to do now, in plain lines. The level's name and goal are over it for the first ten
+  seconds, and again whenever you ask for a hint; the whole list, ticked, is in the journal. A step you're back on (the
+  pasture gate Chuck shut behind you) shows again. Places are named by what you can see (the little tool shed, the
   broken bit of fence past the silo, the red ribbon on the south fence). The one compass word, south, matches the
   small compass in the top-right corner (co-op only), whose letters turn with the camera; the notch on top is the
   way you're facing. A small gold diamond floats over where the
@@ -167,7 +181,7 @@ itself, and it rests for ten seconds after.
   from far off. He walks over to look. Edges of the screen go red while he's
   making you out, and throb in a chase.
 - Walking is quiet. Gallop for more than 1.6 seconds and your bell starts ringing, which Chuck hears from 28 m
-  on level 1, 22 m on levels 2 to 4, 36 m on level 5 (the night is quiet) and 18 m in level 6's plant.
+  on level 1, 22 m on levels 2 to 4, 36 m on level 5 (the night is quiet) and 18 m on level 6.
 - Bushes and hay bales are cover: a cow inside a bush is hidden from Chuck and the cameras.
 - E picks things up (rocks and a few things from the story lying about) and Q throws them. Chuck goes to
   look where they land, and runs if it's more than 35 m off. How far he hears each one: the squeaky rubber
@@ -184,8 +198,8 @@ itself, and it rests for ten seconds after.
   catches cows twice, he offers it by himself.
 - Esc, Restart level: back to the start of the level (the cows, the catches on it, the bales, the gates,
   Chuck and the clock). Online only the host has it, and it restarts the level for everyone.
-- A cow Chuck catches goes back to the start alone; what you've opened stays open. Only level 6's back door
-  can't be opened from inside alone: the cow already outside holds the wedge lever, and then it stays open.
+- A cow Chuck catches goes back to the start alone; what you've opened stays open, level 6's pen and back door too, so
+  she can always walk out again.
 
 ## How it works
 

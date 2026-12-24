@@ -168,6 +168,21 @@ def main():
     for d in w.doors.values():
         d.set_open(False, instant=True)
 
+    def opened_by_her():
+        """The pasture gate, opened by a cow standing at its bolt: she's still there after, not round the back of it."""
+        d = g.world.doors["pasture_gate"]
+        for x, z in ((-16.9, -32.6), (-16.9, -34.0), (-16.4, -35.5)):
+            d.set_open(False, instant=True)
+            g.player.teleport(x, 0, z, 270)
+            harness.step(app, 5)
+            d.set_open(True)
+            harness.step(app, 45)
+            gone = math.hypot(g.player.x - x, g.player.z - z)
+            check(gone < 1.0, f"opening the pasture gate from ({x}, {z}) leaves her where she was ({gone:.1f} m)")
+        d.set_open(False, instant=True)
+
+    opened_by_her()
+
     def level(lv):
         if g.coop is None:
             coop.begin(g, "solo", level=lv)

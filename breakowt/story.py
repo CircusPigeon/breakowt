@@ -29,11 +29,11 @@ def save_has_progress(save):
     """True once the player has really played: at least one story step finished.
 
     A save is written as soon as a day starts, so a bare 'New game, then quit' leaves a
-    save with no finished steps; the title screen shouldn't offer Continue for that."""
+    save with no finished steps; the title screen shouldn't offer Resume for that."""
     if not isinstance(save, dict) or not isinstance(save.get("flags"), dict):
         return False
     if save["flags"].get("game_finished"):
-        return False    # the story's over: Continue would only replay the escape and the epilogue, again and again
+        return False    # the story's over: Resume would only replay the escape and the epilogue, again and again
     try:
         if int(save.get("day", 1)) > 1:
             return True
@@ -310,7 +310,7 @@ class Story(DayScripts):
         g.runner.start(go(), name="title_out")
 
     def load_from_save(self, d):
-        # back to the checkpoint (Restart checkpoint, Continue): bought things used since it come back
+        # back to the checkpoint (Restart checkpoint, Resume): bought things used since it come back
         self.g.moodals.refund_attempt()
         self.reset_run()
         self.g.apply_save(d)
@@ -516,21 +516,25 @@ class Story(DayScripts):
         if not save_has_progress(save):
             save = None
         if mode == "main":
-            if save:
-                d = int(save.get("day", 1))
-                opts.append((f"Continue  ({DAYS[d]['name']})", self.continue_game))
-            opts.append(("New game", lambda: self._new_game_checked(1, save, "main")))
-            # every day is open from the start; a chapter sets up what the earlier days would have
-            opts.append(("Chapter select", lambda: self.open_title("chapters")))
+            opts.append(("Story", lambda: self.open_title("story")))
             opts.append(("Co-op", lambda: self.open_title("coop")))
             opts.append(("Moo-dals", self._title_moodals))
             opts.append(("Settings", self._title_settings))
             opts.append(("Quit", self._quit))
+        elif mode == "story":
+            Text("One cow, one farm, seven days.", parent=r, x=-A / 2 + 0.09, y=0.17, scale=0.9, color=CREAM, origin=(-0.5, 0))
+            if save:
+                d = int(save.get("day", 1))
+                opts.append((f"Resume  ({DAYS[d]['name']})", self.continue_game))
+            opts.append(("New game", lambda: self._new_game_checked(1, save, "story")))
+            # every day is open from the start; a chapter sets up what the earlier days would have
+            opts.append(("Chapter select", lambda: self.open_title("chapters")))
+            opts.append(("Back", lambda: self.open_title("main")))
         elif mode == "confirm":
-            # starting over writes a new save over the one Continue loads, so ask first
+            # starting over writes a new save over the one Resume loads, so ask first
             d, back = self._confirm
             had = DAYS[int(save.get("day", 1))]["name"] if save else ""
-            Text(f"This replaces your saved game ({had}). Continue won't go back to it.", parent=r,
+            Text(f"This replaces your saved game ({had}). Resume won't go back to it.", parent=r,
                  x=-A / 2 + 0.09, y=0.17, scale=1.0, color=CREAM, origin=(-0.5, 0))
             opts.append(("Start over" if d == 1 else f"Start on {DAYS[d]['name']}", lambda: self.new_game(d)))
             opts.append(("Back", lambda: self.open_title(back)))
@@ -573,7 +577,7 @@ class Story(DayScripts):
             for d in range(1, 8):
                 opts.append((f"{DAYS[d]['name']}  ·  {DAYS[d]['card_sub'].split('·')[0].strip()}",
                              (lambda d=d: self._new_game_checked(d, save, "chapters"))))
-            opts.append(("Back", lambda: self.open_title("main")))
+            opts.append(("Back", lambda: self.open_title("story")))
         self.title_buttons = []
         gap = 0.075 if len(opts) <= 7 else 0.064
         bh = 0.054
@@ -601,7 +605,7 @@ class Story(DayScripts):
         Text(f"v{VERSION}  {build_id()}".strip() + ("   (playtest: keeping notes)" if self.g.log else ""), parent=r, x=-A / 2 + 0.03, y=-0.46, scale=0.8, color=DIM, origin=(-0.5, 0))
 
     def _new_game_checked(self, day, save, back):
-        """New game or a chapter: straight in, unless that would overwrite a game Continue can still load."""
+        """New game or a chapter: straight in, unless that would overwrite a game Resume can still load."""
         if save:
             self._confirm = (day, back)
             self.open_title("confirm")
@@ -734,7 +738,7 @@ class Story(DayScripts):
             self.g.audio.play("blip_hi", vol=0.4)
             self.title_buttons[self.title_sel]._cb()
         elif key == "escape" and self.title_mode != "main":
-            back = {"confirm": self._confirm[1] if self.title_mode == "confirm" else "main",
+            back = {"confirm": self._confirm[1] if self.title_mode == "confirm" else "story", "chapters": "story",
                     "coop_levels": "coop", "coop_how": getattr(self, "coop_back", "coop"),
                     "coop_join": "coop_how"}
             self.open_title(back.get(self.title_mode, "main"))

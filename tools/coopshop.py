@@ -63,9 +63,9 @@ def main():
     C = coop
     marks = [C.CS_BAR, C.CS_BOLT, *C.L1_LATCHES, C.L1_SHED_PLATE, C.L1_CUTTERS, C.L1_CUT, C.L1_BREAKER, C.L1_HENS,
              C.L2_BRACE, C.L2_STAIR, C.L2_PUSH, C.L2_TROUGH, C.L2_LOOK[0][:2], C.L3_LOOK[0][:2], C.L3_LEVER,
-             C.L3_PLANK, C.L3_GRID, C.L3_FUSE, C.L3_BOOST, C.L3_BAR, C.L4_PUSH, C.L4_WEDGE] + [xz for _, xz in C.COOP_ITEMS]
+             C.L3_PLANK, C.L3_GRID, C.L3_FUSE, C.L3_BOOST, C.L3_BAR, C.L4_IN, C.L4_OUT, C.cooptruck.PEDAL] + [xz for _, xz in C.COOP_ITEMS]
     routes = {"cutters": [C.L1_ROUTE_SHED, C.L1_ROUTE_SOUTH], "loft": [C.L2_ROUTE], "dark": [C.L3_ROUTE],
-              "truck": [C.L4_ROUTE], "tractor": [C.coophay.ROUTE], "coat": [C.coopcoat.ROUND]}
+              "truck": [C.cooptruck.L4_ROUTE], "tractor": [C.coophay.ROUTE], "coat": [C.coopcoat.ROUND]}
     from breakowt.world import in_pond
     for L in C.LEVELS:
         key = L["key"]

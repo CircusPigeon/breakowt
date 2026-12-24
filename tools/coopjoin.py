@@ -194,7 +194,7 @@ def player(role, lv, tmp, shots, size):
     harness.step(app, 30)
     want = f"Level {no(lv)}: {L['name']}"
     check("host's level", gs_of(c).get("lv") == lv and c.level == lv, f"gs lv {gs_of(c).get('lv')}, built {c.level}")
-    check("HUD title", g.ui.day_text.text == L["name"] and f"Level {no(lv)} of" in g.ui.day_sub.text,
+    check("HUD title", g.ui.day_text.text == L["name"] and g.ui.day_sub.text.startswith(f"Level {no(lv)}: "),
           f"{g.ui.day_text.text!r} / {g.ui.day_sub.text!r}")
     check("title card", c.last_card == want, repr(c.last_card))
     check("no menu over the title card", not menu_over_card)

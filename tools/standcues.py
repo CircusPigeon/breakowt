@@ -6,7 +6,7 @@ Single player (both cows), every level:
   - crouch: crouch one cow, Tab to the other: the one you left stays crouched (to Chuck too, and it's drawn
     crouched), the one you're in is however you left it; Tab back and you're crouched again
   - every spot a cow has to stand on shows a line saying what it's doing while you're on it (screenshot of each)
-  - stepping off the shed button, the breaker and the level 4 push bar says what that undid, and only when it did
+  - stepping off the shed button and the breaker says what that undid, and only when it did
   - level 1: a cow on the shed button is out of sight from almost all of Chuck's round past the shed, and he walks
     that round for two minutes without noticing her
   - the squeaky chicken is heard from across the farm and he runs to it; a rock only close by
@@ -222,16 +222,13 @@ def main():
 
     # ---- level 4
     c = start(3)
-    t = stand(c, *coop.L4_PUSH)
-    check("back door" in t.lower() and bool(c.gs.get("bk")), f"push bar: {t!r}")
-    shot("cue_L4_push_bar")
-    toasts.clear()
-    g.player.teleport(coop.L4_PUSH[0] - 3.0, 0.0, coop.L4_PUSH[1], 0.0)
-    run(1.5)
-    check("The back door swung shut." in toasts, f"stepping off the push bar: {toasts}")
-    t = stand(c, *coop.L4_WEDGE)
-    check("door" in t.lower(), f"wedge, door shut: {t!r}")
-    shot("cue_L4_wedge")
+    from breakowt import coopline
+    t = stand(c, *coopline.PEDAL)
+    check("line runs" in t.lower() and bool(c.gs.get("kr")), f"the pedal: {t!r}")
+    shot("cue_L4_pedal")
+    g.player.teleport(62.0, 0.0, -41.0, 90.0)
+    run(1.0)
+    check(not c.gs.get("kr"), "stepping off the pedal stops the line")
     c.leave()
     run(1.0)
     check(getattr(c, "stand_text", None) is None, "leaving co-op takes the line away")

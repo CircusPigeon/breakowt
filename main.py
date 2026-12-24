@@ -41,6 +41,8 @@ def main():
         gpuprobe._probe_main(sys.argv[2])
         return 0
     args = parse_args()
+    if sys.platform == "darwin" and len(sys.argv) == 1:
+        args.windowed = True        # how it's been tried on a real Mac; F11 makes it fullscreen
     if args.selftest:
         from breakowt import selftest
         selftest.run(args.selftest)

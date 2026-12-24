@@ -50,6 +50,13 @@ class LeafTest(unittest.TestCase):
             x, z = nx, nz
         self.assertFalse(self.ph.blocked_at(x, z, R - 0.001))
 
+    def test_not_whoever_is_opening_it(self):
+        x, z = 2.0, 1.5
+        for deg in range(0, 106, 2):
+            self.leaf.turn(deg, moving=True)
+            x, z = self.ph.move(x, z, 0.0, 0.0, R, swept=False)
+        self.assertEqual((x, z), (2.0, 1.5))
+
     def test_right_on_its_line(self):
         x, z = self.ph.resolve(2.0, 0.0, R)
         self.assertFalse(self.ph.blocked_at(x, z, R - 0.001))

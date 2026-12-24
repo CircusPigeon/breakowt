@@ -20,7 +20,7 @@ import random
 from ursina import Entity, camera, color, destroy
 
 from . import models
-from .cooplevel import CALL_KEYS, GO, LEFT, OUT_OF_SIGHT, RIGHT, WHOA, OwnLevel
+from .cooplevel import BY_OAK, CALL_KEYS, GO, LEFT, OUT_OF_SIGHT, RIGHT, WHOA, OwnLevel
 from .engine.meshbuilder import MeshBuilder
 from .npc import ang_diff
 from .world import GATE_Z, HOUSE, HOUSE_Y, KX
@@ -66,13 +66,15 @@ CLIMB, OFF, COAT, BOOTS, KICK, SAY, STEPPED = 11, 12, 13, 14, 15, 16, 20    # wh
 
 COAT_LEVEL = dict(
     key="coat", name="Tall, Dark and Bovine", sub="One of you is the legs. The other one is Chuck",
-    sky="sunset", spawn=(74.5, 43.0, 270.0), friend=(75.5, 54.6, 188.0),
-    line=["Chuck's in the bath. While he's singing he can't hear a thing. When he stops, he can.",
+    sky="sunset", spawn=(-31.0, -37.0, 90.0), friend=BY_OAK,
+    line=["Chuck's in the bath, and he's left our gate open and his back door. While he's singing he can't hear a thing. "
+          "When he stops, he can.",
           "Dale's on the main gate, and he'd only open it for Chuck. So one of you had better be him."],
     ask=["Dale knows Chuck by his hat, his coat, his boots and his answers. By the gate you'll have all four. So what "
          "will Chuck have that you haven't?",
          "If you work it out, don't tell him. He's only just got clean."],
-    hints=[["His boots are outside the bathroom door, down the hall from the back. A hoof goes through a cattle grid, "
+    hints=[["His back door's round the far side of the house, and it's open. His boots are outside the bathroom door, "
+            "down the hall. A hoof goes through a cattle grid, "
             "and a boot doesn't.",
             "Walk while he sings. When he stops, stop."],
            ["The coat's on the high peg by his front door, with his good hat. No cow can reach it.",
@@ -295,7 +297,6 @@ class CoatLevel(OwnLevel):
     # ---------------------------------------------------------------- the host's rules
     def host_start(self):
         ch = self.c.chuck
-        ch.home = None
         ch.start_patrol(ROUND, night=False)
         ch.set_on(False)
         self.c.st.update(pile=[], ups=[0, -1], coat=0, boots=0, bath=0, song=[1, 0], song_t=SING_SECS, song_n=3,
@@ -446,14 +447,15 @@ class CoatLevel(OwnLevel):
             self._gate(dt, st, players, n)
             if self._dressed(st) and self._near(players[st["pile"][0]], (FRONT_DOOR[0], FRONT_DOOR[1] + 0.6), 2.4):
                 st["fd"] = 1
-        for pid, p in players.items():
-            if p["z"] > OUT_Z and pid not in st["outs"]:
-                st["outs"].append(pid)
+        if play and st["dale"] == 2:    # (as it starts they're all still where the last level left them)
+            for pid, p in players.items():
+                if p["z"] > OUT_Z and pid not in st["outs"]:
+                    st["outs"].append(pid)
         outn = sum(1 for pid in players if pid in st["outs"])
         dressed = self._dressed(st) and len(st["pile"]) == n
         away = dressed and not in_house(players[st["pile"][0]]["x"], players[st["pile"][0]]["z"])
         opened = st["dale"] == 2
-        steps = [("His boots, from outside the bathroom door", bool(st["boots"]) or opened),
+        steps = [("In Chuck's house: his boots, outside the bathroom door", bool(st["boots"]) or opened),
                  ("His coat and hat, off the high peg by the front door", bool(st["coat"]) or opened),
                  ("Everyone into the coat, and out of the front door", away or opened),
                  ("Up the drive to the main gate, as Chuck", st["dale"] > 0),
@@ -842,8 +844,7 @@ class CoatLevel(OwnLevel):
             if way and self._copying(gs) and g.controls_enabled():
                 self._copy(way)
             self._step_along(dt)
-            self._hint("[WASD] walk    [Space] kick    [E] get out    [H] hint    [Esc] menu" if dressed else
-                       "[WASD] walk    [E] shake her off    [H] hint    [Esc] menu")
+            self._hint("[Space] kick    [E] get out" if dressed else "[E] shake her off")
             return
         b = self._base(gs)
         if b is None:
@@ -868,11 +869,11 @@ class CoatLevel(OwnLevel):
         p.crouch_toggle = False
         p._apply()
         if top:
-            self._hint("[WASD] stamp    [E] get down    [H] hint    [Esc] menu")
+            self._hint("[E] get down")
             if g.controls_enabled():
                 self.stick_calls()
         else:
-            self._hint("[Space] kick    [E] get down    [H] hint    [Esc] menu")
+            self._hint("[Space] kick    [E] get down")
 
     def _step_along(self, dt):
         """The one underneath, copying him: a step out and back again."""
@@ -1067,7 +1068,9 @@ class CoatLevel(OwnLevel):
     def spots(self, gs):
         sg = gs.get("sg", 0)
         if sg == 0:
-            return [(BOOTS_AT[0], HOUSE_Y, BOOTS_AT[1] - 0.5, 0.8, "His boots")]
+            boots = (BOOTS_AT[0], HOUSE_Y, BOOTS_AT[1] - 0.5, 0.8, "His boots")
+            p = self.g.player
+            return [boots] if in_house(p.x, p.z) else [(BACK_DOOR[0] + 1.6, 0, BACK_DOOR[1], 1.1, "His back door"), boots]
         if sg == 1:
             return [(PEG[0] - 1.1, HOUSE_Y, PEG[1], 1.0, "One on the other, here")]
         if sg == 2:

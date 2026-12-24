@@ -6,6 +6,7 @@ the positions the host gets (netproto.py).
 from __future__ import annotations
 
 from .netproto import Glide
+from .thincow import ThinCow, how_thin
 
 REMOTE_HIDES = ["hide_black", "hide_red", "hide_gray", "hide_dun"]
 
@@ -25,6 +26,7 @@ class RemoteCow:
         self.state = state
         self._look = None
         self.glide = Glide(angles=(3,))
+        self.thin = ThinCow(self.model)
         self.back = 0.0         # how far behind her place she's drawn (co-op level 4's walls: Coop._nose_in)
 
     def update(self, dt, state, visible):
@@ -58,6 +60,11 @@ class RemoteCow:
             m.build()
         m.crouch_target = 1.0 if state.get("crouch") else 0.0
         m.animate(dt, self.spd, None)
+
+    def see_past(self, dt, on=True):
+        """Right in front of your eyes, she's see-through (thincow.py)."""
+        m = self.model
+        self.thin.update(dt, how_thin(m.getX(), m.getY(), m.getZ(), self.yaw) if on else 0.0)
 
     def destroy(self):
         from ursina import destroy

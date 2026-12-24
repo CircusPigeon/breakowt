@@ -38,7 +38,7 @@ rounds below, newest first). This file tracks what the game is now.
 - [x] Ending + epilogue cards (the player asked for no credits roll)
 - [x] Automated walkthrough test: every day passes (`tools/walkthrough.py`)
 
-### Round of Dec 23 (branch `coop-moodals-pad`, NOT merged: ask Ethan): two new co-op levels, a controller, Mac fonts
+### Round of Dec 23 (branch `coop-moodals-pad`, merged to main: "Push and merge everything when you are done"): two new co-op levels, a controller, Mac fonts
 Ethan: "Add the coop moo-dals to the same moodals page including best times ... and you can add controller support. Also,
 we had reports of a font issue on mac. Once all that is done you can add whatever new levels you want!" Then: was the car model ever
 improved (it had only been made bigger), Moo-dals belong on the home screen, and "Can you improve chucks model while you are at it?"
@@ -49,6 +49,9 @@ improved (it had only been made bigger), Moo-dals belong on the home screen, and
   controller**, only with a made-up one (tools/padcheck.py).
 - **Mac fonts** (`engine/assets.py`, `engine/fontfiles.py`): a Mac doesn't have the Windows fonts, and most of its own are several
   faces in one .ttc, of which Panda opens the first. Titles are Superclarendon there and words Seravek.
+- **A real Mac at last** (an M1; a player got v1.1 going there with ChatGPT and sent Ethan the changes, which were read, checked and brought
+  over). It crashed on the loading screen every time, the M1 turned down Ursina's GLSL 1.30, and mouse look stuck: see "What changed for the
+  Mac" in MAC.md. The self-test had said OK because it made the sounds and pictures without the loading screen; it goes through it now.
 - **The Hay Run** and **Tall, Dark and Bovine** (`coophay.py`, `coopcoat.py`; what happens in them is in COOP.md). They're levels 3 and 4
   of six: `coop.ORDER` is the order they're played in, and everywhere in the code `lv` is a level's place in `LEVELS`, which never
   changes (so "level 3" in an old comment in coop.py is Lights Out). `cooplevel.OwnLevel` is what a level with its own file can answer.
@@ -85,6 +88,54 @@ improved (it had only been made bigger), Moo-dals belong on the home screen, and
   bathroom's do it for themselves), shoves whoever's in the way, and can't be seen through; Chuck's paths go round one that's open
   (`World.edge_leaves`). The bathroom door opens inwards: solid, it filled the hall. Run tools/doorcheck.py after adding or moving a
   door, or anything near one (tools/test_leaf.py for the panel itself).
+- **Nor does a door sweep up whoever's opening it** (`Physics.move(swept=False)` for walkers): once doors were solid, the pasture gate
+  carried Chuck round behind it on Tuesday and he never got in. He stands by the bolt now (`days.BY_THE_BOLT`). It did the same to the
+  player, 9 m round into the corner behind it: a gate longer than `physics.LONG_GATE` swings past her and is solid once it stops.
+- **Signs are sharp close up** (Ethan: "some of the old signs are blurry like cowshed the highway sign etc"). The small ones are laid out at
+  their old size and drawn 2-4 times bigger (`texgen._fine`); the cowshed's is by the same painter as the gate's and the plant's
+  (`_Painted`), and the highway one is a proper road sign. tools/signcheck.py wants 650 dots a metre on every sign you can walk up to, and
+  checks the big ones against the same sign with ordinary mipmaps. The main gate's was hanging low: beam 7.62, board centred on 5.94.
+- **Two copies started together** after an update used to read each other's half-written pictures and sounds: `engine/assets._make` writes
+  under another name and swaps the file in (tools/test_assets.py).
+- **The Truck is a whole level** (`cooptruck.py`; Ethan: "way too easy?? ... The levels should require traversing a decent portion of the
+  map"). Getting out of the plant is only the start of it; what happens is in COOP.md. `CoopChuck.errand` is him doing something whatever
+  he hears; `chuck.lit` is who's carrying a light.
+- **The way out of the plant is an incident** (`coopline.py`; Ethan: "escaping the slaughter house is way too easy"): trolley, pedal, hook,
+  fence, press, cord. It took the place of the red push bar and the wedge lever, which are gone. Once the cord's pulled, the pen and the back
+  door stay open for good, so nobody can be stuck. tools/linecheck.py plays it and every way it goes wrong; tools/plantline.py is
+  the bot. Solo, the cow you've left hanging has nobody to tuck her legs up.
+- **Every co-op level starts in with the herd** (he'd asked before), but for the last, which gives its reason. Moocrates is by the oak
+  (`cooplevel.BY_OAK`) and Epicowrus in the hideout on all six, and you can walk to both. You start out looking at whoever's
+  talking to you (`LEVELS[..]["face"]`, else Moocrates), not at the first thing to do. All four players' places count, not only the
+  first two (his words): tools/startview.py says what's wrong with one (a bush in the way, another cow, a post) and shopspot.py asks it
+  about every player on every level.
+- **"Out" only counts while the level's being played.** When a level started, the cows were still standing past the last one's gate for a
+  moment, and were counted as out already: The Truck ended as soon as its gate opened.
+- **Both Happy Acres signs are one sign painter's** (`texgen._Painted`, `happy_cow`: a bell on the farm's cow, a napkin on the plant's), each on a
+  real board: the farm's was two pictures with nothing between. The plant's a building now, not a box (`build_plant_outside`).
+- **The bar of keys, bottom left, is only what you wouldn't guess** (Ethan: "WASD is trivial and can be in the controls on escape"): Tab and H,
+  or, while you're doing something odd, only the keys for that. And it's "Level 3", not "Level 3 of 6".
+- **The plant** has tiled and painted walls, beams, and three lamps instead of one (`world.PLANT_LAMPS`, in the story too). A cow on a hook has her
+  shadow on the floor under her. Signs get a board of their own: the cord ran down through the EMERGENCY STOP one.
+- **A hint's ring stands still**: one that rolled along with the trolley looked broken.
+- **You can see through the other cow** when she's right in front of your eyes (`thincow.py`), solid from 3.4 m.
+- **Top left is only what there is to do now** (`ui.to_do`; Ethan: "mixing too many colors, starts (-, [X], nothing), and indents"): plain
+  lines, one colour, nothing that's done. The whole list, ticked, is `g.objectives` and in the journal. In co-op the level's name and
+  goal are over it for ten seconds and while a hint's up (`Coop.HUD_FULL`, `ui.slim_header`). tools/viewcheck.py, tools/test_todo.py.
+- **What she's carrying is in her mouth**: in the middle, at her lips, showing over her nose (`player.IN_MOUTH`, `at_the_lips`). It hung off
+  to the right, and half the things (keys, pencil, egg, coffee) were hidden behind the nose. Another cow's lantern or cutters hang from the
+  mouth on her model (`Coop._mouth_of`). tools/heldcheck.py measures every item, and that each is one piece.
+- **`Entity(parent=None)` is never drawn**: it's in no scene. The lanterns, Chuck's boots and the light under his bathroom door were built
+  that way and nobody ever saw them. `models.part(None, ...)` means the scene now.
+- **The icon is the yellow sign** off the trailer page (`texgen.app_icon`, redrawn from the site's sign.svg), nothing behind it.
+- **The cattle truck drives** (`lorry.py`; Ethan: "super goofily via rotating"): a Route is where its back axle goes, so it can't slide or
+  spin; it backs up to the gate, beeping. tools/truckcheck.py plays the scene. Dale's pickup on Sunday still swings in the old way.
+- **Sounds** (audio 14): the engines have cylinders that don't match (`synth.engine`), the tractor's an old two-cylinder, and the truck has
+  air brakes. Everything's still made by code: nobody has compared them with a recording.
+- **Grass, hay and smoke** (textures 23): blades and straws are drawn with a shadow each (`texgen._strands`), bales have straw and twine
+  everywhere, and smoke is soft sprites (`smoke.py`), not grey balls.
+- **The title screen**: Story opens a page of its own (Resume, New game, Chapter select), as Co-op does. Epicowrus' shop is explained once
+  ever, not once a game.
 - **How they leave**: the first cow out can wander a few metres (`Player.tether`) while she waits, where she used to stand frozen. When
   the last is out you watch them gallop off over the hills (`Coop._getaway`), with Chuck running out of puff behind them on the two levels
   he's awake and chasing. It turns to miss the trees, and at night there's a light on them. tools/bumpcheck.py checks all of these.
@@ -108,8 +159,8 @@ download is up, and one needs his yes.
 - **The hole in the cowshed roof in the Apple Silicon pictures isn't ours.** Apple's software renderer there drops big
   triangles that go past the camera: one plain sheet, no game, lost some or all of itself in 8 views of 24. Cutting
   every triangle in the world to 10, 6 and 3 m only made the holes smaller, for 10% more triangles at 6 m, so it was
-  left out. Intel's pictures are whole. Nobody has looked on a real Apple Silicon Mac yet.
-- Not known: speed, sound, Retina full screen and mouse look on a real Mac.
+  left out. Intel's pictures are whole.
+- Not known: sound, Retina full screen, online co-op, and anything on a real Intel Mac.
 
 ### Round of Dec 22 (branch `trailer-less-ending`, merged to main): the trailer stops before the ending, signs with backs
 - **Trailer** (Ethan: it gave away a little too much of the ending): the story half ends on Chuck's "I LOST, but I
@@ -178,7 +229,7 @@ Done on this branch (see the commits and the subsections below):
   Objectives and notes go in their own "text" packet (PROTOCOL 2) so long lines reach a guest whole.
 - Level 3 starts penned in the pasture: a leg up over the east fence by the water butt (cow on cow), then the
   cow outside lifts the drop bar off the pasture gate (E). Each level's pen escape differs: L1 cowshed bar+bolt
-  then gate hooks, L2 trough shove, L3 leg-up + bar, L4 push bar + wedge.
+  then gate hooks, L2 trough shove, L3 leg-up + bar, L4 (then) push bar + wedge, now an incident.
 - Items: bought things (Epicowrus' shop) live in each player's own profile stock (stock.py); used up when used;
   a level restart gives back what was used in that attempt; clearing the level keeps them used. Practising
   co-op alone, bought things are cow 1's. Online, each player uses their own save. Shop (Epicowrus at each co-op
@@ -247,7 +298,7 @@ Round of Dec 21, evening (branch coop-net-and-philosophers, merged to main Dec 2
 - **Level 4**: the plant was all but black inside, and the push bar was only a green ring by a bare wall. There's an
   EXIT sign over the door, a red bar that goes in while you lean on it, and the plant's own lamp on low
   (`_plant_lights`, PLANT_LAMP). The cow on the bar had her nose out through the wall, in front of the one at the
-  wedge: `_nose_in` draws her back from the plant's walls.
+  wedge: `_nose_in` draws her back from the plant's walls. (The bar and the wedge went on Dec 23: coopline.py.)
 - **Philosophers in co-op** (`COOP_TALK`, `_crew_*`): Archimoodes, Moogenes, Moothagoras and Heifercleitus at their
   story spots by day; Moogenes (lantern lit) and Moothagoras at night; Archimoodes and Heifercleitus in the plant. Only
   on E, two talks each per level, never the same line twice in a game, then no prompt. They're about the level you're

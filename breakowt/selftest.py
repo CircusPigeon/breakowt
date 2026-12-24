@@ -49,12 +49,18 @@ def _steps(out, say):
     clock.setMode(ClockObject.MNonRealTime)
     clock.setFrameRate(30)
     application.fonts_folder = assets.FONT_DIR
-    n = sum(1 for _ in assets.generation_steps())
-    say(f"sounds and pictures ready ({n} steps)")
     fonts = assets.setup_fonts()
     say("fonts: " + ", ".join(f"{role} {name}" for role, name in fonts.items()))
     if fonts.get("body"):
         Text.default_font = fonts["body"]
+    # the loading screen, the way a launch has it: this used to make the sounds and pictures itself, and said OK while a
+    # Mac crashed there every time
+    from .app import Loader
+    ready = []
+    Loader(fonts, lambda: ready.append(True))
+    while not ready:
+        app.step()
+    say("loading screen shown; sounds and pictures ready")
 
     class Args:
         windowed, day, debug, size = True, 0, False, None
