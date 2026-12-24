@@ -19,11 +19,16 @@ time you run it. There are no asset downloads.
 
 ## Download
 
-**On Windows, the easy way:** download
-[BREAKOWT-windows.zip](https://github.com/CircusPigeon/breakowt/releases/latest/download/BREAKOWT-windows.zip)
-(112 MB), unzip it, open the BREAKOWT folder and double-click `BREAKOWT.exe`. It needs no Python and no install.
-The game isn't signed, so the first time, Windows may say it protected your PC: click **More info**, then
-**Run anyway**.
+The easy way. No Python and no install:
+
+- **Windows:** download [BREAKOWT-windows.zip](https://github.com/CircusPigeon/breakowt/releases/latest/download/BREAKOWT-windows.zip),
+  unzip it, open the BREAKOWT folder and double-click `BREAKOWT.exe`.
+- **Mac (Apple Silicon, M1 or later):** download [BREAKOWT-mac.zip](https://github.com/CircusPigeon/breakowt/releases/latest/download/BREAKOWT-mac.zip),
+  unzip it and open BREAKOWT.
+- **Mac (Intel):** the same, with [BREAKOWT-mac-intel.zip](https://github.com/CircusPigeon/breakowt/releases/latest/download/BREAKOWT-mac-intel.zip).
+
+The game isn't signed, so the first time your computer may stop it. On Windows, click **More info**, then **Run anyway**. On a
+Mac, go to **System Settings > Privacy & Security** and press **Open Anyway**.
 
 **Or get the code,** either:
 

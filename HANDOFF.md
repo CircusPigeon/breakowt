@@ -209,7 +209,9 @@ Ethan asked what I'd change, then "Do all of it", then "You can merge once its d
   never got level 3's plank down, on the old code as well as the new.
 - Published Dec 22, on Ethan's yes: releases `v1.0` (built from `28d11d9`) and `v1.1` (from `8f8bdf2`), and a Download button on the site's page, which
   now says the Mac is untested. The button and README link to `releases/latest/download/BREAKOWT-windows.zip`, so a new
-  release must keep that file name. Ask before publishing one.
+  release must keep that file name. Ask before publishing one. (Dec 23, Ethan: "You could make a separate mac and windows download and link
+  the github?" From `v1.2` a release has three files: `BREAKOWT-windows.zip`, `BREAKOWT-mac.zip` (Apple Silicon) and `BREAKOWT-mac-intel.zip`.
+  The Mac ones are the "Mac build" workflow's, from the very commit that's released.)
 
 ### Final round, December 19 (branch `l1-cutters-compass`, NOT merged to main)
 Ethan's rules: ask him before merging to `main`; fix causes intentionally, never find-and-replace; every

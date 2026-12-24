@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = "1.1"         # what the release on GitHub is called: change it before building a new one
+VERSION = "1.2"         # what the release on GitHub is called: change it before building a new one
 
 
 def build_id() -> str:

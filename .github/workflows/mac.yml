@@ -70,3 +70,10 @@ jobs:
           name: BREAKOWT-mac-${{ matrix.name }}
           path: BREAKOWT-mac-${{ matrix.name }}.zip
           compression-level: 0
+      # the self-test isn't a launch: one release passed it and crashed on the loading screen of every real Mac
+      - name: Launch it the way a player does
+        run: |
+          BREAKOWT_SAVE_DIR="$RUNNER_TEMP/saves" "$RUNNER_TEMP/player/BREAKOWT.app/Contents/MacOS/BREAKOWT" > launch.txt 2>&1 &
+          for i in $(seq 110); do grep -q "title ready" launch.txt && cat launch.txt && exit 0; sleep 5; done
+          cat launch.txt; exit 1
+        timeout-minutes: 11

@@ -5,7 +5,13 @@ checked on GitHub's Macs (December 2026), which have no graphics card, no speake
 was then tried on a real one (an M1, macOS 27) and needed fixing: it crashed on the loading screen, the M1 turned down the menu's
 shaders, and turning with the trackpad stuck. All three fixes are in. Co-op online and a real Intel Mac haven't been tried.
 
-## Play from source (simplest)
+## Download it (simplest)
+
+[Apple Silicon](https://github.com/CircusPigeon/breakowt/releases/latest/download/BREAKOWT-mac.zip) (M1 or later) or
+[Intel](https://github.com/CircusPigeon/breakowt/releases/latest/download/BREAKOWT-mac-intel.zip). Unzip it and open BREAKOWT. It isn't signed,
+so the first time macOS stops it: System Settings > Privacy & Security, then **Open Anyway**.
+
+## Play from source
 
 1. Install Python 3.12 or newer from [python.org](https://www.python.org/downloads/macos/) (the macOS
    installer works on both Apple Silicon and Intel).
