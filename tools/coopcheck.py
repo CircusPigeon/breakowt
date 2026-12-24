@@ -38,6 +38,7 @@ class Bot:
         self.app, self.g, self.role, self.shots = app, g, role, shots
         self.log = []
         self.last_pos = None
+        self.in_plan = False        # playing a level's plan (not in the menus, or between levels)
         self.taken = set()
         self.asked = set()          # the guest asks Moocrates for a hint (H) once, on level 1
 
@@ -105,9 +106,15 @@ class Bot:
         t = 0.0
         if self.g.coop is not None and self.g.coop.level == 0:
             self.g.player.crouch_toggle = True      # waiting in the open pasture: down in the grass
+        p, lv = self.g.player, self.gs().get("lv")
+        was = (p.x, p.z)
         while not cond():
             yield
             t += DT
+            # he can catch her standing still too: put back at the start, she'd go on from there as if she were still out
+            if self.in_plan and math.hypot(p.x - was[0], p.z - was[1]) > 6 and self.gs().get("lv") == lv:
+                raise Caught()
+            was = (p.x, p.z)
             if t > timeout:
                 raise TimeoutError(f"{self.role}: waited {timeout:.0f}s for {what}")
 
@@ -218,6 +225,7 @@ class Bot:
                     self.say("as far as asked")
                     return
                 self.say(f"level {coop.level_no(lv)} starts, time so far {gs.get('tt')}")
+            self.in_plan = True
             try:
                 yield from self.PLANS[lv](self)
             except Caught:
@@ -226,6 +234,7 @@ class Bot:
             except TimeoutError as e:
                 self.say("plan stalled, starting this level's plan again:", e)
                 yield from self.frames(10)
+            self.in_plan = False
             # wait for the level to change (or the plan to be needed again)
             t = 0.0
             while self.gs().get("lv") == lv and self.gs().get("ph") == "play" and t < 2.0:
