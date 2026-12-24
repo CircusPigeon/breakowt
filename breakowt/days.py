@@ -29,7 +29,8 @@ BY_THE_BOLT = (-16.3, 0, -30.4)     # where Chuck stands to work the pasture gat
 # counts as there half a metre early: any less than this and, coming at its nose or its tail, he stops and just stands
 TRACTOR_REACH = 1.25
 
-COOP_ROOF = coop_at(41, -29.5)     # the ridge of the hen house roof, where the rooster crows from
+COOP_ROOF = coop_at(37.7, -29.5)   # the near end of the hen house's ridge, where the rooster crows from ...
+COOP_RIDGE = 3.64                  # ... and how high its shingles are there
 
 DAYS = {
     1: dict(name="Monday", sub="6 days until steak", card="MONDAY", card_sub="Moo-nday  ·  6 days until steak"),
@@ -3652,10 +3653,13 @@ class DayScripts:
         g = self.g
         p = g.player
         g.cutscene_start(letterbox=True)
+        # out on the end of the ridge and seen from the side, level with him (halfway along, from the ground, the roof hid
+        # all of him but his head: tools/crowcheck.py)
         cl = self.prop("cluck_roof", models.RoosterModel(headband=True, scale=1.6,
-                                                          position=(COOP_ROOF[0], 3.35, COOP_ROOF[1]),
+                                                          position=(COOP_ROOF[0], COOP_RIDGE, COOP_ROOF[1]),
                                                           rotation_y=250))
-        g.cam_set((coop_at(33.5, -31.5)[0], 2.2, coop_at(33.5, -31.5)[1]), (COOP_ROOF[0], 3.6, COOP_ROOF[1]))
+        cam = coop_at(36.4, -33.6)
+        g.cam_set((cam[0], 3.9, cam[1]), (COOP_ROOF[0], 4.1, COOP_ROOF[1]))
         yield from g.fade_in(1.5)
         yield 1.0
         g.set_time("dawn", 60)
