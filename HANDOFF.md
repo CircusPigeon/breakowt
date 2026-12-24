@@ -218,7 +218,9 @@ Ethan asked what I'd change, then "Do all of it", then "You can merge once its d
   now says the Mac is untested. The button and README link to `releases/latest/download/BREAKOWT-windows.zip`, so a new
   release must keep that file name. Ask before publishing one. (Dec 23, Ethan: "You could make a separate mac and windows download and link
   the github?" From `v1.2` a release has three files: `BREAKOWT-windows.zip`, `BREAKOWT-mac.zip` (Apple Silicon) and `BREAKOWT-mac-intel.zip`.
-  The Mac ones are the "Mac build" workflow's, from the very commit that's released.)
+  The Mac ones are the "Mac build" workflow's, from the very commit that's released.) `v1.2` went out Dec 23, tagged at `1e3c084`,
+  and the site's page has Windows, Mac and GitHub buttons ("Do we need intel mac?": not on the page, it's on the release).
+  `gh workflow run mac.yml -f quick=true` only builds the apps and sees that they open.
 
 ### Final round, December 19 (branch `l1-cutters-compass`, NOT merged to main)
 Ethan's rules: ask him before merging to `main`; fix causes intentionally, never find-and-replace; every
