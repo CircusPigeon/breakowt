@@ -465,7 +465,12 @@ def s_gate(d, clip, n):
         k = ease(i / max(1, n - 1))
         camera.position = (lerp(-7.4, -6.6, k), lerp(1.5, 1.7, k), GATE_Z + lerp(12.5, 13.5, k))
         aim_camera((lerp(0.2, 0.0, k), lerp(2.3, 1.9, k), GATE_Z + lerp(0.0, 3.0, k)))
+    dale = getattr(g.story, "dale_truck", None)     # his pickup's parked where the camera is
+    if dale is not None:
+        dale.ent.enabled = False
     d.roll(clip, n, each, bot=True)
+    if dale is not None:
+        dale.ent.enabled = True
     w.done()
 
 
@@ -515,15 +520,15 @@ def s_boss(d, clip, n):
     ui = g.ui
     kept = hide_ui(g, keep=(ui.boss_name, ui.boss_bg, ui.boss_bar, ui.bark_bg, ui.bark))
     # what he shouts goes low in the picture: at the top, where the game has it, it's across his face this close up
-    for e in (ui.bark_bg, ui.bark):
-        e.y -= BARK_DOWN
+    def low():
+        ui.bark.y = ui.bark_bg.y = -0.34
+    low()
+    ui._place_bark = low        # (it's placed again with every line)
     d.roll(clip, n, keep_south, bot=True)
-    for e in (ui.bark_bg, ui.bark):
-        e.y += BARK_DOWN
+    del ui._place_bark
     restore_ui(g, kept)
 
 
-BARK_DOWN = 0.68
 BOSS_CHUCK_Z = 75.0     # Chuck put back in front of the gate (z 86), the cow on the farm side of him
 BOSS_COW_Z = 64.0
 BOSS_SETTLE = 2.3       # then the fight runs on to just before "Okay. OKAY...", where the old shot started

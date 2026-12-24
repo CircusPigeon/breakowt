@@ -245,9 +245,13 @@ def main():
     check(all(not indoors(b.pos[0], b.pos[2]) for b in g.life.butterflies), "and no butterfly inside a building")
 
     def watch_fireflies(secs, label):
-        bad, n, seen = 0, 0, 0
+        from ursina import camera, scene
+        bad, n, seen, biggest = 0, 0, 0, 0.0
         for _ in range(int(secs * 4)):
             run(0.25)
+            eye = camera.getPos(scene)
+            for ff in g.life.fireflies:
+                biggest = max(biggest, 0.055 * ff.ent.getSx() / max(0.05, (ff.ent.getPos() - eye).length()))
             for ff in g.life.fireflies:
                 x, y, z = ff.ent.getPos()
                 n += 1
@@ -255,6 +259,8 @@ def main():
                     bad += 1
             seen = max(seen, len(g.life.fireflies))
         check(seen > 0 and bad == 0, f"{label}: {seen} fireflies out, none ever inside a building ({n} samples)")
+        check(biggest < 0.0105, f"{label}: no firefly's a big white ball in front of your eyes ({biggest * 800:.0f} px across "
+                                "the middle of a 1600 px window, at most)")
 
     c = start(2)
     check(g.env.is_dark, "co-op level 3 is a night level")

@@ -221,6 +221,11 @@ Ethan asked what I'd change, then "Do all of it", then "You can merge once its d
   The Mac ones are the "Mac build" workflow's, from the very commit that's released.) `v1.2` went out Dec 23, tagged at `1e3c084`,
   and the site's page has Windows, Mac and GitHub buttons ("Do we need intel mac?": not on the page, it's on the release).
   `gh workflow run mac.yml -f quick=true` only builds the apps and sees that they open.
+- **The trailer and the page's pictures filmed again** after 1.2 (branch `trailer-new-signs`): same shots, cuts and music, with the new signs, Chuck,
+  trucks, plant and grass. Filming turns the see-through cow off (she came solid over the first frames of a shot), Dale's pickup out of
+  the gate shot, and keeps Chuck's lines low. Two halves of the shot list film at once in about 3 minutes (`--only`, a `--work` each).
+- **Fireflies** near your eyes were white balls 35 px across: one never looks bigger than it does from 12 m, and right in front
+  of you it goes (`life.FIREFLY_FULL`, lifecheck). After 1.2, so not in its downloads.
 
 ### Final round, December 19 (branch `l1-cutters-compass`, NOT merged to main)
 Ethan's rules: ask him before merging to `main`; fix causes intentionally, never find-and-replace; every

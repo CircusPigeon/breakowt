@@ -64,6 +64,10 @@ class Director(walkthrough.Bot):
         self.adv_after = None       # seconds a revealed dialogue page stays up before it's turned
         self._rev_t = 0.0
         self.hold_modal = True
+        # a cow right in front of your eyes is see-through (thincow.py): not in front of the camera, where she'd come solid
+        # over the first half second of a shot
+        from breakowt import net
+        net.how_thin = lambda *a: 0.0
 
     # ------------------------------------------------------------------ rendering
     def screen(self, on):

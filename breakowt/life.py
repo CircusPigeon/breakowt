@@ -14,7 +14,7 @@ import random
 
 from PIL import Image, ImageDraw
 from panda3d.core import TransparencyAttrib
-from ursina import Entity, Texture, destroy
+from ursina import Entity, Texture, camera, destroy, scene
 
 from .engine.assets import tex
 from .engine.meshbuilder import MeshBuilder
@@ -245,6 +245,7 @@ class Butterfly:
         destroy(self.ent)
 
 
+FIREFLY_FULL = 12.0         # metres off at which a firefly's drawn its whole size, see Firefly.update
 FIREFLY_SWAY = 1.2          # how far a firefly drifts from its spot (x and z), see Firefly.update
 ROOM_PAD = 0.8              # walls, eaves and doorways: a firefly keeps this far off a building's footprint
 
@@ -274,7 +275,7 @@ class Firefly:
             ox, oz = 0.0, 0.0       # the spot itself is always outdoors
         self.off = [ox, random.uniform(0.3, 1.8), oz]
 
-    def update(self, dt, t):
+    def update(self, dt, t, eye):
         # straight to Panda3D: Ursina's property setters cost far more than the maths here
         self.ph += dt * self.rate
         glow = max(0.0, math.sin(self.ph * 3.0)) ** 3
@@ -282,11 +283,16 @@ class Firefly:
         if q != getattr(self, "_q", None):
             self._q = q
             self.ent.setShaderInput("u_emissive", 3.5 * q / 12)
-            self.ent.setScale(0.5 + 1.6 * q / 12)
         cx, cy, cz = self.c
-        self.ent.setPos(cx + self.off[0] + math.sin(t * 0.3 + self.ph) * FIREFLY_SWAY,
-                        self.off[1] + math.sin(t * 0.7 + self.ph) * 0.3,
-                        cz + self.off[2] + math.cos(t * 0.25 + self.ph) * FIREFLY_SWAY)
+        x = cx + self.off[0] + math.sin(t * 0.3 + self.ph) * FIREFLY_SWAY
+        y = self.off[1] + math.sin(t * 0.7 + self.ph) * 0.3
+        z = cz + self.off[2] + math.cos(t * 0.25 + self.ph) * FIREFLY_SWAY
+        self.ent.setPos(x, y, z)
+        # it's as big as a grapefruit, to show from across the pasture: nearer than FIREFLY_FULL it never looks any bigger
+        # than it does from there, and right in front of your eyes it goes (it was a white ball hanging in the air)
+        d = math.sqrt((x - eye[0]) ** 2 + (y - eye[1]) ** 2 + (z - eye[2]) ** 2)
+        near = max(0.0, min(1.0, (d - 1.8) / 2.2))
+        self.ent.setScale(max(0.001, (0.5 + 1.6 * q / 12) * min(1.0, d / FIREFLY_FULL) * near))
 
     def remove(self):
         destroy(self.ent)
@@ -539,8 +545,9 @@ class Life:
             f.update(dt, cows, day)
         for b in self.butterflies:
             b.update(dt, cows)
+        eye = camera.getPos(scene)
         for ff in self.fireflies:
-            ff.update(dt, self.t)
+            ff.update(dt, self.t, eye)
         self.fx = [fx for fx in self.fx if fx.update(dt)]
         keep = []
         for pr in self.prints:
