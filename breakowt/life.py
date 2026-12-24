@@ -264,6 +264,7 @@ class Firefly:
         mb = MeshBuilder().sphere((0, 0, 0), 0.055, color=(0.8, 1.0, 0.35, 1), segs=6, rings=4)
         self.ent = Entity(model=mb.build(), texture=tex("white"), shader=FARM_SHADER)
         self.ent.set_shader_input("u_unlit", 1.0)
+        self.size = 0.0
         # fireflies live outdoors: pick a spot whose whole drift stays clear of every roofed building (a spot by
         # the cowshed used to put a few of them floating about inside it). Chosen once, so it costs nothing a frame.
         cx, _cy, cz = center
@@ -290,9 +291,16 @@ class Firefly:
         self.ent.setPos(x, y, z)
         # it's as big as a grapefruit, to show from across the pasture: nearer than FIREFLY_FULL it never looks any bigger
         # than it does from there, and right in front of your eyes it goes (it was a white ball hanging in the air)
-        d = math.sqrt((x - eye[0]) ** 2 + (y - eye[1]) ** 2 + (z - eye[2]) ** 2)
-        near = max(0.0, min(1.0, (d - 1.8) / 2.2))
-        self.ent.setScale(max(0.001, (0.5 + 1.6 * q / 12) * min(1.0, d / FIREFLY_FULL) * near))
+        s = 0.5 + 1.6 * q / 12
+        ex, ey, ez = eye
+        dx, dz = x - ex, z - ez
+        if -FIREFLY_FULL < dx < FIREFLY_FULL and -FIREFLY_FULL < dz < FIREFLY_FULL:
+            d = math.sqrt(dx * dx + (y - ey) ** 2 + dz * dz)
+            if d < FIREFLY_FULL:
+                s = max(0.001, s * d / FIREFLY_FULL * max(0.0, min(1.0, (d - 1.8) / 2.2)))
+        if abs(s - self.size) > 0.03 * self.size:       # (sizing it costs as much as moving it)
+            self.size = s
+            self.ent.setScale(s)
 
     def remove(self):
         destroy(self.ent)
@@ -545,7 +553,7 @@ class Life:
             f.update(dt, cows, day)
         for b in self.butterflies:
             b.update(dt, cows)
-        eye = camera.getPos(scene)
+        eye = tuple(camera.getPos(scene))
         for ff in self.fireflies:
             ff.update(dt, self.t, eye)
         self.fx = [fx for fx in self.fx if fx.update(dt)]

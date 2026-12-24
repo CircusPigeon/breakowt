@@ -219,20 +219,22 @@ def main():
 
     # ------------------------------------------------------------------ cost per frame
     def time_calls(obj, name, frames):
+        # the middle one of the calls: a call that another program cut into doesn't count. (Not thread_time: Windows counts
+        # that in steps of 16 ms, so over 150 frames it could only say 0, 104, 208... us)
         fn = getattr(obj, name)
-        acc = [0.0, 0]
+        took = []
 
         def timed(*a, **k):
-            t0 = _time.thread_time()     # CPU time: other programs on the machine don't count
+            t0 = _time.perf_counter()
             try:
                 return fn(*a, **k)
             finally:
-                acc[0] += _time.thread_time() - t0
-                acc[1] += 1
+                took.append(_time.perf_counter() - t0)
         setattr(obj, name, timed)
         run(frames / FPS)
         setattr(obj, name, fn)
-        return acc[0] / max(1, acc[1]) * 1e6
+        check(len(took) >= frames // 2, f"{name} was timed over {len(took)} frames")
+        return sorted(took)[len(took) // 2] * 1e6
 
     p.teleport(fl.x + 30.0, 0.0, fl.z, 0.0)
     life_us = time_calls(g.life, "update", 150)
@@ -265,6 +267,9 @@ def main():
     c = start(2)
     check(g.env.is_dark, "co-op level 3 is a night level")
     watch_fireflies(12, "co-op at night")
+    night_us = time_calls(g.life, "update", 150)
+    print(f"     cost in co-op at night, {len(g.life.fireflies)} fireflies out: life.update {night_us:.0f} us/frame", flush=True)
+    check(night_us < 600, "and by night, with the fireflies out, it's still well under a millisecond a frame")
     shot("after_coop_night_cowshed")
 
     # the bush view in co-op (day and night)
