@@ -2,7 +2,8 @@
 
     xvfb-run -a python tools/crowcheck.py [shots_dir]
 
-Starts Sunday and, while he crows, draws him as he is, then on top of everything, then not at all: what's drawn on top but
+Every part of him has to touch another (his legs stopped short of his body, and his head came off it when he pecked).
+Then it starts Sunday and, while he crows, draws him as he is, then on top of everything, then not at all: what's drawn on top but
 not as he is, the roof is hiding. (He was put halfway along the ridge with his legs in it, and from the ground only his head
 showed.) Exit code 0 when all pass.
 """
@@ -16,6 +17,63 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+
+def loose_parts(model, reach=0.004):
+    """The middles of whatever parts of it don't touch the rest: a part is a run of triangles sharing corners, and touching is
+    a corner of one inside the other (both being round-ish and shut)."""
+    import numpy as np
+    from panda3d.core import GeomVertexReader
+    parts = []
+    for np_ in model.rig.findAllMatches("**/+GeomNode"):
+        mat = np_.getMat(model)
+        for geom in np_.node().getGeoms():
+            geom = geom.decompose()
+            rd = GeomVertexReader(geom.getVertexData(), "vertex")
+            pts = []
+            while not rd.isAtEnd():
+                pts.append(tuple(mat.xformPoint(rd.getData3())))
+            up = {}
+
+            def top(k):
+                while up.setdefault(k, k) != k:
+                    k = up[k]
+                return k
+            key = [tuple(round(c, 4) for c in p) for p in pts]
+            tris = []
+            for pr in geom.getPrimitives():
+                v = pr.getVertexList()
+                tris += [v[i:i + 3] for i in range(0, len(v), 3)]
+            for t in tris:
+                for q in t[1:]:
+                    up[top(key[q])] = top(key[t[0]])
+            by = {}
+            for t in tris:
+                by.setdefault(top(key[t[0]]), []).append([pts[i] for i in t])
+            parts += [np.array(t) for t in by.values()]
+
+    def inside(p, part):
+        """Is p within this part, or on it? (Behind every one of its faces: they're all convex.)"""
+        a, b, c = part[:, 0], part[:, 1], part[:, 2]
+        n = np.cross(b - a, c - a)
+        size = np.linalg.norm(n, axis=1)
+        n, a = n[size > 1e-9] / size[size > 1e-9][:, None], a[size > 1e-9]
+        mid = part.reshape(-1, 3).mean(axis=0)
+        n *= np.sign(((a - mid) * n).sum(axis=1))[:, None]
+        return (((p - a) * n).sum(axis=1) < reach).all()
+
+    def touch(p, q):
+        dense = lambda t: np.concatenate([t.reshape(-1, 3), t.mean(axis=1), (t[:, 0] + t[:, 1]) / 2, (t[:, 1] + t[:, 2]) / 2])
+        return any(inside(v, q) for v in dense(p)) or any(inside(v, p) for v in dense(q))
+    big = max(range(len(parts)), key=lambda i: np.ptp(parts[i].reshape(-1, 3), axis=0).prod())
+    joined, edge = {big}, [big]
+    while edge:
+        i = edge.pop()
+        for j in range(len(parts)):
+            if j not in joined and touch(parts[i], parts[j]):
+                joined.add(j)
+                edge.append(j)
+    return [tuple(round(float(c), 2) for c in parts[i].reshape(-1, 3).mean(axis=0)) for i in range(len(parts)) if i not in joined]
 
 
 def main():
@@ -38,6 +96,13 @@ def main():
         print("ok  " if ok else "FAIL", what, flush=True)
         if not ok:
             fails.append(what)
+
+    him = RoosterModel(headband=True, position=(0, 50, 0))
+    for what, nod in (("standing", 0), ("crowing", -40), ("pecking", 60)):
+        him.head.rotation_x = nod
+        loose = loose_parts(him)
+        check(not loose, f"{what}, he's all in one piece" + (f": loose at {loose}" if loose else ""))
+    him.disable()
 
     g.story.new_game(7)
     him = None

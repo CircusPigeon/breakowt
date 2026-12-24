@@ -5,12 +5,18 @@
 name: Mac build
 on:
   workflow_dispatch:
+    inputs:
+      quick:
+        description: "Only build the app and see that it opens (no self-test, no unit tests)"
+        type: boolean
+        default: false
 permissions:
   contents: read
 env:
   BREAKOWT_GL_SOFTWARE: "1"        # these Macs have no graphics card, only Apple's software renderer
 jobs:
   code:
+    if: ${{ !inputs.quick }}
     strategy:
       fail-fast: false
       matrix:
@@ -55,13 +61,15 @@ jobs:
         run: python tools/build_app.py --out "$RUNNER_TEMP/build"
       - name: Zip it
         run: ditto -c -k --keepParent "$RUNNER_TEMP/build/dist/BREAKOWT.app" "BREAKOWT-mac-${{ matrix.name }}.zip"
-      - name: Unzip it somewhere else and self-test that
+      - name: Unzip it somewhere else
+        run: mkdir "$RUNNER_TEMP/player" && ditto -x -k "BREAKOWT-mac-${{ matrix.name }}.zip" "$RUNNER_TEMP/player"
+      - name: Self-test that one
+        if: ${{ !inputs.quick }}
         run: |
-          mkdir "$RUNNER_TEMP/player" && ditto -x -k "BREAKOWT-mac-${{ matrix.name }}.zip" "$RUNNER_TEMP/player"
           "$RUNNER_TEMP/player/BREAKOWT.app/Contents/MacOS/BREAKOWT" --selftest out/app || { cat out/app/result.txt; exit 1; }
         timeout-minutes: 25
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.quick }}
         with:
           name: selftest-app-${{ matrix.name }}
           path: out

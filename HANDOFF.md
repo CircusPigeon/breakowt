@@ -95,6 +95,9 @@ improved (it had only been made bigger), Moo-dals belong on the home screen, and
   his graph. Three more points in `World.nav_points`, and doorcheck measures it. (coopcheck's slow level 2 is what gave it away.)
 - **Sunday's rooster** (Ethan: "kind of hiding on sunday when he roosts") had his legs in the hen house roof, and from the ground the
   roof hid all of him but his head. He's out on the end of the ridge, side on. tools/crowcheck.py: 93% of him has to show.
+  "His legs arent fully attached to his body": they stopped 2 cm short. He's got thighs and a neck now (the hens too, it's the same
+  model), and crowcheck wants every part of him touching the rest. (Ethan called off the last re-runs here, "its clear the game
+  works": not run since the new nav points and the rooster are solocheck, the walkthroughs, standcues and Chuck's own checks.)
 - **Signs are sharp close up** (Ethan: "some of the old signs are blurry like cowshed the highway sign etc"). The small ones are laid out at
   their old size and drawn 2-4 times bigger (`texgen._fine`); the cowshed's is by the same painter as the gate's and the plant's
   (`_Painted`), and the highway one is a proper road sign. tools/signcheck.py wants 650 dots a metre on every sign you can walk up to, and

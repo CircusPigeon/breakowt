@@ -975,8 +975,12 @@ class RoosterModel(Entity):
         mb.sphere((0, 0.45, 0), 0.26, color=body, segs=10, rings=7, scale=(0.9, 0.9, 1.2))
         mb.box((0, 0.6, -0.3), (0.06, 0.4, 0.2), color=(0.1, 0.35, 0.25, 1), uv_rect=WHITE, rot=(-30, 0, 0))
         mb.box((0.06, 0.62, -0.28), (0.04, 0.36, 0.16), color=(0.08, 0.2, 0.4, 1), uv_rect=WHITE, rot=(-40, 0, 10))
+        # a neck, up into the head (and still in it when that's down pecking or back crowing)
+        mb.cylinder((0, 0.47, 0.11), 0.16, 0.26, color=body, segs=10, radius_top=0.085, rot=(22, 0, 0))
         for sx in (-1, 1):
-            mb.box((sx * 0.08, 0.1, 0.02), (0.03, 0.22, 0.03), color=(0.95, 0.75, 0.2, 1), uv_rect=WHITE)
+            # a thigh, with the leg going up inside it (the legs stopped 2 cm short of him)
+            mb.cylinder((sx * 0.08, 0.16, 0.02), 0.026, 0.19, color=body, segs=8, radius_top=0.075)
+            mb.box((sx * 0.08, 0.12, 0.02), (0.03, 0.26, 0.03), color=(0.95, 0.75, 0.2, 1), uv_rect=WHITE)
             mb.box((sx * 0.08, 0.0, 0.06), (0.08, 0.02, 0.12), color=(0.95, 0.75, 0.2, 1), uv_rect=WHITE)
         part(self.rig, mb)
         self.head = Entity(parent=self.rig, position=(0, 0.68, 0.22))
