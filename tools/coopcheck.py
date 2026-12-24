@@ -410,10 +410,9 @@ class Bot:
             return max(ok or hides, key=lambda q: math.hypot(q[0] - ch[0], q[1] - ch[1])
                        - 0.6 * math.hypot(q[0] - bx, q[1] - bz) + (6.0 if q in bushes else 0.0))
         p = self.g.player
-        yield from self.walk(-4.0, -34.0)
-        yield from self.wait_until(lambda: self.chuck() and math.hypot(self.chuck()[0] - bx,
-                                   self.chuck()[1] - bz) > 18.0 and self.chuck()[5] == "", 90,
-                                   "Chuck clear of the breaker")
+        # go for it once he's up by the barn, as a player would: there's half a minute before his round brings him back.
+        # (Any time he was 18 m off would do before, and he was often on his way: three tries and ten minutes)
+        yield from self.wait_until(self._chuck_at_barn, 150, "Chuck up by the barn")
         yield from self.walk(bx, bz, tol=0.5)
         moo_t = 0.0
         while not gs().get("cd") and gs().get("lv") == 0:
@@ -427,9 +426,7 @@ class Bot:
                 self.say("letting go of the breaker: Chuck's coming" + (" (into a bush)" if h in bushes else ""))
                 yield from self.walk(*h, run=d_me < 9.0)
                 p.crouch_toggle = True
-                yield from self.wait_until(lambda: self.chuck() and math.hypot(self.chuck()[0] - bx,
-                                           self.chuck()[1] - bz) > 18.0 and self.chuck()[5] == "", 60,
-                                           "Chuck back on his round")
+                yield from self.wait_until(self._chuck_at_barn, 150, "Chuck back up by the barn")
                 yield from self.walk(bx, bz, tol=0.5)
                 continue
             if math.hypot(p.x - bx, p.z - bz) > 0.9:
@@ -457,6 +454,10 @@ class Bot:
         ch = self.chuck()
         return bool(ch) and ((ch[1] > -16.5 and ch[0] < 2.0 and not (45 < ch[2] < 135) and ch[5] == "")
                              or ch[1] < -50)
+
+    def _chuck_at_barn(self):
+        ch = self.chuck()
+        return bool(ch) and ch[1] > -17.0 and ch[0] < 2.0 and ch[5] == ""
 
     def _chuck_east(self):
         ch = self.chuck()

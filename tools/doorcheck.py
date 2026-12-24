@@ -165,6 +165,11 @@ def main():
     gone = was - reach()
     check(len(was) > 500 and not gone, f"every door open: Chuck can still get everywhere ({len(was)} ways, {len(gone)} lost "
           f"{[(w.nav_nodes[i], w.nav_nodes[j]) for i, j in sorted(gone)[:3]]})")
+    # and by a sensible way: out of the barn and round either corner of it was 60 m once its doors had to be gone round
+    for end in ((36.0, -9.0), (8.0, -9.0)):
+        way = [(22.0, -14.0)] + [(q[0], q[2]) for q in w.find_path((22.0, 0.0, -14.0), (end[0], 0.0, end[1]))]
+        m = sum(math.dist(a, b) for a, b in zip(way, way[1:]))
+        check(m < 25.0, f"the barn's doors open: {m:.0f} m from the doorway to {end}")
     for d in w.doors.values():
         d.set_open(False, instant=True)
 
