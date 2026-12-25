@@ -14,15 +14,15 @@ from __future__ import annotations
 import math
 import random
 
-from ursina import Entity, camera, destroy
+from ursina import Entity, destroy
 
-from . import itemmodels, models, netproto
+from . import itemmodels, models
 from .cooplevel import BY_OAK, CALL_KEYS, GO, OUT_OF_SIGHT, OwnLevel
+from .cooptractor import SharedTractor
 from .engine.assets import tex
 from .engine.meshbuilder import MeshBuilder
 from .engine.shading import FARM_SHADER
 from .npc import ang_diff
-from .vehicle import MAX_SPEED, Tractor
 from .world import BARN, GATE_Z
 
 PARK = (22.0, -0.2, 180.0)          # where he's left it: nose to the doors, the load just clear of the loft
@@ -47,7 +47,6 @@ CHURNS = [(-3.0, 14.0), (-1.7, 14.3), (-0.4, 13.9),
 CHURN_R = 0.3
 VERGE, DRIVE_FROM, DRIVE_TO = 5.4, 16.0, 80.0       # off the dirt by this much, along this stretch, is on his grass
 GRASS_SECS = 2.5
-GATE_SPEED = 5.0                    # any slower and the chain holds
 OUT_Z = 89.5
 GRID_Z = 85.0                       # past the cattle grid: a cow on foot can't get over it, but the tractor can
 HID_NEAR = 2.7                      # this close he can see in past the hay, to whoever's at the wheel
@@ -111,84 +110,14 @@ def make_churn():
     return _ent(mb)
 
 
-class HayTractor(Tractor):
-    """The story's tractor, with a load on, that anybody's copy can draw and only the driver's drives."""
+class HayTractor(SharedTractor):
+    """It, with a load on."""
+
+    SEAT = SEAT_EYE
 
     def __init__(self, level):
-        g = level.g
-        super().__init__(g, g.world.tractor, on_smash=level.smashed)
-        self.level = level
-        self.knock = lambda k: None         # (the host sees what's been run over)
-        w = g.world
-        self.smashables = [("barn", [w.doors["barn_left"], w.doors["barn_right"]]),
-                           ("gate", [w.doors["main_left"], w.doors["main_right"]])]
-        self.least = {"gate": GATE_SPEED}
-        self.seat.position = SEAT_EYE
-        self.look_pitch = 0.0
+        super().__init__(level)
         self.puff_thick = 0.6               # there's a cow up there trying to see past it
-        self.hands = False                  # you're the one at the wheel
-        self.held_back = False              # ... but it's not going any further (the level's not on, or it's out)
-
-    def place(self, x, z, yaw):
-        self.x, self.z, self.yaw = x, z, yaw
-        self.ent.position = (x, 0, z)
-        self.ent.rotation_y = yaw
-
-    def at(self, lx, lz):
-        """The spot on the ground lx to the right of its middle and lz ahead."""
-        r = math.radians(self.yaw)
-        s, c = math.sin(r), math.cos(r)
-        return self.x + c * lx + s * lz, self.z - s * lx + c * lz
-
-    def inside(self, x, z):
-        """(x, z) in its own space: how far to the right, and how far ahead."""
-        r = math.radians(self.yaw)
-        s, c = math.sin(r), math.cos(r)
-        dx, dz = x - self.x, z - self.z
-        return dx * c - dz * s, dx * s + dz * c
-
-    def sit(self):
-        """Into the seat: your eyes are its eyes."""
-        g, p = self.g, self.g.player
-        self.hands = True
-        g.vehicle = self
-        p.driving, p.galloping, p.speed = True, False, 0.0
-        p.y = 0.0
-        self.look_yaw, self.look_pitch = 0.0, 0.0
-        self.eyes()
-        if p.held:
-            p.held.enabled = False
-
-    def eyes(self):
-        if not self.g.cam_free and camera.parent != self.seat:
-            camera.parent = self.seat
-            camera.position = (0, 0, 0)
-            camera.rotation = (0, 0, 0)
-
-    def stand(self):
-        """Out of it again."""
-        g, p = self.g, self.g.player
-        self.hands = False
-        g.vehicle = None
-        p.driving = False
-        if not g.cam_free:
-            camera.parent = p.head
-            camera.position = (0, 0, 0)
-            camera.rotation = (0, 0, 0)
-            camera.fov = p.fov_base
-        if p.held:
-            p.held.enabled = True
-
-    def steering(self, dt):
-        if not self.hands:
-            return 0.0, 0.0
-        thr, steer = super().steering(dt)
-        return (min(0.0, thr) if self.held_back else thr), steer        # (she can still back up for somebody)
-
-    def carry_driver(self, dt):
-        if self.hands:
-            self.eyes()
-            super().carry_driver(dt)
 
 
 class HayRun(OwnLevel):
@@ -223,7 +152,6 @@ class HayRun(OwnLevel):
         self.body = []
         self.smash = 0              # 1 the barn's doors, 2 the gate: what this copy's driven through
         self.eye = EYE_UP
-        self.glide, self.glide_of = None, None      # somebody else's driving, smoothly (and whose)
         self.heading = None         # which way the tractor pointed last frame: you turn with it
         self.eyed_t = 0.0
 
@@ -691,36 +619,16 @@ class HayRun(OwnLevel):
         on = bool(gs.get("on"))
         mine = on and wh >= 0 and (wh == me or c.solo)
         if mine:
-            if not tr.active:
-                tr.active = True
-                tr.place(tc[0], tc[1], tc[2])
-                tr.speed, tr.bumps = tc[3], 0
+            tr.take(tc)
             tr.held_back = gs.get("ph") != "play" or tr.z > OUT_Z + 6.0
             tr.update(dt)
         else:
-            tr.active = False
-            # somebody else is driving: go by what she says herself, with her own times. (What the host says is hers too,
-            # a moment older, and it's no ride at all on the back of something that goes along in jerks)
-            says = c.core.peers().get(wh) or {} if on and wh >= 0 else {}
-            k = min(1.0, dt * 12)
-            if says.get("tc") and says.get("at") is not None:
-                if self.glide_of != wh:
-                    self.glide, self.glide_of = netproto.Glide(angles=(2,)), wh
-                tc, k = self.glide.follow(says["at"], says["tc"][:4], dt), min(1.0, dt * 30)
-            far = math.hypot(tc[0] - tr.x, tc[1] - tr.z) > 8.0
-            x, z = (tc[0], tc[1]) if far else (tr.x + (tc[0] - tr.x) * k, tr.z + (tc[1] - tr.z) * k)
-            tr.place(x, z, tc[2] if far else tr.yaw + ang_diff(tc[2], tr.yaw) * k)
-            tr.speed = tc[3]
-            if on:
-                g.audio.set_loop("tractor", pos=(tr.x, 1.5, tr.z), pitch=0.8 + abs(tr.speed) / MAX_SPEED * 0.5)
-                tr.smoke(dt, abs(tr.speed) > 1.0)
+            tr.follow(c, wh, tc, dt, on)
             if self.role == "driver":
                 if g.controls_enabled():
                     tr.look_about(dt)
                 tr.carry_driver(dt)
-            for pf in tr.puffs:
-                pf.update(dt)
-            tr.puffs = [pf for pf in tr.puffs if pf.alive]
+            tr.puffing(dt)
 
     def _report(self):
         tr = self.tr

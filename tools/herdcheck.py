@@ -4,9 +4,11 @@ butt the pasture gate open, butt the tool shed's door, fetch the cutters, cut th
 out through the hole. It checks that each headbutt does what it should, that most of the herd comes along and gets out, that
 none of them walks through a wall or stands inside another, and what a frame of it costs.
 
-    python -B tools/herdcheck.py [ways|hay|lead|rope] [folder for pictures]
+    python -B tools/herdcheck.py [ways|hay|gate|tractor|lead|rope] [folder for pictures]
 
 ways: the gate, the shed, the cutters and the fence. hay: three bales to the broken fence, a dozen of them over it, and Chuck taking his hay back.
+gate: two bales on the cattle grid, the other cow on the lever, a dozen out by the main gate, and Chuck shutting it.
+tractor: out through the barn doors and the main gate, with the herd in the way.
 lead: the herd, with all that done already.
 rope: Chuck catches her and walks her home, and every way of getting her off him. Two at a time, side by side.
 It stops at the first step that doesn't work, since the rest needs it. Exit status 1 on any failure."""
@@ -71,7 +73,7 @@ def hay(c, g, own, run, go, walk, shot):
         check(walk(75.6, 6.0), "over to the broken fence")
         c.input("e")
         run(0.3)
-        check(len(st["laid"]) == n + 1, f"and on the steps ({len(st['laid'])})", True)
+        check(len(st["laid"][1]) == n + 1, f"and on the steps ({len(st['laid'][1])})", True)
         if n < 2:
             p.teleport(44.0, 0.0, -4.0, 270.0)
     check(bool(st["ways"] & 2), "three of them make a way over")
@@ -97,8 +99,8 @@ def hay(c, g, own, run, go, walk, shot):
     run(1.5)
     shot("hay_2_over")
     high = 0.0
-    for _ in range(18):
-        run(1.0)
+    for _ in range(180):
+        run(0.1)
         high = max(high, max(h.y for h in g.herd if 77.0 < h.x < 80.5) if any(77.0 < h.x < 80.5 for h in g.herd) else 0.0)
         if own.herd.out() >= n:
             break
@@ -115,6 +117,140 @@ def hay(c, g, own, run, go, walk, shot):
     check(not st["ways"] & 2 and all(t[2] == -1 for t in st["things"]), "Chuck comes and takes his hay back")
     run(0.2)
     check(g.phys.blocked_at(80.0, 6.0, 0.5) and not g.phys.blocked_at(78.0, 6.0, 0.5), "so there's a fence there again, and no steps")
+
+
+def gate(app, c, g, own, run, go, walk, shot):
+    from breakowt import coopherd
+    p, st, ch, ph = g.player, c.st, c.chuck, g.phys
+    for n in range(2):
+        k = min((i for i in coopherd.BALES if st["things"][i][2] == -1),
+                key=lambda i: math.hypot(st["things"][i][0] - 44.0, st["things"][i][1] + 4.0))
+        x, z = st["things"][k][:2]
+        p.teleport(44.0, 0.0, -4.0, 270.0)
+        d = math.hypot(x - 44.0, z + 4.0)
+        go(x + (44.0 - x) / d * 1.5, z + (-4.0 - z) / d * 1.5)
+        c.input("e")
+        run(0.2)
+        check(st["things"][k][2] == c.my_id(), f"she has bale {n + 1}", True)
+        p.teleport(0.0, 0.0, 72.0, 0.0)
+        check(walk(0.0, 78.4), "up to the cattle grid with it")
+        c.input("e")
+        run(0.3)
+        check(len(st["laid"][2]) == n + 1, "and it goes on the grid", True)
+    check(ph.blocked_at(2.6, 82.5, 0.45) and ph.blocked_at(-2.6, 82.5, 0.45), "you still can't walk over the grid beside it")
+    check(not st["ways"] & 4, "the gate's shut yet")
+    shot("gate_1")
+    o = c.core.other
+    c.follow = False
+    o.update(x=32.4, y=0.0, z=76.0, yaw=90.0, spd=0.0)
+    run(2.5)
+    w = g.world
+    check(w.doors["main_left"].is_open and st["ways"] & 4, "the other cow leans on the lever, and it's open", True)
+    for i, cow in enumerate(own.herd.cows[:12]):
+        cow.x, cow.z, cow.way, cow.lie = -4.0 + i % 4 * 2.2, 62.0 + i // 4 * 2.4, [], False
+    p.teleport(0.0, 0.0, 74.0, 0.0)
+    c.input("m")
+    run(1.0)
+    n = own.herd.following(c.my_id())
+    held = __import__("ursina").held_keys
+    top = 0.0
+    for k in range(300):
+        p.yaw, held["w"] = 0.0, 1
+        if k % 10 == 0 and p.z < 84.0:
+            c.input("space")
+        run(1 / 30)
+        top = max(top, p.y)
+        if p.z > 93.0:
+            break
+    held["w"] = 0
+    check(p.z > 92.0 and top > 0.8, f"over the hay and out of the gate ({p.x:.1f}, {p.z:.1f}; {top:.1f} m up)", True)
+    c.input("m")
+    p.yaw = 180.0
+    for k in range(48):
+        run(0.5)
+        if k == 0:
+            shot("gate_2_through")
+        if own.herd.out() >= n:
+            break
+    check(own.herd.out() >= n - 1, f"{own.herd.out()} of the {n} behind her got out")
+    o.update(x=20.0, z=70.0)
+    run(8.0)
+    check(not w.doors["main_left"].is_open and not st["ways"] & 4, "she lets go of the lever, and it shuts")
+    ch.start_patrol(coopherd.ROUTE, night=True, torch=True)
+    ch.place(3.0, 62.0, 0.0)
+    p.teleport(-60.0, 0.0, -60.0, 0.0)
+    o.update(x=-58.0, z=-60.0)
+    st["quiet"] = 99.0
+    for _ in range(22):
+        run(1.0)
+        if not st["laid"][2]:
+            break
+    run(0.2)
+    check(not st["laid"][2] and ph.blocked_at(0.0, 82.5, 0.45), "Chuck comes and has his hay off the grid")
+
+
+def tractor(app, c, g, own, run, go, walk, shot):
+    from breakowt import cooptractor
+    p, st, w = g.player, c.st, g.world
+    held = __import__("ursina").held_keys
+    p.teleport(8.4, 0.0, 0.7, 90.0)
+    run(0.2)
+    c.input("left mouse down")
+    run(1.0)
+    check(w.doors["barn_side"].is_open, "a headbutt opens the barn's side door", True)
+    check(go(19.4, 1.0), "in, and over to the tractor", True)
+    act = own.action(c.gs)
+    check(act is not None and act[0] == cooptractor.WHEEL, f"E gets her up on it: {act}", True)
+    c.input("e")
+    run(0.4)
+    tr = own.tractor.tr
+    check(own.tractor.mine and p.driving, "and she's at the wheel", True)
+    shot("tractor_1")
+    held["w"] = 1
+    run(2.6)
+    held["w"] = 0
+    check(w.doors["barn_left"].is_open and tr.z < -11.0, f"out through the barn doors ({tr.x:.1f}, {tr.z:.1f})", True)
+    shot("tractor_2")
+    cows = own.herd.cows[:14]
+    for i, cow in enumerate(cows):
+        cow.x, cow.z, cow.way, cow.lie = -2.4 + i % 3 * 2.4, 52.0 + i // 3 * 2.6, [], False
+    tr.place(0.0, 34.0, 0.0)
+    tr.speed = 0.0
+    held["w"] = 1
+    inside, bolted = 0, 0
+    for _ in range(300):
+        run(1 / 30)
+        for cow in cows:
+            lx, lz = tr.inside(cow.x, cow.z)
+            inside += abs(lx) < 1.1 and -1.8 < lz < 2.0
+        bolted = max(bolted, sum(cow.state == 2 for cow in cows))
+        if 48.0 < tr.z < 48.5:
+            shot("tractor_3")
+        if tr.z > 96.0:
+            break
+    held["w"] = 0
+    check(bolted >= 4, f"the herd gets out of its way ({bolted} of them at once)")
+    check(inside == 0, f"and it never goes through one of them ({inside} times)")
+    check(st["broke"] & 2 and w.doors["main_left"].is_open and tr.z > 89.0, f"through the main gate ({tr.x:.1f}, {tr.z:.1f})", True)
+    held["s"] = 1
+    for _ in range(90):
+        run(1 / 30)
+        if abs(tr.speed) < 0.6:
+            break
+    held["s"] = 0
+    run(0.6)
+    c.input("e")
+    run(0.5)
+    check(not p.driving and st["wheel"] == -1 and math.hypot(p.x - tr.x, p.z - tr.z) < 3.4, "E, and she's down beside it")
+    check(bool(st["main"]), "the gate stays open: it's off its hinges")
+    c._host_level(c.level)
+    for _ in range(4000):
+        app.step()
+        if c.phase == "play" and g.ui.card_alpha < 0.01:
+            break
+    tr = own.tractor.tr
+    check(abs(tr.x - 22.0) < 0.1 and abs(tr.z - 1.0) < 0.1 and not w.doors["main_left"].is_open and not w.doors["barn_left"].is_open,
+          "and starting over puts all of it back")
 
 
 def rope(c, g, own, run, shot):
@@ -212,6 +348,7 @@ def main():
     c, p, w = g.coop, g.player, g.world
     own = c._own()
     check(c.level == lv and len(own.herd.cows) == len(g.herd), f"The Whole Herd starts, with {len(own.herd.cows)} of them")
+    own.next = 0                    # (where things start changes from night to night)
     c._host_level(lv)               # (Restart level: everything's rebuilt under the herd)
     for _ in range(4000):
         app.step()
@@ -292,6 +429,9 @@ def main():
         finish()
     if PART == "hay":
         hay(c, g, own, run, go, walk, shot)
+        finish()
+    if PART in ("gate", "tractor"):
+        (gate if PART == "gate" else tractor)(app, c, g, own, run, go, walk, shot)
         finish()
     if PART == "rope":
         rope(c, g, own, run, shot)
