@@ -280,7 +280,13 @@ def s_cluckydides(d, clip, n):
     d.drive(lambda: says(d, "This is my coop"), 1200, "Cluckydides")
     hide_ui(g)
     d.adv_after = None
+    # a hen right in front of the camera is a comb sticking up from behind the words: she sits this one out
+    near = [h for h in g.hens if math.hypot(h.x - camera.world_x, h.z - camera.world_z) < 4.0]
+    for h in near:
+        h.model.enabled = False
     d.roll(clip, n)
+    for h in near:
+        h.model.enabled = True
 
 
 def s_mail(d, clip, n):
@@ -490,8 +496,12 @@ def s_boss(d, clip, n):
     f.teleport((0.6, 0, BOSS_CHUCK_Z), 180)
     p.teleport(0.0, 0, BOSS_COW_Z, 0)
     p.col.x, p.col.z = p.x, p.z
+    # he throws the radio: what he throws is picked at random, and the page's caption goes with it
+    from breakowt import combat
+    throws, combat.BOSS_THROW = combat.BOSS_THROW, {"radio": ["Want some MUSIC with that?"]}
 
     def keep_south(i=0):
+        p.health = p.max_health         # (he lands three in the shot, and the losing scene closed in on the end of it)
         if f.z - p.z < BOSS_GAP:
             p.z = max(55.5, f.z - BOSS_GAP)
         f.z = max(f.z, BOSS_CHUCK_MIN_Z)    # and he stays up by the gate, so the gate stays behind him
@@ -526,6 +536,7 @@ def s_boss(d, clip, n):
     ui._place_bark = low        # (it's placed again with every line)
     d.roll(clip, n, keep_south, bot=True)
     del ui._place_bark
+    combat.BOSS_THROW = throws
     restore_ui(g, kept)
 
 
@@ -901,6 +912,8 @@ ALL = [
 COOP_FIRST = 20
 # shots the trailer uses only part of: (first frame, frames). The boss: just his "I LOST, but I WRESTLED!" and the bucket
 PART = {"boss": (86, 86)}
+# (looked at frame by frame: the radio coming at the camera, bigger in each, which film.blinks takes for a flicker)
+FLIES_PAST = {"boss": range(155, 160)}
 COOP_MUSIC = "music_stealth"     # the co-op half's own music (the story half keeps the old trailer's audio)
 
 

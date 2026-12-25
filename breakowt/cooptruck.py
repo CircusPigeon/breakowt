@@ -28,6 +28,7 @@ from .cooplevel import BY_OAK, OUT_OF_SIGHT, OwnLevel
 from .coopline import PEDAL, PEDAL_R, RAIL_Z, Line
 from .engine.meshbuilder import MeshBuilder
 from .engine.shading import SHADOW_MASK
+from .models import make_lantern
 from .player import at_the_lips
 from .world import GATE_Z, HOUSE_Y, PLANT_BACK
 
@@ -53,30 +54,6 @@ TOGETHER = 1.2                                      # two moos this close are on
 SLIP = 1.0                                          # the lights can waver this long
 BEHIND = 8.0                                        # anyone this close behind them's lost in the glare as well
 GLARE = (1.0, 0.8, 0.46)
-
-
-def make_lantern(parent=None):
-    """parent: the camera, for the one in your own mouth: its handle leans back to your lips."""
-    mb = MeshBuilder()
-    iron, W = (0.18, 0.18, 0.2, 1), models.WHITE
-    for s in (-1, 1):
-        for t in (-1, 1):
-            mb.box((s * 0.08, 0.2, t * 0.08), (0.02, 0.24, 0.02), color=iron, uv_rect=W)
-    if parent is None:
-        for s in (-1, 1):
-            mb.box((s * 0.06, 0.4, 0), (0.02, 0.17, 0.02), color=iron, uv_rect=W, rot=(0, 0, s * 38))
-        mb.box((0, 0.46, 0), (0.09, 0.025, 0.03), color=iron, uv_rect=W)
-    else:
-        for s in (-1, 1):
-            mb.box((s * 0.085, 0.32, -0.12), (0.02, 0.02, 0.26), color=iron, uv_rect=W)
-        mb.box((0, 0.32, -0.25), (0.19, 0.03, 0.03), color=iron, uv_rect=W)
-    for y in (0.04, 0.33):
-        mb.box((0, y, 0), (0.2, 0.05, 0.2), color=iron, uv_rect=W)
-    e = models.part(parent, mb)
-    glass = MeshBuilder()
-    glass.box((0, 0.185, 0), (0.14, 0.24, 0.14), color=(1.0, 0.55, 0.26, 1), uv_rect=W)
-    models.part(e, glass).set_shader_input("u_emissive", 0.9)
-    return e
 
 
 def make_hook():
@@ -345,7 +322,7 @@ class TruckLevel(OwnLevel):
         c._plant_lights(True)
         self.line.build()
         self.lanterns = [make_lantern(), make_lantern()]
-        self.mine = make_lantern(camera)
+        self.mine = make_lantern(camera, in_mouth=True)
         at_the_lips(self.mine, (0, 0, 0), 0.62, 0.2)
         self.mine.enabled = False
         self.flares = [make_flare(), make_flare()]

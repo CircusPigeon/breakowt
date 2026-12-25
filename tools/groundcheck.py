@@ -2,7 +2,7 @@
 
   * the dirt and mud painted on it are where your hooves sound like dirt (World.build_zones), and the grass is where
     they don't; the picture's the right way round;
-  * no grass, no flowers standing in the middle of the drive;
+  * no grass, no flowers standing in the middle of the drive, and none that comes up through level 2's trough;
   * the hills outside are solid: world.terrain_y is the height of the mesh that's drawn, and a cow walking up one
     stays on top of it, going up and coming down;
   * by day there's nothing white floating about in front of you (it looked like snow).
@@ -76,6 +76,17 @@ for e in W.entities:
         up = v[(v[:, 1] > 0.05) & (v[:, 1] < 0.6) & (np.abs(v[:, 0]) < 1.6) & (v[:, 2] > 40) & (v[:, 2] < 80)]
         tall += sum(ground.worn(float(x), float(z)) > 0.6 for x, _y, z in up)
 check(tall == 0, f"nothing's growing where the wheels go ({tall} corners)")
+a, b, c, d = world.World.TROUGH_RUN
+tx, tz = coop.L2_TROUGH
+check(a < tx - 0.4 and b > tx + coop.L2_TROUGH_OUT + 0.4 and c < tz - 1.15 and d > tz + 1.15, "the trough's path is where it goes")
+tall = low = 0
+for e in W.entities:
+    if e.model and getattr(e, "texture", None) and e.texture.name == "white.png" and e.shader is not None:
+        v = np.array(e.model.vertices, dtype=np.float32).reshape(-1, 3)
+        v = v[(v[:, 0] > a) & (v[:, 0] < b) & (v[:, 2] > c) & (v[:, 2] < d)]
+        tall += int((v[:, 1] > 0.6).sum())
+        low += int(((v[:, 1] > 0.05) & (v[:, 1] <= 0.6)).sum())
+check(tall == 0 and low > 100, f"no grass comes up through the trough's water ({tall} blades' corners over it, {low} under)")
 
 # --- the hills
 v = np.array(W.ground.model.vertices, dtype=np.float32).reshape(-1, 3)

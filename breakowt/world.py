@@ -1083,8 +1083,12 @@ class World:
             n += 1
         self.cover_counts = (n_hay, n)
 
-    def tall_grass(self, x0, x1, z0, z1, density=2.5, height=1.25, name="grass"):
+    # where co-op's level 2 has two cows shove the water trough through the tall grass (coop.L2_TROUGH, and as far as it goes;
+    # x0, x1, z0, z1). It stands on what's there: any grass taller than its sides came up through the water in it
+    TROUGH_RUN = (-17.7, -13.8, -67.35, -64.85)
 
+    def tall_grass(self, x0, x1, z0, z1, density=2.5, height=1.25, name="grass"):
+        a, b, c, d = self.TROUGH_RUN
         n = int((x1 - x0) * (z1 - z0) * density)
         mb = self.mb("blades")
         for _ in range(n):
@@ -1093,8 +1097,12 @@ class World:
             g = random.uniform(0.85, 1.1)
             for _k in range(6):
                 h = height * random.uniform(0.6, 1.15)
-                mb.blade((x + random.uniform(-0.25, 0.25), 0, z + random.uniform(-0.25, 0.25)), h,
-                         random.uniform(0.07, 0.12), yaw=random.uniform(0, 360), lean=random.uniform(0.05, 0.3),
+                bx, bz = x + random.uniform(-0.25, 0.25), z + random.uniform(-0.25, 0.25)
+                wd, yaw, lean = random.uniform(0.07, 0.12), random.uniform(0, 360), random.uniform(0.05, 0.3)
+                tx, tz = bx + math.sin(math.radians(yaw)) * lean * h, bz + math.cos(math.radians(yaw)) * lean * h
+                if (a < bx < b and c < bz < d) or (a < tx < b and c < tz < d):
+                    h = min(h, 0.5)
+                mb.blade((bx, 0, bz), h, wd, yaw=yaw, lean=lean,
                          col_bottom=(0.16 * g, 0.28 * g, 0.1 * g, 1),
                          col_top=(0.52 * g, 0.68 * g, 0.3 * g, 1))
         self.phys.add_zone("hide", x0, x1, z0, z1, data={"kind": name})

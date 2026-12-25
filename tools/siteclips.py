@@ -13,6 +13,7 @@ Recorded here:
     charge    Chuck running at the stopped tractor with his pitchfork
     telephone the herd lying down to wait for a rooster
     note      Chuck's planner; planner: COWS.XLS on his computer; email: the reply to Dale (documents, close up)
+    plant     a still: the herd in the pasture on Thursday, under a grey sky
 """
 from __future__ import annotations
 
@@ -34,13 +35,13 @@ N = 120             # 4 s
 
 # name: (the trailer's shot, first frame, frames); a few frames in from the shot's ends, clear of its cuts
 CUTS = {"aerial": ("aerial", 3, 111), "rooster": ("cluckydides", 3, 111), "herd": ("archimoodes", 3, 111),
-        "grass": ("moohole", 2, 54), "chuck": ("boss", 62, 46), "wake": ("moocrates", 3, 111),
+        "grass": ("moohole", 2, 54), "chuck": ("boss", 66, 44), "wake": ("moocrates", 3, 111),
         "truck": ("dusk_truck", 3, 111)}
 BIG = {"aerial": (1280, 720)}
 # name: (the trailer's shot, the frame)
 STILLS = {"coop-trough": ("coop_trough", 40), "coop-breaker": ("coop_button", 25), "coop-cut": ("coop_cut", 6),
           "coop-legup": ("coop_legup", 58), "coop-lamp": ("coop_lamp", 60), "coop-door": ("coop_door", 60),
-          "fight": ("boss", 155)}
+          "fight": ("boss", 153)}
 
 
 def c_tractor(d, clip):
@@ -119,6 +120,59 @@ def c_telephone(d, clip):
     d.adv_after = None
 
 
+def snap(d, out):
+    """What's on the screen, once it's settled: as a picture (and at its full size in the work folder)."""
+    d.screen(True)
+    for _ in range(12):
+        d.rec_tick()
+    import numpy as np
+    from PIL import Image
+    tex = d.app.win.getScreenshot()
+    a = np.frombuffer(bytes(tex.getRamImageAs("RGB")), np.uint8).reshape(tex.getYSize(), tex.getXSize(), 3)[::-1]
+    im = Image.fromarray(a)
+    im.save(d.out_dir / f"{Path(out).stem}.png")
+    d.screen(False)
+    return im
+
+
+# (which of the herd, x, z, which way she faces, lying down)
+HERD_AT = ((0, -44.7, -40.2, 104.0, True), (1, -39.9, -39.8, 280.0, False), (2, -49.5, -32.5, 80.0, False),
+           (3, -42.0, -30.5, 250.0, False), (4, -36.5, -30.5, 120.0, True), (5, -52.0, -34.5, 100.0, False))
+
+
+def s_plant(d, out):
+    """Thursday, before anything's happened: cows in the pasture under a grey sky, one of them lying down."""
+    g = d.g
+    d.start_day(4)
+    scenes.freeze_story(d)
+    g.set_time("overcast")
+    g.farmer.set_visible(False)
+    g.player.snout.enabled = False
+    g.player.hold(None)
+
+    def place():
+        for i, x, z, yaw, lie in HERD_AT:
+            h = g.herd[i]
+            h.x, h.z, h.yaw, h.lie, h.state, h.timer = x, z, yaw, lie, "graze", 99.0
+            h.model.lying_target = 1.0 if lie else 0.0
+    place()
+    # nobody else between the camera and them, or right behind them
+    posed = [g.herd[i] for i, *_ in HERD_AT]
+    away = [c for c in list(g.herd) + list(g.cows.values()) if c not in posed and -60 < c.x < -26 and -54 < c.z < -14]
+    for c in away:
+        c.model.enabled = False
+    g.player.teleport(-43.0, 0.0, -52.0, 0.0)
+    each = scenes.free_cam(d, [(0.0, (-42.6, 1.3, -46.4), (-42.3, 1.1, -38.0))])
+    for _ in range(90):
+        place()
+        d.rec_tick()
+    each(0)
+    film.picture(snap(d, out), out)
+    for c in away:
+        c.model.enabled = True
+    g.cam_attach()
+
+
 def document(d, day, title, out, crop=None):
     """One of the game's documents, open on screen. crop: (x, y, width, height, the picture's size), of the window."""
     g = d.g
@@ -132,16 +186,7 @@ def document(d, day, title, out, crop=None):
     d.start_day(day)
     d.drive(lambda: g.ui.modal == "document" and got and title in got[-1], 1200, title)
     scenes.hide_ui(g)
-    d.screen(True)
-    for _ in range(12):
-        d.rec_tick()
-    import numpy as np
-    from PIL import Image
-    tex = d.app.win.getScreenshot()
-    a = np.frombuffer(bytes(tex.getRamImageAs("RGB")), np.uint8).reshape(tex.getYSize(), tex.getXSize(), 3)[::-1]
-    im = Image.fromarray(a)
-    im.save(d.out_dir / f"{Path(out).stem}.png")
-    d.screen(False)
+    im = snap(d, out)
     g.ui.show_document = orig
     size = (960, 540)
     if crop:
@@ -151,6 +196,7 @@ def document(d, day, title, out, crop=None):
 
 
 CLIPS = {"tractor": c_tractor, "charge": c_charge, "telephone": c_telephone}
+SCENES = {"plant": s_plant}
 # Chuck's screen: the window's whole width, down to a little past its words
 SCREEN = (306, 44, 988, 556, (960, 540))
 DOCS = {"note": (1, "Chuck's planner", (372, 66, 650, 772, (630, 748))), "planner": (5, "COWS.XLS", SCREEN),
@@ -180,7 +226,7 @@ def main():
         cutting = Path(args[i + 1]).resolve()
         del args[i:i + 2]
     out = Path(args[0]).resolve()
-    names = args[1:] or ([] if cutting else list(CLIPS) + list(DOCS))
+    names = args[1:] or ([] if cutting else list(CLIPS) + list(DOCS) + list(SCENES))
     for sub in ("clips", "shots", "work"):
         (out / sub).mkdir(parents=True, exist_ok=True)
     if cutting:
@@ -208,6 +254,9 @@ def main():
         if name in DOCS:
             day, title, crop = DOCS[name]
             document(d, day, title, out / "shots" / f"{name}.jpg", crop)
+            continue
+        if name in SCENES:
+            SCENES[name](d, out / "shots" / f"{name}.jpg")
             continue
         CLIPS[name](d, name)
         film.small(work / f"{name}.mkv", out / "clips" / f"{name}.mp4")

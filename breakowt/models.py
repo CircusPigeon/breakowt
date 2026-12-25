@@ -93,6 +93,42 @@ def part(parent, mb: MeshBuilder, texture="atlas", **kw):
     return Entity(parent=parent, model=m, texture=tex(texture), shader=FARM_SHADER, **kw)
 
 
+def cord(mb, a, b, w, color):
+    """A thin straight length of something from a to b."""
+    dx, dy, dz = (b[i] - a[i] for i in range(3))
+    flat = math.hypot(dx, dz)
+    mb.box(tuple((a[i] + b[i]) / 2 for i in range(3)), (w, w, math.hypot(flat, dy) + w * 0.5), color=color, uv_rect=WHITE,
+           rot=(-math.degrees(math.atan2(dy, flat)), math.degrees(math.atan2(dx, dz)), 0))
+
+
+LANTERN_RING = 0.46
+
+
+def make_lantern(parent=None, in_mouth=False):
+    """Chuck's lantern, lit, standing on its foot at its own origin; the ring it hangs by is at LANTERN_RING. in_mouth: the
+    one in your own mouth (its parent's the camera): its handle leans back to your lips."""
+    mb = MeshBuilder()
+    iron, W = (0.18, 0.18, 0.2, 1), WHITE
+    for s in (-1, 1):
+        for t in (-1, 1):
+            mb.box((s * 0.08, 0.2, t * 0.08), (0.02, 0.24, 0.02), color=iron, uv_rect=W)
+    if not in_mouth:
+        for s in (-1, 1):
+            mb.box((s * 0.06, 0.4, 0), (0.02, 0.17, 0.02), color=iron, uv_rect=W, rot=(0, 0, s * 38))
+        mb.box((0, 0.46, 0), (0.09, 0.025, 0.03), color=iron, uv_rect=W)
+    else:
+        for s in (-1, 1):
+            mb.box((s * 0.085, 0.32, -0.12), (0.02, 0.02, 0.26), color=iron, uv_rect=W)
+        mb.box((0, 0.32, -0.25), (0.19, 0.03, 0.03), color=iron, uv_rect=W)
+    for y in (0.04, 0.33):
+        mb.box((0, y, 0), (0.2, 0.05, 0.2), color=iron, uv_rect=W)
+    e = part(parent, mb)
+    glass = MeshBuilder()
+    glass.box((0, 0.185, 0), (0.14, 0.24, 0.14), color=(1.0, 0.55, 0.26, 1), uv_rect=W)
+    part(e, glass).set_shader_input("u_emissive", 0.9)
+    return e
+
+
 # --------------------------------------------------------------------------
 # cows
 # --------------------------------------------------------------------------
@@ -187,19 +223,16 @@ class CowModel(Entity):
             mb.box((0.1, 1.08, 1.09), (0.16, 0.14, 0.06), color=RED, uv_rect=WHITE, rot=(0, 0, -20))
             mb.box((0, 1.08, 1.11), (0.07, 0.08, 0.06), color=(0.5, 0.05, 0.05, 1), uv_rect=WHITE)
         if "lantern" in self.acc:
-            # Diogenes' lamp, on a cord round the neck: he carried one in broad daylight, looking for an honest man
-            cz = 1.16 * sz
-            lamp = MeshBuilder()        # (a part of its own: he gives it away on the last co-op level)
-            lamp.box((0, 1.16, 1.06 * sz), (0.52, 0.04, 0.04), color=(0.3, 0.22, 0.14, 1), uv_rect=WHITE)
-            lamp.box((0, 1.04, cz), (0.02, 0.22, 0.02), color=(0.3, 0.22, 0.14, 1), uv_rect=WHITE)
-            lamp.box((0, 0.86, cz), (0.16, 0.04, 0.16), color=(0.18, 0.18, 0.2, 1), uv_rect=WHITE)
-            lamp.box((0, 0.74, cz), (0.13, 0.2, 0.13), color=(1.0, 0.85, 0.45, 1), uv_rect=WHITE)
-            lamp.box((0, 0.62, cz), (0.16, 0.04, 0.16), color=(0.18, 0.18, 0.2, 1), uv_rect=WHITE)
+            # Diogenes' lamp, on a cord round the neck: he carried one in broad daylight, looking for an honest man. It's the one
+            # he gives away on the last co-op level (cooptruck), so it's a part of its own, cord and all
+            nx, back, front = 0.235 * sz, 0.78 * sz, 0.86 * sz + 0.225
+            ring = (0, 0.99, front + 0.06)
+            loop, rope = MeshBuilder(), (0.45, 0.33, 0.19, 1)
             for sx in (-1, 1):
-                for sz2 in (-1, 1):
-                    lamp.box((sx * 0.07, 0.74, cz + sz2 * 0.07), (0.02, 0.22, 0.02), color=(0.18, 0.18, 0.2, 1),
-                             uv_rect=WHITE)
-            self.lantern = part(self.body, lamp)
+                cord(loop, (sx * nx, 1.42, back), (sx * nx, 1.17, front), 0.035, rope)        # down each side of his neck
+                cord(loop, (sx * nx, 1.17, front), ring, 0.035, rope)                          # and in to the ring, under his chin
+            self.lantern = part(self.body, loop)
+            make_lantern(self.lantern).position = (0, ring[1] - LANTERN_RING, ring[2])
         part(self.body, mb)
 
         self.head = Entity(parent=self.body, position=(0, 1.4, 1.02 * sz))

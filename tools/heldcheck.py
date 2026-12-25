@@ -3,7 +3,7 @@
     python -B tools/heldcheck.py [items|levels] [folder for pictures]
 
 Everything there is to carry is whole (no bits floating loose of the rest), in the middle of her view, showing over the
-top of her nose, and not in the way of what she's looking at. And everything a co-op level puts out is hung from the
+top of her nose, and not in the way of what she's looking at. Moogenes' lantern hangs from its cord. And everything a co-op level puts out is hung from the
 scene, so it's drawn (the lanterns weren't, and there was only their glow). Exit code 1 on failure."""
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ def main():
     part = args.pop(0) if args and args[0] in ("items", "levels") else ""
     out = Path(args[0]).resolve() if args else None
     app, g = harness.boot(size=(960, 600) if out else (320, 200), fps=30)
-    from ursina import camera
+    from ursina import camera, destroy
     from breakowt import coop, models
     from breakowt.items import ITEMS
     from breakowt.player import NOSE
@@ -120,6 +120,11 @@ def main():
             harness.shot(app, str(out / f"held_{name}"))
     p.hold(None)
     p.frozen = False
+    if part != "levels":
+        cow = models.CowModel(hide="hide_red", bull=True, acc=("lantern",))
+        n = pieces(triangles(cow.lantern))
+        check(n == 1, f"Moogenes' lantern, its ring and the cord round his neck are all joined on ({n} piece{'s' * (n != 1)})")
+        destroy(cow)
     g.story.to_title()
     steps(10)
     if part != "items":

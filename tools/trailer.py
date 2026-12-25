@@ -276,7 +276,8 @@ def record(work, only, preview):
 def cut(work, out):
     import trailer_scenes as scenes
     clips = [(work / f"{num:02d}_{name}.mkv", at, n) for num, name, at, n in scenes.used()]
-    odd = [(c.stem, i, k) for c, at, n in clips for i, k in film.blinks(c, at, n)]
+    odd = [(c.stem, i, k) for c, at, n in clips for i, k in film.blinks(c, at, n)
+           if i not in scenes.FLIES_PAST.get(c.stem[3:], ())]
     assert not odd, f"frames unlike the ones on both sides (a flicker): {odd}"
     total = film.cut(clips, VOLUME * scenes.soundtrack(AUDIO, sum(n for _, _, n in clips)), out, FADE)
     print(f"wrote {out} ({total / FPS:.2f} s)", flush=True)
