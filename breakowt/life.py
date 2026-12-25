@@ -525,8 +525,7 @@ class Life:
             return
         for k in g.knockables:
             if k["down"] and math.hypot(k["x"] - f.x, k["z"] - f.z) < 1.9:
-                k["down"] = False
-                k["ent"].animate_rotation((0, 0, 0), duration=0.5)
+                g.stand_up(k, over=0.5)
                 f.say(random.choice(TIDY_LINES))
                 g.audio.play("metal_clang", vol=0.5, pos=(k["x"], 0.5, k["z"]), rng=25)
                 self.tidy_cd = 4.0

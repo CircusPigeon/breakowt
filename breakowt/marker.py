@@ -13,6 +13,8 @@ import math
 from panda3d.core import Point2, Point3
 from ursina import Entity, Mesh, application, camera, color, destroy, scene
 
+from .engine.assets import tex
+
 HERE = (3.0, 5.0)           # you're there: it fades out over these metres
 OVER = 1.9                  # how far over the ground it points
 YELLOW = (0.99, 0.8, 0.27)
@@ -33,6 +35,8 @@ class ScreenMark:
         self.root = Entity(parent=g.ui.hud, enabled=False, z=0.05)          # (under the rest of the HUD)
         self.back = Entity(parent=self.root, model=_tip(0.034, 0.026), y=-0.005, z=0.002, double_sided=True)
         self.tip = Entity(parent=self.root, model=_tip(0.022, 0.017), z=0.0, double_sided=True)
+        # (dark behind the words: yellow on a cream wall, they couldn't be read)
+        self.plate = Entity(parent=self.root, model="quad", texture=tex("plate"), y=0.0425, z=0.004)
         self.words = txt(self.root, "", 0, 0.03, 0.98, color.rgba(*tint, 1), origin=(0, -0.5), heading=True)
         self.bearing = None         # which way it is on the compass, while there's anywhere to point
         self._said = None
@@ -53,13 +57,16 @@ class ScreenMark:
             if words != self._said:
                 self._said = self.words.text = words
             half = self.words.width * self.words.scale_x / 2
+            self.plate.scale = (2 * half + 0.05, 0.044)
             # (the words stay on the screen, and off the two lines at the very bottom and the top)
             self.words.x = max(-aspect / 2 + 0.02 + half, min(aspect / 2 - 0.02 - half, x)) - x
+            self.plate.x = self.words.x
             self.root.position = (x, max(-0.34, min(0.4, y)), self.root.z)
             if y > 0.2 and x < self.g.ui.L + self.g.ui.OBJ_W:       # behind the words in the corner
                 alpha *= 0.35
             self.tip.color = self.words.color = color.rgba(*self.tint, alpha)
             self.back.color = color.rgba(0.05, 0.04, 0.03, 0.6 * alpha)
+            self.plate.color = color.rgba(1, 1, 1, 0.8 * alpha)
         return seen
 
     def remove(self):

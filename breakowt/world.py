@@ -16,7 +16,7 @@ from .engine.meshbuilder import MeshBuilder, rot_matrix
 from .engine.shading import FARM_SHADER, GROUND_SHADER, no_shadow
 from .engine.physics import Box
 from .interact import Handler, Interactable
-from . import ground, models
+from . import ground, itemmodels as im, models
 
 # ---------------------------------------------------------------------------
 # layout constants (meters; x east, z north)
@@ -257,7 +257,7 @@ class Door:
         the axis the door faces), is a separate slab in that texture, like the walls round it. model_fn then draws
         only the outer half.
         trim: which way the outside faces (+1/-1 along the axis the door faces): white boards round the edge of that side
-        and a cross on it, and a handle, so that it's a door and not some more of the wall."""
+        and a cross on it, and a handle, so that it's a door and not some more of the wall. Or "house": panels and a knob, both sides."""
         self.world = world
         self.speed = 0.0
         self.key = key
@@ -294,9 +294,13 @@ class Door:
                 else:
                     im.box((c, y_, sign * length / 2), (d, hh, run), color=col, uv_density=0.6)
             self.ent_in = Entity(parent=self.pivot, model=im.build(), texture=tex(tex_in), shader=FARM_SHADER)
-        if trim:
-            Entity(parent=self.pivot, model=door_trim(along, sign, length, height, trim * (thick / 2 + 0.02)).build(),
-                   texture=tex("white"), shader=FARM_SHADER)
+        if trim == "house":
+            Entity(parent=self.pivot, model=door_panels(along, sign, length, height, thick / 2, color).build(), texture=tex("white"),
+                   shader=FARM_SHADER)
+        elif trim:
+            for side, col in ((1, WHITE_TRIM), (-1, (0.6, 0.42, 0.26, 1))) if not tex_in else ((1, WHITE_TRIM),):
+                Entity(parent=self.pivot, model=door_trim(along, sign, length, height, side * trim * (thick / 2 + 0.02), col).build(),
+                       texture=tex("white"), shader=FARM_SHADER)
         x, z = hinge
         if along == "x":
             x0, x1 = sorted((x, x + sign * length))
@@ -347,11 +351,162 @@ class Door:
         self.pivot.rotation_y = self.angle
 
 
-def door_trim(along, sign, length, height, face):
+def _loop(c, u, v, a, b, n=14):
+    """Points round an oval at c, a along u and b along v."""
+    c, u, v = (np.asarray(q, float) for q in (c, u, v))
+    return [c + u * a * math.cos(math.tau * i / n) + v * b * math.sin(math.tau * i / n) for i in range(n + 1)]
+
+
+def cattail(mb, x, z, h):
+    """A bulrush as tall as h: a stem, a brown head with a spike on it, and a few long leaves."""
+    rnd = random.Random(int(x * 1000) * 7919 + int(z * 1000))
+    lean, way = rnd.uniform(0.0, 0.1) * h, rnd.uniform(0, math.tau)
+    dx, dz = math.sin(way) * lean, math.cos(way) * lean
+    stem, leaf = (0.42, 0.55, 0.24, 1), (0.36, 0.56, 0.22, 1)
+    im.wire(mb, [(x + dx * t * t, h * t, z + dz * t * t) for t in (0, 0.35, 0.7, 1.0)], [0.013, 0.012, 0.01, 0.004], stem, segs=6)
+    top = (x + dx * 0.72, h * 0.85 - 0.13, z + dz * 0.72)
+    im.turned(mb, [(0.008, 0.0), (0.026, 0.012), (0.033, 0.045), (0.033, 0.205), (0.026, 0.24), (0.007, 0.252)], (0.36, 0.21, 0.11, 1), pos=top,
+              rot=(math.degrees(math.atan2(dz, h)) * 1.5, 0, -math.degrees(math.atan2(dx, h)) * 1.5), segs=10)
+    for k in range(rnd.randint(3, 5)):
+        a, long, out = rnd.uniform(0, math.tau), h * rnd.uniform(0.6, 1.0), rnd.uniform(0.12, 0.35)
+        s, c = math.sin(a), math.cos(a)
+        line = [(x + s * (0.02 + out * t * t), long * (t - 0.25 * t ** 3 * out * 2), z + c * (0.02 + out * t * t)) for t in (0, 0.25, 0.5, 0.75, 1.0)]
+        im.wire(mb, line, [1.0, 1.0, 0.85, 0.55, 0.06], tuple(q * rnd.uniform(0.85, 1.15) for q in leaf[:3]) + (1,), square=(0.034, 0.005))
+
+
+def generator(mb, x, z):
+    """A diesel set in its frame: tank on top, engine and alternator under it, the panel facing the room."""
+    yellow, dark, iron, steel = (0.93, 0.72, 0.1, 1), (0.13, 0.13, 0.14, 1), (0.3, 0.31, 0.33, 1), (0.6, 0.62, 0.64, 1)
+    X, Z, H = 0.66, 0.46, 1.1
+
+    def tube(pts, r=0.026, col=dark, segs=8):
+        im.wire(mb, [(x + a, b, z + c) for a, b, c in pts], r, col, segs=segs)
+    for sz in (-1, 1):                          # two hoops, joined along the floor and the top
+        hoop = [(-X, 0.05, sz * Z), (X, 0.05, sz * Z), (X, H - 0.08, sz * Z), (X - 0.08, H, sz * Z), (-X + 0.08, H, sz * Z), (-X, H - 0.08, sz * Z), (-X, 0.05, sz * Z)]
+        for a, b in zip(hoop, hoop[1:]):
+            tube([a, b])
+        for p in hoop[:-1]:
+            mb.sphere((x + p[0], p[1], z + p[2]), 0.026, color=dark, segs=8, rings=6)
+    for sx in (-1, 1):
+        for y in (0.05, H):
+            tube([(sx * (X if y < 1 else X - 0.08), y, -Z), (sx * (X if y < 1 else X - 0.08), y, Z)])
+        for sz in (-1, 1):                      # rubber feet
+            mb.cylinder((x + sx * 0.52, 0.0, z + sz * Z), 0.05, 0.06, color=(0.06, 0.06, 0.06, 1), segs=10)
+    mb.soft_box((x, 0.95, z), (1.12, 0.24, 0.78), color=yellow, radius=0.06)                                  # the tank
+    mb.box((x, 0.95, z), (1.128, 0.018, 0.788), color=(0.7, 0.52, 0.06, 1))
+    im.turned(mb, [(0.06, 0.0), (0.06, 0.035), (0.052, 0.045), (0.0, 0.046)], dark, pos=(x - 0.3, 1.065, z + 0.08), segs=14)
+    mb.box((x, 0.13, z), (1.2, 0.05, 0.7), color=iron)
+    mb.soft_box((x - 0.27, 0.4, z), (0.46, 0.5, 0.52), color=iron, radius=0.03)                             # the engine, and its fins
+    for k in range(7):
+        mb.box((x - 0.27, 0.42 + k * 0.045, z), (0.52, 0.016, 0.58), color=(0.42, 0.43, 0.45, 1))
+    im.turned(mb, [(0.0, 0.0), (0.2, 0.0), (0.225, 0.03), (0.225, 0.42), (0.2, 0.47), (0.0, 0.47)], (0.78, 0.36, 0.1, 1), pos=(x - 0.04, 0.4, z),
+              rot=(0, 0, -90), segs=22)                                                                     # the alternator
+    for k in range(5):
+        im.wire(mb, [(x + 0.06 + k * 0.07, 0.4 + 0.226 * math.sin(a), z + 0.226 * math.cos(a)) for a in np.linspace(0, math.tau, 23)], 0.008, dark, segs=5)
+    for sz in (1,):                             # the panel: a dial, a switch and two sockets
+        f = z + 0.4
+        mb.soft_box((x + 0.27, 0.62, f), (0.52, 0.34, 0.1), color=(0.2, 0.21, 0.23, 1), radius=0.02)
+        im.turned(mb, [(0.075, 0.0), (0.075, 0.012), (0.062, 0.016)], steel, pos=(x + 0.12, 0.66, f + 0.05), rot=(90, 0, 0), segs=20)
+        im.turned(mb, [(0.062, 0.012), (0.0, 0.0125)], (0.95, 0.94, 0.88, 1), pos=(x + 0.12, 0.66, f + 0.05), rot=(90, 0, 0), segs=20)
+        mb.box((x + 0.105, 0.675, f + 0.066), (0.008, 0.055, 0.004), color=(0.8, 0.1, 0.08, 1), rot=(0, 0, 38))
+        for k in range(2):
+            mb.box((x + 0.28 + k * 0.12, 0.67, f + 0.055), (0.085, 0.1, 0.02), color=(0.93, 0.92, 0.88, 1))
+            for s in (-1, 1):
+                mb.box((x + 0.28 + k * 0.12 + s * 0.017, 0.675, f + 0.066), (0.008, 0.032, 0.004), color=dark)
+        mb.box((x + 0.12, 0.53, f + 0.055), (0.07, 0.045, 0.02), color=(0.12, 0.6, 0.2, 1))
+        mb.box((x + 0.28, 0.53, f + 0.055), (0.07, 0.045, 0.02), color=(0.75, 0.1, 0.08, 1))
+    tube([(-0.44, 0.6, -0.2), (-0.56, 0.72, -0.24), (-0.6, 0.9, -0.26), (-0.6, 1.2, -0.26)], 0.032, (0.45, 0.33, 0.26, 1), 10)       # the exhaust
+    im.turned(mb, [(0.032, 0.0), (0.062, 0.03), (0.062, 0.26), (0.032, 0.29), (0.032, 0.42), (0.024, 0.42), (0.0, 0.36)], (0.38, 0.34, 0.31, 1),
+              pos=(x - 0.6, 1.18, z - 0.26), segs=14)
+
+
+def toolbox(mb, x, y, z):
+    """A red steel toolbox, its three dials facing the room (-z)."""
+    red, steel, dark = (0.74, 0.1, 0.09, 1), (0.78, 0.8, 0.83, 1), (0.12, 0.12, 0.13, 1)
+    mb.soft_box((x, y + 0.12, z), (0.7, 0.24, 0.32), color=red, radius=0.015)
+    mb.soft_box((x, y + 0.285, z), (0.71, 0.1, 0.33), color=(0.82, 0.13, 0.11, 1), radius=0.03)
+    mb.box((x, y + 0.24, z), (0.715, 0.012, 0.335), color=(0.4, 0.05, 0.04, 1))
+    im.wire(mb, im.curve([(x - 0.15, y + 0.33, z), (x - 0.14, y + 0.395, z), (x - 0.09, y + 0.41, z), (x + 0.09, y + 0.41, z), (x + 0.14, y + 0.395, z), (x + 0.15, y + 0.33, z)], 3),
+            0.013, dark, segs=8)
+    for s in (-1, 1):
+        mb.soft_box((x + s * 0.24, y + 0.235, z - 0.172), (0.07, 0.09, 0.02), color=steel, radius=0.006)
+        mb.box((x + s * 0.24, y + 0.25, z - 0.185), (0.045, 0.02, 0.012), color=(0.55, 0.57, 0.6, 1))
+    mb.soft_box((x, y + 0.225, z - 0.172), (0.17, 0.085, 0.024), color=steel, radius=0.006)
+    for k in range(3):
+        im.turned(mb, [(0.0, -0.013), (0.025, -0.013), (0.025, 0.013), (0.0, 0.013)], dark, pos=(x + (k - 1) * 0.045, y + 0.225, z - 0.17), rot=(0, 0, 90), segs=14)
+        mb.box((x + (k - 1) * 0.045, y + 0.225, z - 0.1955), (0.008, 0.02, 0.002), color=(0.95, 0.95, 0.9, 1))
+
+
+def trophy(mb, x, y, z):
+    """First place: a gold pin with a ball at its foot, on a wooden block."""
+    gold, wood = (0.92, 0.74, 0.24, 1), (0.3, 0.17, 0.09, 1)
+    mb.soft_box((x, y + 0.045, z), (0.24, 0.09, 0.17), color=wood, radius=0.012)
+    im.turned(mb, [(0.0, 0.0), (0.028, 0.0), (0.034, 0.03), (0.056, 0.1), (0.056, 0.14), (0.04, 0.21), (0.025, 0.255), (0.024, 0.28), (0.033, 0.315), (0.03, 0.35), (0.014, 0.372), (0.0, 0.376)],
+              gold, pos=(x + 0.02, y + 0.09, z), segs=18)
+    im.turned(mb, [(0.0275, 0.248), (0.0265, 0.256)], (0.75, 0.14, 0.1, 1), pos=(x + 0.02, y + 0.09, z), segs=18)
+    mb.sphere((x - 0.065, y + 0.13, z - 0.03), 0.042, color=(0.98, 0.82, 0.34, 1), segs=16, rings=10)
+
+
+def gate_chain(mb, x, y, z):
+    """A chain round where the two leaves meet, and a brass padlock hanging on it."""
+    iron, brass, steel = (0.36, 0.37, 0.4, 1), (0.84, 0.66, 0.24, 1), (0.72, 0.74, 0.78, 1)
+    front = [np.array([x + u, y - 0.13 * (1 - (u / 0.19) ** 2), z - 0.1 - 0.015 * (1 - (u / 0.19) ** 2)]) for u in np.linspace(-0.19, 0.19, 9)]
+    back = [np.array([x + u, y, z + 0.1]) for u in np.linspace(0.19, -0.19, 8)]
+    side = [np.array([x + s * 0.19, y, z + q]) for s, q in ((1, -0.03), (1, 0.04))], [np.array([x - 0.19, y, z + q]) for q in (0.04, -0.03)]
+    ring = front + side[0] + back + side[1]
+    for k, c in enumerate(ring):
+        t = ring[(k + 1) % len(ring)] - ring[k - 1]
+        t /= np.linalg.norm(t)
+        up = np.array([0.0, 1.0, 0.0]) - t * t[1]
+        up /= np.linalg.norm(up)
+        im.wire(mb, _loop(c, t, up if k % 2 else np.cross(t, up), 0.036, 0.021), 0.0085, iron, segs=6)
+    c = front[4]
+    hook = [(c[0] + 0.036 * math.cos(a), c[1] - 0.035 + 0.05 * math.sin(a), c[2] - 0.012) for a in np.linspace(0, math.pi, 13)]
+    im.wire(mb, [(hook[0][0], c[1] - 0.09, hook[0][2])] + hook + [(hook[-1][0], c[1] - 0.09, hook[0][2])], 0.0095, steel, segs=8)
+    mb.soft_box((c[0], c[1] - 0.14, c[2] - 0.012), (0.125, 0.115, 0.05), color=brass, radius=0.014)
+    mb.cylinder((c[0], c[1] - 0.14, c[2] - 0.0425), 0.014, 0.008, color=(0.2, 0.16, 0.08, 1), segs=10, rot=(90, 0, 0))
+    mb.box((c[0], c[1] - 0.16, c[2] - 0.0385), (0.008, 0.03, 0.004), color=(0.2, 0.16, 0.08, 1))
+
+
+HOUSE_DOOR = (0.2, 0.34, 0.29, 1)
+
+
+def door_panels(along, sign, length, height, face, color):
+    """A house door's: six raised panels each side, a letter box, and a brass knob on the side away from the hinge."""
+    mb = MeshBuilder()
+    brass = (0.86, 0.68, 0.3, 1)
+
+    def put(u, y, run, tall, out, deep, col, r=0.0):
+        size = (run, tall, deep) if along == "x" else (deep, tall, run)
+        at = (sign * u, y, out) if along == "x" else (out, y, sign * u)
+        (mb.soft_box(at, size, color=col, radius=r) if r else mb.box(at, size, color=col))
+    edge, gap = length * 0.1, length * 0.07
+    w = (length - 2 * edge - gap) / 2
+    light, groove = tuple(min(1, q * 1.18) for q in color[:3]) + (1,), tuple(q * 0.6 for q in color[:3]) + (1,)
+    for s in (-1, 1):
+        for i in (0, 1):
+            u = edge + w / 2 + i * (w + gap)
+            for y0, y1 in ((0.09, 0.4), (0.46, 0.76), (0.81, 0.94)):
+                tall, y = (y1 - y0) * height, (y0 + y1) / 2 * height
+                put(u, y, w, tall, s * (face + 0.002), 0.006, groove)
+                put(u, y, w - 0.07, tall - 0.07, s * (face + 0.008), 0.024, light, 0.008)
+        at = (length - edge * 0.5, height * 0.43)
+        put(*at, 0.05, 0.13, s * (face + 0.006), 0.014, brass)
+        c = (sign * at[0], at[1] + 0.02, s * (face + 0.06)) if along == "x" else (s * (face + 0.06), at[1] + 0.02, sign * at[0])
+        mb.sphere(c, 0.034, color=brass, segs=14, rings=9)
+        put(at[0], at[1] + 0.02, 0.022, 0.022, s * (face + 0.03), 0.05, brass)
+    put(length / 2, height * 0.43, 0.26, 0.06, -(face + 0.008) if along == "x" else face + 0.008, 0.014, brass)
+    return mb
+
+
+WHITE_TRIM = (0.95, 0.95, 0.92, 1)
+
+
+def door_trim(along, sign, length, height, face, white=WHITE_TRIM):
     """White boards round the edge of a door, one across the middle, a cross on the bottom half, and an iron handle on the
     side away from the hinge. face: how far out from the middle of the door they are, and which way."""
     mb = MeshBuilder()
-    white, iron = (0.95, 0.95, 0.92, 1), (0.13, 0.13, 0.14, 1)
+    iron = (0.13, 0.13, 0.14, 1)
     w = min(0.2, length * 0.075)
 
     def board(u, y, run, tall, lean=0.0, out=0.0, col=white, deep=0.035):
@@ -1088,6 +1243,14 @@ class World:
                 return self.phys.add_box(a0, a1, z0 - 0.2, z0 + 0.2, 0, h + 0.4, sight=False)
             return self.phys.add_box(x0 - 0.2, x0 + 0.2, a0, a1, 0, h + 0.4, sight=False)
 
+    def door_case(self, along, face, a, b, y0, height, w=0.16):
+        """White boards on the wall round a doorway from a to b: along "x" it's in a wall running along x, at z = face."""
+        col, mb = (0.95, 0.95, 0.92, 1), MeshBuilder()       # (its own thing: the doors go in after the walls are put away)
+        for u, y, run, tall in ((a - w / 2, y0 + height / 2, w, height), (b + w / 2, y0 + height / 2, w, height),
+                                ((a + b) / 2, y0 + height + w / 2, b - a + 2 * w + 0.06, w)):
+            mb.box((u, y, face) if along == "x" else (face, y, u), (run, tall, 0.05) if along == "x" else (0.05, tall, run), color=col)
+        Entity(model=mb.build(), texture=tex("white"), shader=FARM_SHADER)
+
     def lamp(self, key, pos, radius=10.0, col=(1.0, 0.82, 0.55), intensity=1.2, on=True, bulb=True, hang_to=None,
              arm_to=None, shade=False):
         """A bare bulb. hang_to: height of the beam/ceiling its cord runs up to. arm_to: (x, z) of a wall it's
@@ -1104,12 +1267,13 @@ class World:
                 mb.cylinder((0, 0.08, 0), 0.02, max(0.02, top - 0.11), color=(0.7, 0.55, 0.3, 1), segs=6)
                 mb.cylinder((0, top - 0.035, 0), 0.11, 0.035, color=(0.7, 0.55, 0.3, 1), segs=12)
             elif arm_to is not None:
-                mb.sphere((0, 0, 0), 0.13, color=(1, 0.95, 0.7, 1), segs=8, rings=6)
+                mb.sphere((0, 0, 0), 0.13, color=(1, 0.95, 0.7, 1), segs=16, rings=10)
                 ax, az = arm_to[0] - pos[0], arm_to[1] - pos[2]
                 mb.cylinder((0, 0.1, 0), 0.02, 0.2, color=dark, segs=4)
                 mb.box((ax / 2, 0.3, az / 2), (max(abs(ax), 0.05), 0.05, max(abs(az), 0.05)), color=dark)
             else:
-                mb.sphere((0, 0, 0), 0.13, color=(1, 0.95, 0.7, 1), segs=8, rings=6)
+                mb.sphere((0, 0, 0), 0.13, color=(1, 0.95, 0.7, 1), segs=16, rings=10)
+                mb.cylinder((0, 0.1, 0), 0.05, 0.09, color=dark, segs=10, radius_top=0.035)
                 cord = (hang_to - pos[1] - 0.1) if hang_to is not None else 0.6
                 mb.cylinder((0, 0.1, 0), 0.02, max(0.05, cord), color=dark, segs=4)
             e = Entity(model=mb.build(), texture=tex("white"), shader=FARM_SHADER, position=pos)
@@ -1302,8 +1466,7 @@ class World:
             a = random.uniform(0, 6.28)
             px, pz = cx + math.sin(a) * (rx + 0.3), cz + math.cos(a) * (rz + 0.3)
             h = random.uniform(1.0, 1.6)
-            self.mb("white").box((px, h / 2, pz), (0.04, h, 0.04), color=(0.35, 0.55, 0.25, 1))
-            self.mb("white").box((px, h - 0.1, pz), (0.09, 0.3, 0.09), color=(0.45, 0.28, 0.15, 1))
+            cattail(self.mb("white"), px, pz, h)
         self.add_ia("pond", (cx, 0.3, cz), 3.0, "The pond", text_key=None, reach=4.0).text = [
             "The pond. Green, still, and home to a frog named Gerald (you assume).",
             "You see your reflection. You look like someone with six days left."]
@@ -1376,6 +1539,11 @@ class World:
             mb.box((0, 0.55, 0.06), (w - 0.06, 0.12, 0.03), color=(0.42, 0.3, 0.22, 1), uv_density=0.6)
             e = Entity(model=mb.build(), texture=tex("wood"), shader=FARM_SHADER,
                        position=(bx0 + w * (k + 0.5), 0, z1 + 0.06))
+            # (its back: dark, like the wall it's in)
+            mb = MeshBuilder()
+            mb.box((0, 1.1, -0.185), (w + 0.03, 2.2, 0.05 + 0.012 * (k % 2)), color=(0.86 - k % 2 * 0.1, 0.84, 0.84, 1), uv_density=0.6,
+                   rot=(0, 0, (k - 1.5) * 0.8))
+            Entity(parent=e, model=mb.build(), texture=tex("wood_dark"), shader=FARM_SHADER)
             self.cowshed_boards.append(e)
         self.colliders["cowshed_back"] = self.phys.add_box(bx0, bx1, z1 - 0.13, z1 + 0.13, 0, 2.2)
         self.wall_gaps(x0, z0, x1, z0, H, [(-58, -46, 3.4)], 0.25, "barn_red", tex_in="wood_dark", inside=inside)
@@ -1441,15 +1609,15 @@ class World:
         self.mb("floorboards").ground(x0 + 0.1, z0 + 0.1, x1 - 0.1, z1 - 0.1, y=0.03, uv_density=0.5)
         # generator
         gx, gz = -10.4, -24.6
-        self.box("white", (gx, 0.55, gz), (1.4, 1.1, 1.0), color=(0.95, 0.75, 0.1, 1), collide=True)
-        self.mb("white").box((gx, 1.15, gz), (1.0, 0.12, 0.7), color=(0.2, 0.2, 0.2, 1))
-        self.mb("white").cylinder((gx + 0.4, 1.1, gz + 0.25), 0.06, 0.5, color=(0.2, 0.2, 0.2, 1), segs=6)
+        generator(self.mb("white"), gx, gz)
+        self.phys.add_box_c(gx, gz, 1.4, 1.0, 0, 1.2)
         self.sign("do_not_touch", (gx, 1.9, z0 + 0.12), (1.3, 0.65), rot_y=180)
         self.add_ia("generator", (gx, 0.9, gz), 0.8, "Generator")
         # the fuse box on the wall beside it: three fuses, three of Chuck's labels, one note
         fz = z0 + 0.14
         self.mb("white").box((-8.7, 1.42, fz), (1.32, 0.8, 0.08), color=(0.42, 0.44, 0.46, 1))
-        self.mb("white").box((-9.8, 1.2, fz + 0.01), (0.9, 0.05, 0.05), color=(0.1, 0.1, 0.1, 1))
+        im.wire(self.mb("white"), im.curve([(-9.35, 1.2, fz), (-9.9, 1.2, fz), (-10.15, 1.12, fz + 0.03), (-10.2, 0.7, fz + 0.2), (-10.2, 0.45, gz - 0.2)], 4), 0.024,
+                (0.1, 0.1, 0.1, 1), segs=7)
         self.fuses = []
         for i, (fx_, label) in enumerate([(-9.15, "label_fence"), (-8.7, "label_house"), (-8.25, "label_shed")]):
             self.mb("white").box((fx_, 1.33, fz + 0.06), (0.2, 0.3, 0.05), color=(0.15, 0.15, 0.16, 1))
@@ -1472,7 +1640,8 @@ class World:
         cable = (0.1, 0.1, 0.1, 1)
         cz = gz - 0.2
         # through the wall and out to the drop outside (its cut end sat flush with the wall's outer face)
-        self.mb("white").box(((x0 - 0.15 + gx - 0.7) / 2, 0.9, cz), (gx - 0.7 - x0 + 0.15, 0.05, 0.05), color=cable)
+        im.wire(self.mb("white"), im.curve([(x0 - 0.15, 0.9, cz), (x0 + 0.2, 0.9, cz), (x0 + 0.5, 0.78, cz), (gx - 0.62, 0.5, cz + 0.05), (gx - 0.3, 0.4, cz + 0.1)], 4),
+                0.026, cable, segs=7)
         self.mb("white").box((x0 - 0.13, 0.49, cz), (0.05, 0.86, 0.05), color=cable)
         fx = -17.905                    # east face of a fence post
         self.mb("white").box(((x0 - 0.13 + fx) / 2, 0.05, cz), ((x0 - 0.13) - fx + 0.05, 0.05, 0.05), color=cable)
@@ -1487,8 +1656,7 @@ class World:
         self.phys.add_box(-11, -6, z1 - 1.0, z1 - 0.1, 0, 1.0)
         self.add_ia("workbench", (-8.5, 1.0, z1 - 0.6), 1.0, "Workbench")
         # toolbox (combination lock)
-        self.box("white", (-9.3, 1.1, z1 - 0.55), (0.7, 0.35, 0.35), color=(0.75, 0.1, 0.1, 1))
-        self.mb("white").box((-9.3, 1.1, z1 - 0.72), (0.12, 0.12, 0.04), color=(0.8, 0.8, 0.85, 1))
+        toolbox(self.mb("white"), -9.3, 0.95, z1 - 0.55)
         self.add_ia("toolbox", (-9.3, 1.15, z1 - 0.55), 0.45, "Toolbox", text_key=None).text = [
             "A red toolbox with a three-digit combination lock."]
         self.sign("sticky_combo", (-8.2, 1.45, z1 - 0.12), (0.4, 0.4), rot_y=0)
@@ -1496,8 +1664,7 @@ class World:
             "The sticky note says: 'TOOLBOX COMBO = my PERFECT bowling score!!! (don't forget)'."]
         # shelf with trophy
         self.box("wood", (-5.3, 1.8, z1 - 0.3), (1.2, 0.06, 0.4))
-        self.mb("white").box((-5.3, 1.98, z1 - 0.3), (0.2, 0.3, 0.2), color=(0.9, 0.75, 0.25, 1))
-        self.mb("white").sphere((-5.3, 2.2, z1 - 0.3), 0.1, color=(0.9, 0.75, 0.25, 1))
+        trophy(self.mb("white"), -5.3, 1.83, z1 - 0.3)
         self.sign("trophy_plaque", (-5.3, 1.84, z1 - 0.52), (0.32, 0.16), rot_y=0)
         self.add_ia("trophy", (-5.3, 2.0, z1 - 0.3), 0.35, "Bowling trophy")
         # poster
@@ -1508,7 +1675,11 @@ class World:
         # a tall metal cabinet in the corner: what's on top of it is out of a cow's reach, from the floor
         cx_, cy_, cz_ = RADIO_SPOT
         self.box("white", (cx_, 1.0, cz_), (0.85, 2.0, 0.85), color=(0.45, 0.48, 0.5, 1), collide=True)
-        self.mb("white").box((cx_, 1.0, cz_ + 0.43), (0.02, 1.9, 0.8), color=(0.38, 0.4, 0.42, 1))
+        for s in (-1, 1):                       # two doors, with slots at the top, and a handle
+            self.mb("white").box((cx_ + s * 0.205, 1.0, cz_ + 0.43), (0.385, 1.88, 0.03), color=(0.4, 0.43, 0.45, 1))
+            for k in range(4):
+                self.mb("white").box((cx_ + s * 0.205, 1.62 + k * 0.05, cz_ + 0.446), (0.2, 0.014, 0.01), color=(0.2, 0.21, 0.22, 1))
+        self.mb("white").box((cx_ + 0.05, 1.05, cz_ + 0.47), (0.03, 0.2, 0.035), color=(0.72, 0.74, 0.76, 1))
         self.add_ia("cabinet", (cx_, 1.2, cz_ + 0.3), 0.5, "Tall cabinet", text_key=None).text = [
             "A tall metal cabinet. Whatever Chuck keeps on top of it, he keeps it away from anything without thumbs. "
             "Or without a step."]
@@ -2721,11 +2892,28 @@ class World:
     def _gnome_mesh(kind):
         gm = MeshBuilder()
         coat = {"fish": (0.2, 0.4, 0.8, 1), "empty": (0.25, 0.6, 0.3, 1), "lantern": (0.6, 0.3, 0.6, 1)}[kind]
-        gm.cylinder((0, 0, 0), 0.18, 0.35, color=coat, segs=8, radius_top=0.14)
-        gm.sphere((0, 0.45, 0), 0.13, color=(0.95, 0.78, 0.65, 1), segs=8, rings=6)
-        gm.sphere((0, 0.37, 0.05), 0.12, color=(0.97, 0.97, 0.97, 1), segs=8, rings=6, scale=(1, 1.2, 0.8))
-        gm.cone((0, 0.52, 0), 0.14, 0.35, color=(0.85, 0.12, 0.12, 1), segs=8)
-        dark = (0.12, 0.12, 0.12, 1)
+        dark, skin, beard = (0.12, 0.12, 0.12, 1), (0.95, 0.76, 0.63, 1), (0.97, 0.97, 0.95, 1)
+        for s in (-1, 1):                               # boots, trousers, a belted coat
+            gm.sphere((s * 0.08, 0.035, 0.05), 0.07, color=(0.3, 0.19, 0.11, 1), segs=12, rings=8, scale=(0.9, 0.72, 1.45))
+        im.turned(gm, [(0.0, 0.05), (0.15, 0.05), (0.165, 0.1)], (0.33, 0.27, 0.22, 1), segs=18)
+        im.turned(gm, [(0.19, 0.095), (0.185, 0.15), (0.172, 0.2), (0.15, 0.3), (0.115, 0.37), (0.0, 0.4)], coat, segs=18)
+        im.turned(gm, [(0.184, 0.165), (0.187, 0.17), (0.18, 0.205), (0.174, 0.208)], dark, segs=18)
+        gm.box((0, 0.188, 0.186), (0.055, 0.042, 0.012), color=(0.9, 0.72, 0.25, 1), rot=(-8, 0, 0))
+        gm.sphere((0, 0.45, 0), 0.115, color=skin, segs=16, rings=10)
+        for s in (-1, 1):
+            gm.sphere((s * 0.042, 0.475, 0.1), 0.014, color=dark, segs=8, rings=6)
+            gm.sphere((s * 0.075, 0.445, 0.075), 0.026, color=(0.95, 0.62, 0.54, 1), segs=10, rings=7)       # cheeks
+            im.wire(gm, im.curve([(s * 0.005, 0.428, 0.122), (s * 0.045, 0.424, 0.118), (s * 0.085, 0.405, 0.095)], 3), [0.019, 0.02, 0.019, 0.017, 0.014, 0.01, 0.004], beard, segs=8)
+        gm.sphere((0, 0.452, 0.122), 0.03, color=(0.95, 0.64, 0.54, 1), segs=12, rings=8)
+        im.skin(gm, [im.oval((0, y, z), a, b, 14, axis="y") for y, z, a, b in ((0.45, 0.045, 0.108, 0.07), (0.4, 0.07, 0.105, 0.075), (0.33, 0.1, 0.085, 0.066),
+                                                                              (0.26, 0.125, 0.05, 0.042), (0.2, 0.145, 0.008, 0.008))], beard)
+        im.turned(gm, [(0.128, 0.5), (0.136, 0.508), (0.13, 0.535), (0.1, 0.62), (0.055, 0.75), (0.018, 0.86), (0.0, 0.885)], (0.82, 0.13, 0.11, 1), segs=18)
+        # his arms, and what he's holding in them
+        hold = (0.15, 0.24, 0.14)
+        im.wire(gm, im.curve([(0.12, 0.335, 0.0), (0.19, 0.27, 0.06), hold], 4), 0.04, coat, segs=10)
+        im.wire(gm, im.curve([(-0.12, 0.335, 0.0), (-0.2, 0.26, 0.03), (-0.17, 0.19, 0.12)], 4), 0.04, coat, segs=10)
+        for c in (hold, (-0.165, 0.185, 0.13)):
+            gm.sphere(c, 0.036, color=skin, segs=10, rings=7)
         if kind in ("fish", "empty"):
             # a rod held out in front, its line hanging from the tip (at about (0.15, 0.5, 0.55))
             gm.box((0.15, 0.3, 0.2), (0.025, 0.025, 0.8), color=(0.4, 0.3, 0.2, 1), rot=(-30, 0, 0))
@@ -2939,7 +3127,7 @@ class World:
         for pz in (40, 60, 80):
             self.mb("wood_dark").cylinder((5.5, 0, pz), 0.15, 7.5, segs=6)
             self.mb("wood_dark").box((5.5, 7.2, pz), (1.6, 0.12, 0.12))
-        # misc junk near the barn: barrels, milk cans
+        # misc junk near the barn: barrels
         for (bx, bz) in [(8.5, -12.5), (9.2, -11.6), (35.5, -8)]:
             self.mb("metal_rust").cylinder((bx, 0, bz), 0.4, 1.0, segs=10)
             self.phys.add_circle(bx, bz, 0.42, 0, 1.0)
@@ -3040,7 +3228,8 @@ class World:
             "The pasture gate. The bolt is on the outside, where cows can't reach it. Clever, Chuck. Clever."]
         # shed door (east wall, hinge at south end)
         self.doors["shed_door"] = Door(self, "shed_door", (SHED[1], -22.8), 1.6, along="z", sign=1, height=2.3,
-                                       texture="wood_dark", open_angle=100)
+                                       texture="wood_dark", open_angle=100, trim=1)
+        self.door_case("z", SHED[1] + 0.125, -22.8, -21.2, 0.0, 2.3)
         self.add_ia("shed_door", (SHED[1] + 0.2, 1.2, -22.0), 0.7, "Shed door")
         # loose board in the back wall
         self.shed_board = Entity()
@@ -3049,6 +3238,12 @@ class World:
             bm.box((SHED[0], 1.0, -22.95 + 0.25 + k * 0.53), (0.12, 2.0, 0.5), color=(0.95 - k * 0.05, 0.9, 0.85, 1),
                    rot=(0, 0, 3 - k * 2))
         Entity(parent=self.shed_board, model=bm.build(), texture=tex("wood"), shader=FARM_SHADER)
+        # their backs, inside: dark like the wall round them (the one lot of boards had the sun on it in there)
+        bm = MeshBuilder()
+        for k in range(3):
+            bm.box((SHED[0] + 0.12, 1.0, -22.95 + 0.25 + k * 0.53), (0.05, 2.0, 0.5), color=(1.0 - k * 0.06, 1, 1, 1),
+                   rot=(0, 0, 1.6 - k))
+        Entity(parent=self.shed_board, model=bm.build(), texture=tex("wood_dark"), shader=FARM_SHADER)
         self.colliders["shed_board"] = self.phys.add_box(SHED[0] - 0.12, SHED[0] + 0.12, -23.0, -21.4, 0, 2.0)
         self.add_ia("shed_board", (SHED[0] - 0.2, 1.0, -22.2), 0.7, "Loose board", text_key=None).text = [
             "One of the boards back here is loose. A good headbutt would do it... but it would be LOUD."]
@@ -3075,16 +3270,17 @@ class World:
         self.doors["barn_side"] = Door(self, "barn_side", (bx0, -0.4), 2.2, along="z", sign=1, height=2.4,
                                        texture="barn_red", open_angle=-100, model_fn=side_slab, tex_in="wood_dark", trim=-1)
         # ... and a white frame round it on the wall (Ethan: "the barn door should be more obvious")
-        for y_, z_, tall, run in ((1.24, -0.5, 2.48, 0.18), (1.24, 1.9, 2.48, 0.18), (2.5, 0.7, 0.2, 2.58)):
-            self.mb("white").box((bx0 - 0.17, y_, z_), (0.05, tall, run), color=(0.95, 0.95, 0.92, 1))
+        self.door_case("z", bx0 - 0.175, -0.4, 1.8, 0.0, 2.4)
         self.add_ia("barn_side", (bx0 - 0.2, 1.2, 0.7), 0.7, "Side door", text_key=None).text = [
             "The barn's side door. It's unlatched. Chuck's security is, as usual, vibes-based."]
         # house doors
         self.doors["front_door"] = Door(self, "front_door", (55.2, HOUSE[2]), 1.6, along="x", sign=1, height=2.3,
-                                        y0=HOUSE_Y, texture="wood_dark", open_angle=-100)
+                                        y0=HOUSE_Y, texture="white", color=HOUSE_DOOR, open_angle=-100, trim="house")
+        self.door_case("x", HOUSE[2] - 0.15, 55.2, 56.8, HOUSE_Y, 2.3)
         self.add_ia("front_door", (56, HOUSE_Y + 1.2, HOUSE[2] - 0.2), 0.7, "Front door")
         self.doors["back_door"] = Door(self, "back_door", (HOUSE[1], 40.2), 1.6, along="z", sign=1, height=2.3,
-                                       y0=HOUSE_Y, texture="wood_dark", open_angle=100)
+                                       y0=HOUSE_Y, texture="white", color=HOUSE_DOOR, open_angle=100, trim="house")
+        self.door_case("z", HOUSE[1] + 0.15, 40.2, 41.8, HOUSE_Y, 2.3)
         self.add_ia("back_door", (HOUSE[1] + 0.2, HOUSE_Y + 1.2, 41.0), 0.7, "Back door")
         # coop gate
         self.doors["coop_gate"] = Door(self, "coop_gate", (COOP_RUN[0], -36.2 + COOP_DZ), 2.4, along="z", sign=1, height=1.3,
@@ -3104,9 +3300,7 @@ class World:
                                         texture="white", open_angle=100, model_fn=lambda mb, L, h: leaf(mb, -L, h))
         self.chain = Entity()
         cm = MeshBuilder()
-        for k in range(8):
-            cm.box((0, 0.7 + k * 0.08, GATE_Z - 0.08), (0.14, 0.05, 0.05), color=(0.4, 0.4, 0.42, 1), rot=(0, 0, 45 if k % 2 else -45))
-        cm.box((0, 0.55, GATE_Z - 0.12), (0.2, 0.25, 0.08), color=(0.8, 0.65, 0.2, 1))
+        gate_chain(cm, 0.0, 1.16, GATE_Z)
         Entity(parent=self.chain, model=cm.build(), texture=tex("white"), shader=FARM_SHADER)
         self.add_ia("main_gate", (0, 1.0, GATE_Z - 0.3), 1.5, "Main gate")
         # tractor (parked in the barn)

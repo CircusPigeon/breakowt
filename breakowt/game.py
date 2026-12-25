@@ -8,7 +8,7 @@ import sys
 import time as _time
 import uuid
 
-from ursina import Button, Entity, Text, application, camera, color, destroy, mouse, scene, window
+from ursina import Button, Entity, Text, application, camera, color, curve, destroy, mouse, scene, window
 import time
 
 from .engine.assets import SAVE_DIR, SHOT_DIR, tex, FONT_DIR
@@ -26,7 +26,7 @@ from .farmer import Farmer
 from .player import Player, REUSABLE, THROWABLE
 from .ui import UI, C, CREAM, BRASS, DIM
 from .world import World, PASTURE, in_pond, coop_at
-from . import models, npc
+from . import itemmodels, models, npc
 from .marker import YELLOW, StepMarker
 
 # what the crew moo back at you: just moos, each in their own way
@@ -206,26 +206,16 @@ class Game(Entity):
                  ("trashcan2", (70.5, 43), "Trash can")]
         for key, (x, z), name in spots:
             ent = Entity(position=(x, 0, z))
-            mb = MeshBuilder()
-            if "bucket" in key:
-                for k in range(4):
-                    mb.cylinder((0, k * 0.28, 0), 0.22, 0.3, color=models.METAL, segs=10, radius_top=0.26)
-            elif "milk" in key:
-                for k, (ox, oz) in enumerate([(0, 0), (0.45, 0.1), (0.2, 0.45)]):
-                    mb.cylinder((ox, 0, oz), 0.2, 0.7, color=(0.8, 0.82, 0.85, 1), segs=10)
-                    mb.cylinder((ox, 0.7, oz), 0.12, 0.15, color=(0.8, 0.82, 0.85, 1), segs=8)
-            elif "trash" in key:
-                mb.cylinder((0, 0, 0), 0.32, 0.9, color=(0.4, 0.45, 0.4, 1), segs=10)
-                mb.cylinder((0, 0.9, 0), 0.35, 0.06, color=(0.35, 0.4, 0.35, 1), segs=10)
-            else:
-                mb.box((0, 0.45, 0), (0.9, 0.9, 0.7), color=(0.6, 0.5, 0.3, 1), uv_rect=models.WHITE)
-            Entity(parent=ent, model=mb.build(solid_rect=models.WHITE), texture=tex("atlas"), shader=FARM_SHADER)
+            # each bucket and churn goes over by itself (the whole heap used to tip like one block, half of it in the air)
+            bits = []
+            for shape, stood, lies, turned in next(v for h, v in itemmodels.HEAPS.items() if h in key):
+                mb = MeshBuilder()
+                shape(mb)
+                bits.append((Entity(parent=ent, model=mb.build(solid_rect=models.WHITE), texture=tex("atlas"), shader=FARM_SHADER,
+                                    position=stood), stood, lies, turned))
             col = self.phys.add_circle(x, z, 0.45, 0, 1.0, sight=False)
             ia = self.ia.add(Interactable(f"knock_{key}", (x, 0.6, z), 0.6, name, None, "Knock over", 2.4))
-            # how high its axis sits once it's on its side (it tips over about its base)
-            lie = {"bucket": 0.26, "milk": 0.2, "trash": 0.35}.get(next((s for s in ("bucket", "milk", "trash")
-                                                                        if s in key), ""), 0.45)
-            k = {"key": key, "ent": ent, "col": col, "ia": ia, "down": False, "t": 0.0, "x": x, "z": z, "lie": lie}
+            k = {"key": key, "ent": ent, "bits": bits, "col": col, "ia": ia, "down": False, "t": 0.0, "x": x, "z": z}
             ia.handlers.append(Handler("Knock over (noisy!)", lambda g, k=k: g.knock(k), lambda g, k=k: not k["down"],
                                        scope="global"))
             ia.on_headbutt = lambda g, k=k: g.knock(k)
@@ -235,14 +225,35 @@ class Game(Entity):
     def knock(self, k):
         if k["down"]:
             return
-        k["down"] = True
         k["t"] = 45.0
-        k["ent"].animate_rotation((0, random.uniform(0, 360), 88), duration=0.35)
-        k["ent"].animate_y(k["lie"], duration=0.35)
+        self.tip_over(k)
         self.audio.play("crash", vol=1.0, pos=(k["x"], 0.5, k["z"]), rng=60)
         self.noise((k["x"], 0.5, k["z"]), 40, source="crash")
         self.stats["knocked"] = self.stats.get("knocked", 0) + 1
         self.event("knock", key=k["key"])
+
+    @staticmethod
+    def tip_over(k):
+        """Over it goes, each thing in it by itself."""
+        k["down"] = True
+        k["ent"].rotation_y = random.uniform(0, 360)
+        for i, (e, stood, lies, turned) in enumerate(k["bits"]):
+            e.rotation_y = turned[1]
+            e.animate_rotation(turned, duration=0.32 + i * 0.07, curve=curve.in_quad)
+            e.animate_position(lies, duration=0.32 + i * 0.07, curve=curve.out_quad)
+
+    @staticmethod
+    def stand_up(k, over=0.0):
+        """Everything back as it was, at once or over this many seconds."""
+        k["down"], k["t"] = False, 0.0
+        for e, stood, _, _ in k["bits"]:
+            for a in list(e.animations):           # (it may still be falling)
+                a.kill()
+            if over:
+                e.animate_rotation((0, 0, 0), duration=over)
+                e.animate_position(stood, duration=over)
+            else:
+                e.position, e.rotation = stood, (0, 0, 0)
 
     def _update_knockables(self, dt):
         p = self.player
@@ -255,9 +266,7 @@ class Game(Entity):
                 if k["t"] <= 0:
                     d = math.hypot(self.player.x - k["x"], self.player.z - k["z"])
                     if d > 12:
-                        k["down"] = False
-                        k["ent"].rotation = (0, 0, 0)
-                        k["ent"].y = 0
+                        self.stand_up(k)
 
     # ------------------------------------------------------------------
     # mouse / window

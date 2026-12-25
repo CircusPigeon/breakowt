@@ -3664,15 +3664,12 @@ class Coop:
         """Someone else knocked it over (or the host stood it back up): show it, without a second noise."""
         if down == k["down"]:
             return
-        k["down"] = down
         if down:
             k["t"] = 45.0
-            k["ent"].animate_rotation((0, random.uniform(0, 360), 88), duration=0.35)
-            k["ent"].animate_y(k["lie"], duration=0.35)
+            self.g.tip_over(k)
             self.g.audio.play("crash", vol=1.0, pos=(k["x"], 0.5, k["z"]), rng=60)
         else:
-            k["ent"].rotation = (0, 0, 0)
-            k["ent"].y = 0
+            self.g.stand_up(k)
 
     def _items_spawn(self):
         g = self.g

@@ -16,7 +16,7 @@ import random
 
 from ursina import Entity, camera, destroy
 
-from . import models, netproto
+from . import itemmodels, models, netproto
 from .cooplevel import BY_OAK, CALL_KEYS, GO, OUT_OF_SIGHT, OwnLevel
 from .engine.assets import tex
 from .engine.meshbuilder import MeshBuilder
@@ -107,16 +107,7 @@ def make_churn():
     """A milk churn: a fat can with a neck, a lid and two ears."""
     from .coop import _ent
     mb = MeshBuilder()
-    zinc, dark = (0.74, 0.76, 0.78, 1), (0.5, 0.52, 0.55, 1)
-    mb.cylinder((0, 0, 0), 0.29, 0.72, color=zinc, segs=14, radius_top=0.28)
-    mb.cylinder((0, 0.72, 0), 0.28, 0.14, color=zinc, segs=14, radius_top=0.17)
-    mb.cylinder((0, 0.86, 0), 0.17, 0.12, color=zinc, segs=12, radius_top=0.19)
-    mb.cylinder((0, 0.98, 0), 0.21, 0.06, color=dark, segs=12, radius_top=0.16)
-    for y in (0.1, 0.6):
-        mb.cylinder((0, y, 0), 0.3, 0.04, color=dark, segs=14)
-    for sx in (-1, 1):
-        mb.box((sx * 0.27, 0.86, 0), (0.05, 0.18, 0.05), color=dark, uv_rect=models.WHITE)
-        mb.box((sx * 0.22, 0.94, 0), (0.12, 0.04, 0.05), color=dark, uv_rect=models.WHITE)
+    itemmodels.churn(mb, 1.04)
     return _ent(mb)
 
 

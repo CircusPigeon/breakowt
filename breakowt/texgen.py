@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from . import itemmodels
 
-TEX_VERSION = "32"
+TEX_VERSION = "33"
 _rng = np.random.default_rng(1987)
 
 FONT_DIRS = [r"C:\Windows\Fonts", "/usr/share/fonts/truetype/dejavu", "/Library/Fonts",
@@ -1631,6 +1631,17 @@ def icon_heart(full=True):
     return img
 
 
+def tex_plate():
+    """What the marker's words sit on: a dark bar, soft at the edges."""
+    W, H = 256, 64
+    im = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(im).rounded_rectangle((14, 14, W - 15, H - 15), 18, fill=255)
+    im = im.filter(ImageFilter.GaussianBlur(6))
+    out = Image.new("RGBA", (W, H), (14, 11, 9, 0))
+    out.putalpha(im)
+    return out
+
+
 # what you carry is drawn from its own model (itemmodels.icon), so the picture and the thing always match
 ICONS = {k: (lambda k=k: itemmodels.icon(k)) for k in itemmodels.ITEMS}
 ICONS.update({"heart": icon_heart, "heart_empty": lambda: icon_heart(False)})
@@ -1702,7 +1713,7 @@ def all_textures():
         "label_shed": lambda: tex_tape("SHED LIGHT"),
         "sticky_fuses": lambda: tex_sticky("ELECTRICIAN SAYS\nEVERY LABEL ON\nHERE IS WRONG.\nNot paying $80\n"
                                            "to swap 3 stickers\n-C", (255, 240, 120), fsize=21),
-        "trophy_plaque": tex_trophy_plaque, "poster_employee": tex_poster_employee, "chicken_wire": tex_chicken_wire, "photo_earl": tex_photo_earl,
+        "trophy_plaque": tex_trophy_plaque, "poster_employee": tex_poster_employee, "chicken_wire": tex_chicken_wire, "plate": tex_plate, "photo_earl": tex_photo_earl,
         "tv": tex_tv, "monitor": tex_monitor_login, "monitor_inbox": tex_monitor_inbox, "calendar": tex_calendar,
         "cookbook": tex_cookbook, "wall_living": tex_wall_living, "wall_kitchen": tex_wall_kitchen,
         "wall_office": tex_wall_office, "wall_bedroom": tex_wall_bedroom, "tiles_kitchen": tex_tiles_kitchen,

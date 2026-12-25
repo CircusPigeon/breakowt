@@ -231,10 +231,7 @@ class DayScripts:
             w.set_lamp(key, False)
         w.set_lamp("shed", True)
         for k in g.knockables:
-            k["down"] = False
-            k["t"] = 0.0
-            k["ent"].rotation = (0, 0, 0)
-            k["ent"].y = 0
+            g.stand_up(k)
         for h in g.herd:
             h.state = "graze"
             h.path = []
