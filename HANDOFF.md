@@ -65,7 +65,7 @@ shit like what Ive told you today." So every place, prop and story scene was pho
   (E's button) was changed a second time, as if it were the X key (`ui.Said` stops that); three of Chuck's paths ran through the buckets by the tool
   shed (`World.nav_avoid`); and the bigger fireflies were hard white balls when they glowed (soft green lights now, like the small ones).
 - The grey slate on the hen house (his note, "might be a glitch on M1") was the chicken wire drawn as a flat sheet, on every machine. It's hexagons now.
-- Not in any download yet: `v1.2` is still what the site gives you.
+- Out as `v1.3` (Dec 25, on Ethan's yes). It can't play with 1.2 (PROTOCOL 4).
 
 ### Round of Dec 23 (branch `coop-moodals-pad`, merged to main: "Push and merge everything when you are done"): two new co-op levels, a controller, Mac fonts
 Ethan: "Add the coop moo-dals to the same moodals page including best times ... and you can add controller support. Also,
