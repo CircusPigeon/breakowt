@@ -167,6 +167,23 @@ def hint_keys(text):
     return re.findall(r"\[([^\]]+)\]", text)
 
 
+def hint_moo(who, mode):
+    """H: Moocrates moos, a good deal louder than the herd does to itself (vol 0.5 where you're standing)."""
+    audio, played = getattr(who, "g", who).audio, []
+    real = audio.play
+
+    def play(name, vol=1.0, pitch=1.0, pos=None, rng=40.0, **kw):
+        played.append((name, vol * audio._spatial(pos, rng)[0]))
+        return real(name, vol=vol, pitch=pitch, pos=pos, rng=rng, **kw)
+    audio.play = play
+    try:
+        who.input("h")
+    finally:
+        del audio.play
+    loud = max([v for name, v in played if name.startswith("moo_cowleen")], default=0.0)
+    check(loud > 0.8, f"{mode}: H, and you hear Moocrates moo ({loud:.2f} of full volume)")
+
+
 def main():
     app, g = harness.boot(size=(int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (1280, 720), fps=30)
     g.apply_quality("low")
@@ -374,6 +391,7 @@ def main():
         if raw:
             press_does_something(sp_state, g.input, f"single player [{label}] {action}", raw, sp_prep)
     settle()
+    hint_moo(g, "single player")
     # the journal: the counts line top right, the paging keys only when there are pages to turn
     ui.open_journal(g)
     steps(2)
@@ -551,6 +569,7 @@ def main():
                 if k == "x":
                     c.input("x")      # back into the first cow
     steps(30)
+    hint_moo(c, "co-op")
     # the Esc menu: single player's layout, co-op's keys, no Quit game
     c.input("escape")
     steps(2)

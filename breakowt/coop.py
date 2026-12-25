@@ -2937,7 +2937,11 @@ class Coop:
         g = self.g
         f.bubble("MOO.", life=2.5)
         if far:
-            g.audio.play(f"moo_{f.voice}_medium_{random.randrange(2)}", vol=0.5, rng=0)
+            # as loud as if he were beside you, but from the side he's on (it was half that, and lost among the herd's own)
+            p = g.player
+            d = max(1.0, math.hypot(f.x - p.x, f.z - p.z))
+            g.audio.play(f"moo_{f.voice}_long_{random.randrange(2)}", vol=1.0, group="voice", rng=40,
+                         pos=(p.x + (f.x - p.x) / d * 3.0, p.y + 1.5, p.z + (f.z - p.z) / d * 3.0))
         else:
             g.audio.play(f"moo_{f.voice}_medium_{random.randrange(2)}", vol=0.8, pos=(f.x, 1.5, f.z), rng=60,
                          group="voice")
