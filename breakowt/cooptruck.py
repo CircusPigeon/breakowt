@@ -255,10 +255,10 @@ class TruckLevel(OwnLevel):
         have = sum(1 for lamp in st["lamps"] if lamp[2] >= 0)
         tr = max(0, int(st["truck"]))
         gate = bool(st["gate"])
-        steps = [("Get out of the plant by the back door: it only unlocks if there's an incident, so have one", bool(st["ki"])),
+        steps = [("Have an incident, so the plant's back door unlocks", bool(st["ki"])),
                  ("Out of the back door and away from here: Chuck's coming to see what happened", bool(st["away"])),
-                 (f"Find two lanterns ({have}/2): one's on Chuck's porch, in the northeast, and Moogenes has the other, over in the "
-                  "northwest", have == 2 or gate),
+                 (f"Find two lanterns, one on Chuck's porch and one with Moogenes ({have}/2): the porch is in the northeast, and he's over "
+                  "in the northwest", have == 2 or gate),
                  ("Be the truck, on the drive just inside the main gate: side by side with a lantern each, keep still, and moo "
                   "together for the horn", st["early"] > 0 or gate),
                  ("Keep the lights up and don't move till Chuck's opened the gate", gate),

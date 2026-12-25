@@ -64,6 +64,9 @@ class ScreenMark:
             self.root.position = (x, max(-0.34, min(0.4, y)), self.root.z)
             if y > 0.2 and x < self.g.ui.L + self.g.ui.OBJ_W:       # behind the words in the corner
                 alpha *= 0.35
+            # (and not at all while there's something to read in front of it: bits of it stuck out round the edges)
+            mid, y = x + self.words.x, self.root.y
+            self.root.enabled = not self.g.ui.message_over(mid - half - 0.025, y, mid + half + 0.025, y + 0.065)
             self.tip.color = self.words.color = color.rgba(*self.tint, alpha)
             self.back.color = color.rgba(0.05, 0.04, 0.03, 0.6 * alpha)
             self.plate.color = color.rgba(1, 1, 1, 0.8 * alpha)

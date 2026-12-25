@@ -179,16 +179,17 @@ def main():
         # (the list keeps only the last one ticked: two done at once, and it's the second of them that shows)
         check(bool(newly) or any(t not in [q for q, d in before if d] for t in ticked),
               f"L{lv + 1} {label}: the step just done is ticked")
-        # the plan and what's to do, all of it on the screen, down the left and no more than a third of the way over
+        # what's to do and where, in the corner, and short: the plan and the how-to are on Tab's page
         up = [t for t in g.ui.obj_texts if t.text]
         long = [t.text for t in up if t.text.count("\n") > 3]
         right, bottom = g.ui.obj_box
         check(not long and right < g.ui.L + 0.03 + g.ui.OBJ_W + 0.02 and bottom > -0.12,
               f"L{lv + 1} {label}: the list keeps to its corner ({right - g.ui.L:.2f} wide, down to {bottom:.2f}) {long}")
+        rows = sum(t.text.count("\n") + 1 for t in up)
+        check(rows <= 7 and not any(t.text.count("\n") > 1 for t in up), f"L{lv + 1} {label}: and it's short ({rows} lines)")
         left = [t for t, d in after if not d]
         said = " ".join(" ".join(t.text for t in up).split())
-        check(bool(up) and " ".join(coop.LEVELS[lv]["plan"].split()) in said, f"L{lv + 1} {label}: the plan's still up")
-        check(not left or " ".join(left[0].split())[:40] in said, f"L{lv + 1} {label}: what's next is on the screen")
+        check(not left or left[0].split(": ")[0] in said, f"L{lv + 1} {label}: what's next is on the screen")
         if HINTED[0]:
             # one hint is one step (Ethan): H's rings for the step just done don't carry on to the next one
             HINTED[0] = False

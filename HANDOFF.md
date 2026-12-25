@@ -38,6 +38,34 @@ rounds below, newest first). This file tracks what the game is now.
 - [x] Ending + epilogue cards (the player asked for no credits roll)
 - [x] Automated walkthrough test: every day passes (`tools/walkthrough.py`)
 
+### Round of Dec 25 (branch `items-and-words`, merged to main: "merge it into main once the checks pass"): items, words, co-op's list, and a sweep
+Ethan sent about thirty notes while playing with a friend (one of them on an M1 Mac), and then: "Honestly I just need you to sweep the entire game for
+shit like what Ive told you today." So every place, prop and story scene was photographed and gone through.
+- **Items** are modelled properly now (`itemmodels.py`: all of them, their icons, and the heaps you knock over), and sit in her mouth on the screen.
+- **The words**: every line of the game was read, and the ones that sounded written by a machine were done again: no three-beat fragments ("Fresh.
+  Throwable. Splattery."), no "it isn't X, it's Y", no saying at the end of every caption, no "there's always a...". The narrator is plain and
+  particular, with a joke now and then; the characters have the jokes. **Keep to that.** No middle dots between words either ("circle title breaks").
+- **Co-op's list**: he found the slim one too bare, the old one too busy, and then the one with the whole plan in it "too much text ... move some of it to when you
+  press tab". So the corner (`ui.in_short`) has the level's name and goal, the last thing done, ticked, and what's next and *where*, by the compass, which is up in the
+  story too now: about five lines at the most. The plan and the how-to are on Tab's page (`ui.checklist`). A step is "what, where: how", and the corner stops at the
+  colon. The messages on the right that only read out the next step are gone. **Keep the corner short.**
+- **The yellow marker** (`marker.py`) is drawn on the screen, so it can't go into a wall and is one size from anywhere. It goes to the way in (a building's door),
+  not to the thing inside, and it's in the story as well. No arrows at the screen's edge: he found those confusing before. A dot on the compass instead.
+- **Co-op keys**: Tab is the map again, X swaps cows, N has the other one moo, T points, G puts down what you're carrying for a friend to take (`coopshare.py`).
+- **Join codes** are four letters on the same Wi-Fi, seven from anywhere (`netfind.py`). PROTOCOL is 4: everyone needs this version.
+- **Levels**: 1 is quicker (the bar and the bolt side by side, a seven-second cut); 2 is a bit harder (the last bale has to be handed up to a cow on top) and
+  nobody can be shoved out through the fence by a bale any more; the leg up into the loft is a climb you see. He'd said "level 1 is a little too hard and level 2 is a
+  little too easy. In level 1, can we make it so theres an additional task to do?": the first half was taken as the rule, so the extra job went to level 2.
+- **Doors**: the barn's big doors slide, the tool shed's and hen house's are real panels (the hatch has to be nudged open), and no cow pokes her head through one.
+- **The trough**: pushing Archimoodes in was rebuilt. Chuck leaves you alone during the rooster fight. The rubber chicken squeaks, and he comes.
+- **Talking**: a cow turns round to talk to you and stops walking to do it, and you step back so she's all in view (`Walker.turn_to_talk`, `_stand_back`).
+- The sweep's own finds: a fence post in the pasture gateway, notices running off the right of the screen, moos cut off at the edge, the funeral filmed from behind,
+  the truck's blank white tailgate, the sun bleaching a third of the sky, captions flashing over the dialogue box.
+- Bugs the checks found at the end: swapping cows halfway up to the loft froze you for good; a friend's first point never showed; with a controller, "press X"
+  (E's button) was changed a second time, as if it were the X key (`ui.Said` stops that).
+- The grey slate on the hen house (his note, "might be a glitch on M1") was the chicken wire drawn as a flat sheet, on every machine. It's hexagons now.
+- Not in any download yet: `v1.2` is still what the site gives you.
+
 ### Round of Dec 23 (branch `coop-moodals-pad`, merged to main: "Push and merge everything when you are done"): two new co-op levels, a controller, Mac fonts
 Ethan: "Add the coop moo-dals to the same moodals page including best times ... and you can add controller support. Also,
 we had reports of a font issue on mac. Once all that is done you can add whatever new levels you want!" Then: was the car model ever

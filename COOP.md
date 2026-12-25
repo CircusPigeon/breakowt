@@ -8,7 +8,8 @@ unless you pick **Co-op** on the title screen (or start with `--coop-host` / `--
 
 Title screen → Co-op → **New game** (level 1) or **Level select** (any level), then how to play it:
 
-- **Host a game:** a join code (like `7K2Q-9XM4-B1TR`) shows on screen while you wait.
+- **Host a game:** a join code shows on screen while you wait: four letters for somebody on the same Wi-Fi (`K7QM`), seven for
+  anybody else (`7K2-Q9XM`).
 - **Join a game:** type the host's join code (or their address), Enter. You play whichever level the host picked.
 - **Single player (play both cows):** see Testing alone below.
 - Or from a terminal: `python main.py --coop-host` and `python main.py --coop-join 192.168.1.20`
@@ -29,7 +30,8 @@ you, the way game consoles do: UPnP first, then NAT-PMP/PCP. Nothing goes throug
 - **"Same Wi-Fi only":** the router has UPnP and NAT-PMP switched off, or your internet provider shares one public
   address between customers (then no router setting helps). Either forward UDP port 47474 to the host computer
   by hand in the router's settings, or both install Tailscale and join the host's Tailscale address.
-- A join code has two check letters, so a typo is caught instead of sending you to a stranger's address.
+- Everybody needs the same version of the game. Most typos in a code are caught, and one that isn't finds nobody at home. A port of your own
+  (`--port`) makes the code longer, twelve letters.
 
 ## Testing alone
 
@@ -37,11 +39,11 @@ you, the way game consoles do: UPnP first, then NAT-PMP/PCP. Nothing goes throug
 one computer with two cows, both yours. Add `--coop-level 3` to start on a later level from
 the terminal; the host's choice is where everyone starts:
 
-- **Tab** swaps which cow you're in. The other one stays exactly where it is, so it keeps holding a plate,
+- **X** swaps which cow you're in. The other one stays exactly where it is, so it keeps holding a plate,
   the breaker or the lever, and stays up in the loft or on the lookout.
 - **F** makes the other cow follow a couple of metres behind you, along the way you walked (for carrying the
   plank together); F again and it stays put. It has to be within 8 m when you press F.
-- **G** makes the other cow moo where it stands (to lure Chuck from there).
+- **N** makes the other cow moo where it stands (to lure Chuck from there).
 
 Chuck sees and catches the other cow too, so leave it somewhere safe.
 
@@ -58,8 +60,8 @@ start.
 Each one gets out a different way: level 1 is timing, level 2 is weight, level 3 is steering what you can't see, level 4
 is passing for Chuck, level 5 is noise, level 6 is passing for a truck.
 
-1. **Wire Cutters** (morning). You start shut in the cowshed: the doors are barred inside, with the bar at
-   one end and the bolt at the other, so one cow lifts the bar while the other slides the bolt. The
+1. **Wire Cutters** (morning). You start shut in the cowshed: the doors are barred inside, with the bar and
+   the bolt side by side where they meet, so one cow lifts the bar while the other slides the bolt. The
    pasture gate is barred at two posts far apart; each bar lifts while a cow leans her head on it, and both
    have to be up at the same moment. The bolt cutters are in the tool shed, whose door only stays open while
    someone stands on the plate outside it, in sight of Chuck's round. The cutters hang on a pegboard on the shed's
@@ -69,7 +71,7 @@ is passing for Chuck, level 5 is noise, level 6 is passing for a truck.
    dirt yard, where a red rag is tied to a post) is electric: it's only
    off while one cow stands on the breaker button in the middle of the dirt yard, and it comes back on a second and a half after she steps off.
    Cutting a live wire zaps you (lost progress, and Chuck hears it). So one cow holds the breaker and moos
-   Chuck away when he heads for the cutter; the cutter snips only while the breaker is held. Out through the hole.
+   Chuck away when he heads for the cutter; the cutter snips only while the breaker is held (seven seconds of it). Out through the hole.
 2. **Hay Loft** (noon). You start in the pasture. Chuck padlocked the gate after level 1, but only shoved his
    old water trough into the gap under the wire. It's too heavy for one cow: both shove it out into the yard
    (it scrapes, and Chuck hears it). Then the barn: the loft ramp is boarded up, so one cow braces on the plate
@@ -80,7 +82,8 @@ is passing for Chuck, level 5 is noise, level 6 is passing for a truck.
    and puts it down again in front of you, anywhere; she carries it low on her back, out of her own view.
    Past the silo one stretch of the farm's outer fence has given way (snapped top rail, sagging middle rail,
    a leaning post): see-through bales against it show where the steps go, and E there lays the next one.
-   Three make steps; hop up them and over. Chuck's round takes him round the farmhouse and then over to the
+   Three make steps, and the last one goes on top: a cow has to be up there for the other to hand it to (an extra job for
+   level 2, which was the easy one). Then up and over. Chuck's round takes him round the farmhouse and then over to the
    barn's back wall, where he stops a while; from the house's front corner he can see the broken fence. A cow up on the feed sacks by the silo makes Chuck's name tag show through the house
    and the barn (just the name, not him), for everyone.
 3. **The Hay Run** (a grey afternoon). The pasture gate's been left open, and so has the barn's side door. In the barn is
@@ -103,7 +106,7 @@ is passing for Chuck, level 5 is noise, level 6 is passing for a truck.
    reach. By the water butt on the east fence one cow braces and the other walks into her and climbs over on
    her back (a leg up over the fence: no other level gets out of its pen this way). The cow outside goes round
    to the pasture gate and lifts the drop bar out of its brackets (E); it drops in the grass and the gate swings
-   open for the other. Practising alone: brace with one cow, Tab, walk the other into her. Then two cows carry a plank together to bridge the cattle
+   open for the other. Practising alone: brace with one cow, X, walk the other into her. Then two cows carry a plank together to bridge the cattle
    grid. One cow climbs the hay stack lookout by the grid, which shows Chuck to everyone, while the other
    sneaks round to the gate lever, under the yard light along the fence from the gate. The lever takes four seconds to clunk, and the gate
    springs shut 15 seconds later. The yard light over the lever is on, and Chuck sees anyone under it from
@@ -154,21 +157,25 @@ itself, and it rests for ten seconds after.
 
 - Each level opens with its title alone, then Moocrates' two short lines, one after the other; each clears by
   itself. E next to him gives the step you're on, as H does; ask again and he has a question for you instead.
-- Top left is only what there is to do now, in plain lines. The level's name and goal are over it for the first ten
-  seconds, and again whenever you ask for a hint; the whole list, ticked, is in the journal. A step you're back on (the
-  pasture gate Chuck shut behind you) shows again. Places are named by what you can see (the little tool shed, the
-  broken bit of fence past the silo, the red ribbon on the south fence). The one compass word, south, matches the
-  small compass in the top-right corner (co-op only), whose letters turn with the camera; the notch on top is the
-  way you're facing. A small gold diamond floats over where the
-  current step happens once you're more than 8 m from it, and an arrow at the edge of the screen points to it
-  while it's out of view.
+- Top left is short: the level's name and goal, the last thing done, ticked, and what there is to do now. One font, two
+  colours. Every step says where it is, by what you can see (the little tool shed, the red ribbon)
+  and by the compass in the top-right corner, whose letters turn with the camera; the notch on top is the way you're facing.
+  A step you're back on (the pasture gate Chuck shut behind you) shows again.
+- Tab (or J) has the rest: the plan from start to finish, how to do the step you're on, everything done so far, and the map,
+  with the level's places named on it. In a step's text, what comes after the first colon is the how, and only shows there.
+- A small yellow marker sits over where the current step happens once you're a few steps from it, on a building's way in
+  rather than on what's inside. It's drawn on the screen, so it's the same size from anywhere and never goes into a wall; when
+  it's behind you, a yellow dot on the compass says which way to turn (`marker.py`).
+- **T** points at whatever you're looking at: everybody gets a marker there in your coat's colour with your name on it, for seven
+  seconds. **G** puts down what you're carrying (the wire cutters, a bale, or whatever's in your mouth) for somebody else to pick
+  up with E. (`coopshare.py`: what's lying about is the host's.)
 - The spots to stand on are trampled patches; what they work moves when someone's there (a gate bar lifts,
   the shed door opens, the breaker's lamp goes green, the lever swings). A spot counts from a little farther
   out than its ring (the rings mark where to go; you don't have to line up on them). H lights the current
   step's rings only, one per cow where it takes two, for 25 seconds; standing in one lights it, hint or not. Standing on one, a line under the crosshair says what it's doing right now ("The shed door's
   open while you stand here"); stepping off one that only works while held says what that undid ("The shed
   door swung shut"), unless the other cow is still holding it.
-- Crouch (C) belongs to each cow: in single player, a cow you crouched stays down when you Tab away.
+- Crouch (C) belongs to each cow: in single player, a cow you crouched stays down when you swap to the other.
 - Level 1's shed button has hay stacked two high round it (a wall to the east, a row across the north end and a
   row to the south-west), so a cow holding the door is out of Chuck's sight on his round past the shed and when he
   checks the pasture gate; the cows get in from the south or the west, and she can still be seen from the south,
@@ -220,7 +227,8 @@ from where those two are on your screen, not from the host's block.
   `coopcoat.py` are levels 3 and 4. To add one: write the class, put it in the `OWN` loop in coop.py and its number in `ORDER`.
 - `breakowt/cooptally.py`: the co-op Moo-dals and best times, counted by each copy for its own player.
 - `breakowt/netproto.py`: the UDP protocol (no game code; tested in `tools/test_net.py`).
-- `breakowt/net.py`: draws the other players' cows.
+- `breakowt/net.py`: draws the other players' cows. `breakowt/coopshare.py`: pointing, and putting things down for each other.
+- `tools/leakcheck.py [levels]`: nobody gets off the farm except by the way out, on foot, by hopping, or by having a bale laid on her.
 - `tools/coopcheck.py`: two real copies of the game, a host and a guest, play every level with bots
   and take screenshots: `xvfb-run -a python tools/coopcheck.py SHOT_DIR`. `COOPCHECK_LEVEL` starts at a level and
   `COOPCHECK_UNTIL` stops when another begins (both by place in `LEVELS`, not the number a player sees).
@@ -233,13 +241,13 @@ from where those two are on your screen, not from the host's block.
 - `tools/bumpcheck.py`: walking into buckets and trash cans knocks them over (sneaking doesn't), both modes; walking into
   the other cow; the first cow out's bit of hill to wait on; out of breath; the herd galloping off once a level's cleared.
 - `tools/groundcheck.py`: the painted paths are where they sound like dirt, the hills outside are solid, no snow.
-- `tools/stepcheck.py`: every level step by step: the checklist, H's rings, catches, the sent-back cow, Tab,
+- `tools/stepcheck.py [OUT] [1,2,3,4,r]`: every level step by step: the checklist, H's rings, catches, the sent-back cow, X,
   Restart level, and that every block the host sends fits its packet with no words cut short.
-- `tools/coopjoin.py`: a real host and guest on every level, from the menus: the level, music, Chuck, items,
-  catches and the guest's checklist.
+- `tools/coopjoin.py [--levels 1]`: a real host and guest on every level, from the menus: the level, music, Chuck, items,
+  catches, the guest's checklist, and pointing and handing a boot over both ways.
 - `tools/solocheck.py`: the solo test mode (swap, follow, the leg up, the plank):
   `xvfb-run -a python tools/solocheck.py SHOT_DIR`.
-- `tools/uicheck.py [W H]`: the HUD, menus and title cards in both modes: the compass (co-op only, turning with
+- `tools/uicheck.py [W H]`: the HUD, menus and title cards in both modes: the compass (turning with
   the camera), the top-right counter and toasts under it, key hints and controls lists against the input
   handlers (each listed key pressed), no Quit game / Moo-dals on the pause menus, the black level card, and no
   text off screen or overlapping. Run at 1280 720 and 960 540. `tools/uitour.py OUT [W H]` takes screenshots of

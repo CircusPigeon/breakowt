@@ -524,6 +524,8 @@ class Bot:
         p = self.g.player
         bl = lambda: gs().get("bl") or [-1] * len(coop.L2_BALES)
         down = lambda: sum(1 for c in bl() if c != -1)
+        o = self.other
+        up_top = lambda: bool(o()) and coop.Coop._up_top(o()["x"], o().get("y", 0.0), o()["z"])
         if (gs().get("tr") or 0.0) < coop.L2_TROUGH_OUT:
             # 0. out of the pasture: both cows shove the trough out of the gap under the sagging wire
             x, z = coop.L2_PUSH
@@ -590,6 +592,15 @@ class Bot:
                     i = bl().index(0)
                     yield from self.walk(coop.L2_STAIR[0] - 1.8, coop.L2_STAIR[1], tol=0.8,
                                          route=[(22.0, -12.0), (36.0, -9.0), (66.0, 0.0)])
+                    if len(gs().get("bo") or []) == coop.L2_NEED - 1:
+                        # the last one goes on top: it stays in her mouth till the other one's up there to take it
+                        if not up_top():
+                            self.g.input("e")
+                            yield from self.frames(20)
+                            if bl()[i] != 0:
+                                raise AssertionError("the last bale went down with nobody on top to take it")
+                        yield from self.wait_until(up_top, 60, "the other one up on the steps")
+                        yield from self.frames(10)
                     self.g.input("e")
                     yield from self.wait_until(lambda: bl()[i] == -3, 3, "laying the bale")
                     self.say("bale laid:", len(gs().get("bo") or []))
@@ -609,6 +620,14 @@ class Bot:
                 yield from self.walk(14.0, 8.0, tol=1.0, route=[(22.0, -4.0)] if p.z < -10 else None)
                 while len(gs().get("bo") or []) < coop.L2_NEED and gs().get("lv") == 1:
                     ch = self.chuck()
+                    if len(gs().get("bo") or []) == coop.L2_NEED - 1 and 0 in bl():
+                        # she's fetching the last one: up on the first two to take it off her
+                        x, z = coop.L2_STEPS[1][:2]
+                        yield from self.walk(x - 3.0, z + 0.5, tol=0.8, route=[(22.0, -12.0), (36.0, -9.0), (66.0, 0.0)] if p.x < 40 else None)
+                        yield from self.climb_to(x, z, 0.9)
+                        self.say("up on the steps for the last bale")
+                        yield from self.wait_until(lambda: len(gs().get("bo") or []) >= coop.L2_NEED or gs().get("lv") != 1, 90, "the last bale")
+                        break
                     if ch and ch[1] < 14 and ch[5] != "!" and math.hypot(ch[0] - p.x, ch[1] - p.z) < 24.0:
                         self.g.input("m")
                         self.say("moo to pull Chuck off the yard")

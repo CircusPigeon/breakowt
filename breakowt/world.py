@@ -1830,7 +1830,7 @@ class World:
         self.mb("wood").box((x0 - 0.92, HEN_SILL / 2 - 0.05, -29.5 + COOP_DZ), (1.8, 0.07, 1.1), rot=(0, 0, 14))
         for k in range(5):          # slats, for hens' feet
             u = -0.7 + k * 0.34
-            self.mb("wood_dark").box((x0 - 0.92 + u * 0.97, HEN_SILL / 2 + u * 0.242, -29.5 + COOP_DZ), (0.05, 0.05, 1.1),
+            self.mb("wood_dark").box((x0 - 0.92 + u * 0.97, HEN_SILL / 2 + u * 0.242, -29.5 + COOP_DZ), (0.05, 0.05, 1.14),
                                      rot=(0, 0, 14))
         # run fence (wood posts + translucent chicken wire)
         rx0, rx1, rz0, rz1 = COOP_RUN

@@ -346,7 +346,7 @@ class HayRun(OwnLevel):
                  ("Drive it out through the barn doors: they're straight ahead, and they'll give", bool(st["bdoor"])),
                  ("Get somebody up on top of the hay (E): whoever's driving can't see over it, so she stamps which way to go",
                   up or bool(north)),
-                 ("Up the drive to the main gate, in the north, in and out of the milk churns: lie flat (C) when Chuck looks round",
+                 ("Up the drive to the main gate, in the north: in and out of the milk churns, and lie flat (C) when Chuck looks round",
                   bool(north)),
                  ("Go through the main gate at a run: the chain won't give for less. Heads down for the sign", bool(st["gate"])),
                  (f"Everyone out through the main gate ({outn}/{n})", False)]

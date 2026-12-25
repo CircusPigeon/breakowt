@@ -1506,8 +1506,8 @@ SOLO_CONTROLS = [("X", "swap cows", ("x",)), ("F", "other cow follows / stays", 
 # the standing reminder in the bottom-left corner, where single player has "[Tab] journal & map    [H] hint"
 # (Ethan: "too many controls in the bar in bottom left. i.e. WASD is trivial and can be in the controls on escape". So: only
 # what you wouldn't guess, and while you're doing something out of the ordinary, only the keys for that)
-COOP_HINT = "[Tab] map    [T] point    [H] hint"
-SOLO_HINT = "[X] swap cows    [Tab] map    [H] hint"
+COOP_HINT = "[Tab] map & plan    [T] point    [H] hint"
+SOLO_HINT = "[X] swap cows    [Tab] map & plan    [H] hint"
 CARRY_HINT = "[G] put it down    "
 FOLLOW_GAP = 2.2            # how far behind you the other cow walks, along the way you went
 # a level's title card, as single player's day card: fade to black, the title on black, fade back in
@@ -1578,7 +1578,6 @@ class Coop:
         self.last_lost = 0
         self.last_rs = 0
         self.last_hens = 0
-        self.gate_toasted = False
         self.hen_k = 0.0
         self.last_on = []
         self.danger = make_danger_edge()
@@ -2236,14 +2235,9 @@ class Coop:
                      (CS_BOLT[0], CS_BOLT[1], ACT_R["doors"], "bolt", cs_line("You've got the bolt back", "bar"), None, None)]
             specs += [(x, z, ACT_R["hook"], f"hook{i}", hook, None, None) for i, (x, z) in enumerate(L1_LATCHES)]
             specs += [(GATE_PASTURE[0], (GATE_PASTURE[1] + GATE_PASTURE[2]) / 2, at_pasture_gate, "lift", lift, None, None)]
-            def cutters(gs):
-                if gs.get("cb", -1) != -1 or gs.get("cd") or not gs.get("dr"):
-                    return None
-                return "Chuck's wire cutters, on the pegboard. Press E to take them in your mouth."
             def hens(gs):
                 return "Kicking the hen house door: the hens go mad and Chuck comes running to see."
-            specs += [(L1_CUTTERS[0] + 0.4, L1_CUTTERS[1], 1.4, "cutters", cutters, None, None),
-                      (L1_HENS[0], L1_HENS[1], ACT_R["hens"], "hens", hens, None, None)]
+            specs += [(L1_HENS[0], L1_HENS[1], ACT_R["hens"], "hens", hens, None, None)]
             specs += [(L1_SHED_PLATE[0], L1_SHED_PLATE[1], ACT_R["shed"], "shed", shed, "The shed door swung shut.",
                        lambda gs: not gs.get("dr")),
                       (L1_BREAKER[0], L1_BREAKER[1] + 1.4, ACT_R["breaker"], "breaker", breaker, "The fence is live again.",
@@ -2540,7 +2534,6 @@ class Coop:
             self.trough_out = True
             c.y1 = 0.7
             g.audio.play("metal_clang", vol=0.8, pitch=0.6, pos=(tx + tr, 0.4, tz), rng=40)
-            g.ui.toast("The trough's out. Through the gap, then the barn.")
 
     def _show_pen3(self, dt, gs):
         """Level 3's pen: a cow going over the fence on the other's back (her own copy moves her, in an arc over the
@@ -2570,7 +2563,6 @@ class Coop:
             if t >= 1.0:
                 self.boost_anim = None
                 g.player.frozen = False
-                g.ui.toast("You're over! Now the pasture gate: lift the bar off it from this side (E).")
         br = bool(gs.get("br"))
         if br != bool(self.bar_seen):
             self.bar_seen = int(br)
@@ -2578,7 +2570,6 @@ class Coop:
                 g.audio.play("wood_crack", vol=0.5, pitch=1.4, pos=(-17.6, 1.0, -35.0), rng=40)
                 g.audio.play("door_creak", vol=0.8, pos=(-18.0, 1.2, -35.0), rng=40)
                 w.doors["pasture_gate"].set_open(True)
-                g.ui.toast("The bar's off and the gate's open. Out you come!")
             else:
                 w.doors["pasture_gate"].set_open(False)
                 self.bar_t = 0.0
@@ -4189,7 +4180,7 @@ class Coop:
         out = sum(1 for p in players.values() if p["z"] < L1_OUT_Z)
         got = st["got"]
         st["plate"] = st["plate"] + [int(on_brk)]
-        # (what, and where: then how, after the colon, which goes once it's done)
+        # (what, and where: that's all the corner of the screen has. Then how, after the colon, for Tab's page: ui.in_short)
         steps = [("Open the cowshed doors: one of you lifts the bar while the other slides the bolt", bool(st["cs"])),
                  ("Open the pasture gate, on the east side: it's got a hook at each end, so one cow leans on each", bool(st["gate"])),
                  ("Get the wire cutters from the little tool shed, just northeast of the gate: one of you holds its door open and "
@@ -4286,12 +4277,12 @@ class Coop:
         out = sum(1 for p in players.values() if p["x"] > L2_OUT_X)
         usable = sum(1 for c in bl if c not in (-1, -4))
         about = any(c >= 0 or c == -2 for c in bl)          # one being carried, or lying about to be picked up
-        steps = [("Shove the old trough out of the gap in the fence, in the southeast corner of the pasture: it takes both of you",
+        steps = [("Shove the old trough out of the gap in the pasture's southeast corner: it takes both of you",
                   st["tr"] >= L2_TROUGH_OUT),
-                 ("Get up into the hayloft, in the barn, northeast across the yard: one of you braces under it and the other goes "
+                 ("Get up into the barn's hayloft, northeast across the yard: one of you braces under it and the other goes "
                   "up on her back", bool(st["lift"])),
-                 (f"Push the bales off the loft where the railing's missing ({min(usable, L2_NEED)}/{L2_NEED}): walk into them from "
-                  "behind. There are four, so there's one to spare", usable >= L2_NEED or laid >= L2_NEED),
+                 (f"Push the bales off the loft ({min(usable, L2_NEED)}/{L2_NEED}): walk into them from behind, where the railing's "
+                  "missing. There are four, so there's one to spare", usable >= L2_NEED or laid >= L2_NEED),
                  (f"Carry the bales to the broken fence, due east past the silo ({laid}/{L2_NEED}): " +
                   ("the last one goes on top, so one of you gets up there and the other hands it to her" if laid == L2_NEED - 1 and need > 1
                    else "Chuck takes away any he finds lying about"), laid >= L2_NEED),
@@ -4310,17 +4301,15 @@ class Coop:
 
     def _objective(self, goal, steps, notes=None, stage=None, also=(), info=()):
         """The objective list: the level's goal as a header, then its steps in order. A step shows once it's the
-        one you're on (ticked off once done, and kept), plus any in also that can be done alongside it. st["stage"]
-        is the step you're on: H's rings and Moocrates' line follow it."""
+        one you're on (ticked off once done, and kept), plus any in also that can be done alongside it: all of it on Tab's
+        page, the end of it in the corner of the screen (ui.in_short). st["stage"] is the step you're on: H's rings and
+        Moocrates' line follow it."""
         cur = next((k for k, (_, d) in enumerate(steps) if not d), len(steps) - 1)
         # -1 marks the goal and the notes (no tick box): not None, which the network's packing drops
         ob = [[f"Goal: {goal}", -1]] + [["  " + t, -1] for t in info]
-        last_done = max((k for k, (_, d) in enumerate(steps) if d and k < cur), default=-1)
         for k, (t, d) in enumerate(steps):
             if k > cur and k not in also and not d:
                 continue
-            if d and k < cur and k != last_done and k not in also:
-                continue                # (just the last one ticked off: the list stays short)
             # a step that's done keeps just its name (the part before the colon): the how-to is behind you
             ob.append([t.split(":")[0] if d and ":" in t else t, bool(d)])
             for nt in (notes or {}).get(k, []):
@@ -4560,16 +4549,16 @@ class Coop:
         outn = sum(1 for pid in players if pid in st["out"])
         gate_ok = bool(st["gate"]) or outn >= n
         lever = (f"The main gate's open for {int(st['open_t'])} s. Go!" if st["gate"] else
-                 f"Open the main gate ({min(int(st['lever_t']), int(L3_LEVER_SECS))}/{int(L3_LEVER_SECS)} s): hold the lever by the "
-                 "yard light, just east of it. It shuts itself again, so have somebody ready")
+                 f"Open the main gate with the lever by the yard light ({min(int(st['lever_t']), int(L3_LEVER_SECS))}/{int(L3_LEVER_SECS)} s): "
+                 "that's just east of the gate. Keep hold of it. It shuts itself again, so have somebody ready")
         over = len(players) - len(inside)
         steps = [("Get one of you over the pasture's east fence, by the water butt: the other braces against it and she goes up "
                   "on her back", bool(st["boost"]) or bool(st["bar"]) or over > 0),
-                 ("Let the other one out: the bar on the pasture gate lifts off from the yard side (E)", bool(out_of_pen)),
+                 ("Let the other one out of the pasture gate: the bar lifts off it from the yard side (E)", bool(out_of_pen)),
                  ("Lay the plank over the cattle grid at the main gate, up north: it's by the hay stack, west of the gate, and it "
                   "takes two to carry", bool(st["laid"])),
-                 ("Put the yard light out: hold down the fuse box on the west wall of the farmhouse, up in the northeast. He'll "
-                  "hear it go", not st["flood"]),
+                 ("Put the yard light out, at the fuse box on the farmhouse's west wall: that's up in the northeast. Hold it down, "
+                  "and he'll hear it go", not st["flood"]),
                  (lever, gate_ok),
                  (f"Everyone out through the main gate ({outn}/{n})", False)]
         ob = self._objective("out the main gate, north", steps,
@@ -5047,7 +5036,6 @@ class Coop:
                 self.cols += self.cshed_leaves
                 g.audio.play("wood_crack", vol=0.6, pos=(-52, 1.5, -12), rng=40)
                 g.audio.play("door_creak", vol=0.8, pitch=0.7, pos=(-52, 1.5, -12), rng=50)
-                g.ui.toast("The cowshed's open. Now the pasture gate.")
             if self.cshed_open:
                 for i, (leaf, a) in enumerate(zip(cs["leaves"], (100.0, -100.0))):
                     leaf.rotation_y += (a - leaf.rotation_y) * min(1.0, dt * 3)
@@ -5074,9 +5062,6 @@ class Coop:
                 w.doors["pasture_gate"].set_open(True)
                 g.audio.play("metal_clang", vol=0.8, pos=(-19.0, 1.2, -35.0), rng=50)
                 g.audio.play("door_creak", vol=0.7, pitch=0.8, pos=(-19.0, 1.2, -35.0), rng=40)
-                if not self.gate_toasted:
-                    self.gate_toasted = True
-                    g.ui.toast("The pasture gate's open. Now the shed.")
             elif not gs.get("gt") and w.doors["pasture_gate"].is_open:
                 # Chuck shut it (or the level restarted): bars down, gate to
                 w.doors["pasture_gate"].set_open(False)
@@ -5118,7 +5103,6 @@ class Coop:
                         self.cutters_ent.rotation = (90, 30, 0)
                 if cb != self.cutters_had:
                     if cb == me:
-                        g.ui.toast("You've got Chuck's wire cutters. Now the south fence by the red ribbon.")
                         g.audio.play("ding", vol=0.6)
                     elif cb is not None and cb >= 0:
                         g.ui.toast("The other cow's got the wire cutters.")
@@ -5144,7 +5128,6 @@ class Coop:
                 self._open_gap("south", L1_CUT[0] - 1.1, L1_CUT[0] + 1.1, 0.0)
                 w.set_wire_patch(True)          # the strands snipped through, ends sprung back off the posts
                 g.audio.play("metal_clang", vol=0.8, pos=(L1_CUT[0], 1.0, L1_CUT[1]), rng=50)
-                g.ui.toast("You're through the wire. Everyone out!")
         elif lv == 1:
             # the feed sacks by the silo: whoever's up there sees Chuck through the house and the barn, so does everyone
             look = bool(gs.get("lk"))
@@ -5167,8 +5150,6 @@ class Coop:
                     self._lay_step(k)
                     self.steps_laid = k + 1
                     g.audio.play("bonk", vol=0.7, pos=(L2_STAIR[0], 0.5, L2_STAIR[1]), rng=40)
-                    if k == len(L2_STEPS) - 1:
-                        g.ui.toast("That's the steps. Hop up and over the broken bit of fence!")
             lost = gs.get("bx", 0)
             if lost != self.last_lost:
                 if lost > self.last_lost:
@@ -5202,7 +5183,6 @@ class Coop:
                     if w.colliders["cattle_grid"].enabled:
                         w.colliders["cattle_grid"].enabled = False
                         g.audio.play("ding", vol=0.6)
-                        g.ui.toast("Plank's down. Everyone out!")
             fl = bool(gs.get("fl", 1))
             if fl != self.flood_on:
                 was = self.flood_on
@@ -5241,7 +5221,7 @@ class Coop:
         if (lv, lines) != getattr(self, "_lines", None):
             self._lines = (lv, lines)
             g.objectives = [{"key": f"c{i}", "text": t, "done": d} for i, (t, d) in enumerate(lines)]
-            g.ui.set_objectives(lines, self.plan() if lines else "")
+            g.ui.set_objectives(lines, coop=True)
         if own is None:         # (the levels with a file of their own see to the corner themselves)
             hint = SOLO_HINT if self.solo else COOP_HINT
             g.ui.set_keys_hint(CARRY_HINT + hint if self.carrying(me) else hint)

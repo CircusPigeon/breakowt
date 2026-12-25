@@ -63,18 +63,17 @@ def main():
           "Level 6: out the main gate before the truck", f"as it starts: the name and the goal ({ui.day_sub.text})")
 
     def tidy(what):
-        """The plan first, then what's done and what's to do, each with its box: one font, one edge, cream for what's
-        still to do and grey for the rest."""
+        """What's done and what's to do, each with its box: one font, one edge, cream for what's still to do and grey for
+        the rest, and not a lot of it (the plan's on Tab's page)."""
         ts = [t for t in ui.obj_texts if t.enabled and t.text]
-        said = [" ".join(t.text.split()) for t in ts]
-        check(said and said[0] == " ".join(coop.LEVELS[3]["plan"].split()), f"{what}: the plan's at the top {said[:1]}")
+        check(sum(t.text.count("\n") + 1 for t in ts) <= 5, f"{what}: it's short {[t.text for t in ts]}")
         todo = [t for t in ts if t.text.startswith("[ ] ")]
         done = [t for t in ts if t.text.startswith("[x] ")]
         check(todo and len(done) <= 1, f"{what}: what's to do, and only the last thing done ({len(todo)}, {len(done)})")
         check(len({round(t.x, 4) for t in ts}) == 1 and len({str(t.font) for t in ts}) == 1 and
               len({round(t.scale_x, 3) for t in ts}) == 1, f"{what}: one font, one size, one edge")
-        check(len({str(t.color) for t in ts}) <= 3 and len({str(t.color) for t in todo}) == 1 and
-              str(ts[0].color) != str(todo[0].color), f"{what}: cream for what's to do, grey for the rest")
+        check(len({str(t.color) for t in ts}) <= 2 and len({str(t.color) for t in todo}) == 1,
+              f"{what}: cream for what's to do, grey for the rest")
         check(ui.obj_box[0] < ui.L + 0.03 + ui.OBJ_W + 0.02 and ui.obj_box[1] > -0.12, f"{what}: it keeps to its corner {ui.obj_box}")
     tidy("as it starts")
     wide = max(t.width * t.scale_x for t in (ui.day_text, ui.day_sub))
@@ -87,8 +86,17 @@ def main():
     check(ui.day_text.enabled and ui.day_sub.enabled, "the name and the goal stay up (Ethan: \"It should still say the level name etc\")")
     tidy("after that")
     later = shown()
-    check(later[0] == full[0] and any("till the truck comes" in t for t in later), f"with the plan, and how long there is {later[1:]}")
+    check(later[0] == full[0] and any("till the truck comes" in t for t in later), f"with the step, and how long there is {later}")
     shot("2_later")
+    # Tab: the plan from start to finish, and how to do the step you're on
+    from uicheck import texts_under
+    g.input("tab")
+    steps(4)
+    words = " ".join(" ".join(t.text for t in texts_under(ui.modal_root)).split())
+    check(" ".join(coop.LEVELS[3]["plan"].split()) in words, "Tab: the whole plan")
+    shot("2b_tab")
+    g.input("tab")
+    steps(4)
 
     r = next(iter(c.remotes.values()))
     o = c.core.other

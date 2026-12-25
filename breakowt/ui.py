@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import re
 import weakref
 
 from PIL import Image, ImageDraw
@@ -85,8 +86,20 @@ PAD = None
 _keyed: dict = {}           # the texts on screen that name a key: id -> a weak reference
 
 
+class Said(str):
+    """Words that have had their keys changed to buttons, so nothing does it to them again: the X button (which is E) isn't
+    the X key. What it's split into is the same."""
+    __slots__ = ()
+
+    def split(self, *how):
+        return [Said(p) for p in str.split(self, *how)]
+
+
 def say(s):
-    return PAD.words(s) if PAD is not None and isinstance(s, str) else s
+    if PAD is None or not isinstance(s, str) or isinstance(s, Said):
+        return s
+    out = PAD.words(s)
+    return Said(out) if out != s else s
 
 
 _GLYPH_W: dict = {}
@@ -138,14 +151,15 @@ def wrap_to(s, width, scale=1.0, font=None):
                 out.append(line[:cut])
                 line = line[cut:]
         out.append(line)
-    return "\n".join(out)
+    return type(s)("\n".join(out))
 
 
 def text_pages(s, width, height, scale=1.0, font=None):
     """Keep the chosen reading size: measure width, then page by the available line height."""
-    lines = wrap_to(s, width, scale, font).split("\n")
+    whole = wrap_to(s, width, scale, font)
+    lines = whole.split("\n")
     per = max(1, int(height / (0.031 * scale)))
-    return ["\n".join(lines[i:i + per]) for i in range(0, len(lines), per)]
+    return [type(whole)("\n".join(lines[i:i + per])) for i in range(0, len(lines), per)]
 
 
 def wrap_str(s, width):
@@ -203,7 +217,7 @@ class WText(Text):
                getattr(self, "_line_height", 1), self.use_tags)
         if sig == getattr(self, "_wt_sig", None) and getattr(self, "raw_text", None) is getattr(self, "_wt_raw", 0):
             return
-        if said != value or (PAD is not None and PAD.names_key(value)):
+        if said != value or (PAD is not None and not isinstance(value, Said) and PAD.names_key(value)):
             self._wt_value = value              # to say again when a controller's picked up or put down
             _keyed[id(self)] = weakref.ref(self)
         elif id(self) in _keyed:
@@ -324,17 +338,27 @@ def to_do(lines):
 
 
 TICKED, UNTICKED = "[x] ", "[ ] "
-PLAN = C(0.87, 0.85, 0.79, 1)       # the plan: grey, but it's three lines over a bright sky, so not very
 
 
-def checklist(lines, plan):
-    """Co-op's list, (text, colour) each: the plan, the last thing that's been done, what's to do now, and any note about it
-    (how long till the truck comes). lines as for to_do, off Coop._objective."""
-    done = [t.strip() for t, d in lines if d is True and not t.startswith(" ")]
-    out = [(plan, PLAN)] if plan else []
-    out += [(TICKED + t, DIM) for t in done[-1:]]
+def checklist(lines):
+    """Co-op's list on Tab's page, (text, colour) each: everything done so far, what's to do now and how, and any note about
+    it (how long till the truck comes). lines as for to_do, off Coop._objective."""
+    out = [(TICKED + t.strip(), DIM) for t, d in lines if d is True and not t.startswith(" ")]
     out += [(UNTICKED + t.strip(), CREAM) for t, d in lines if d is False and not t.startswith(" ")]
     return out + [(t.strip(), DIM) for t, d in lines if d is None and t.startswith(" ")]
+
+
+def in_short(lines):
+    """The same for the corner of the screen: only the last thing done, what's to do now, and one note. A step there is what
+    and where; how to do it comes after the colon, and that's on Tab's page and in H's hint, with the plan (Ethan, of the
+    whole lot in the corner: "you went too far the other direction and added too much text ... move some of it to when you
+    press tab")."""
+    rows = checklist([(t if t.startswith(" ") else t.split(": ")[0], d) for t, d in lines])
+    done = [r for r in rows if r[0].startswith(TICKED)]
+    todo = [r for r in rows if r[0].startswith(UNTICKED)]
+    notes = [r for r in rows if r not in done and r not in todo]
+    # (nor where it was, once it's done)
+    return [(re.sub(r" \(\d+/\d+( s)?\)$", "", t.split(", ")[0]), c) for t, c in done[-1:]] + todo + notes[-1:]
 
 
 def hanging(text, width, scale):
@@ -344,7 +368,8 @@ def hanging(text, width, scale):
         return wrap_to(text, width, scale)
     pad = " " * round(text_width(UNTICKED, scale) / text_width(" ", scale))
     room = width - text_width(UNTICKED, scale)
-    return box + ("\n" + pad).join(wrap_to(text[len(box):], room, scale).split("\n"))
+    kind = type(text)
+    return kind(box + ("\n" + pad).join(wrap_to(kind(text[len(box):]), room, scale).split("\n")))
 
 
 def fit(t, scale, room, font=None):
@@ -386,7 +411,7 @@ class UI:
         self.day_text = txt(self.hud, "", self.L + 0.03, 0.47, 1.35, HEAD, font=fonts.get("title"), heading=True)
         self.day_sub = txt(self.hud, "", self.L + 0.03, 0.425, 0.85, CREAM, heading=True)   # (brass for the name, cream for the rest)
         self.obj_root = Entity(parent=self.hud)
-        self.obj_lines, self.obj_plan = [], None
+        self.obj_lines, self.obj_coop = [], False
         self.obj_texts = [txt(self.obj_root, "", self.L + 0.03, 0.38 - i * 0.034, 0.95, CREAM, heading=True)
                           for i in range(9)]
         self.mk = makeover_ui()
@@ -602,14 +627,14 @@ class UI:
         if getattr(self, "hud_shade", None) is not None:
             self.hud_shade.scale_y = max(0.2, 0.5 - self.obj_box[1] + 0.06)
 
-    def set_objectives(self, lines, plan=None):
+    def set_objectives(self, lines, coop=False):
         """Top left. In the story: what there is to do now, one plain line each (the whole list's in the journal).
-        In co-op, with a plan: what you're all up to, in grey, then the last thing done, ticked, and what's to do now.
+        In co-op: the last thing done, ticked, and what's to do now (the plan and how to do it are on Tab's page).
         One font and two colours, cream for what's still to do and grey for the rest (Ethan: "the [X] for done tasks was
         fine and different grey text was fine, I just didnt like TOO many different fonts / formats")."""
-        self.obj_lines, self.obj_plan = lines, plan
+        self.obj_lines, self.obj_coop = lines, coop
         y, right = 0.38, self.L
-        rows = [(t, CREAM) for t in to_do(lines)] if plan is None else checklist(lines, plan)
+        rows = in_short(lines) if coop else [(t, CREAM) for t in to_do(lines)]
         for i, t in enumerate(self.obj_texts):
             t._wrap_chars = None
             if i < len(rows) and y > -0.05:
@@ -635,6 +660,14 @@ class UI:
         if -w / 2 < right + 0.015 and y - h / 2 < 0.4 and bottom < y + h / 2:
             y = min(y, bottom - h / 2 - 0.005)
         self.bark.y = self.bark_bg.y = y
+
+    def message_over(self, x0, y0, x1, y1):
+        """Whether one of the boxes that come up with something to read (the messages on the right, Chuck's line, the hint) is
+        over any of this bit of the screen."""
+        boxes = [(self.R - 0.03 - w, e.y - h / 2, self.R - 0.03, e.y + h / 2) for e, _, h, w in self.toasts]
+        boxes += [(b.x - b.scale_x / 2, b.y - b.scale_y / 2, b.x + b.scale_x / 2, b.y + b.scale_y / 2)
+                  for b in (self.bark_bg, self.popup_bg) if b.enabled]
+        return any(x0 < b[2] and b[0] < x1 and y0 < b[3] and b[1] < y1 for b in boxes)
 
     def _under_bark(self, top, w, h):
         """Where a toast's top goes: `top`, or under Chuck's line if it's wide enough to run into it."""
@@ -742,7 +775,7 @@ class UI:
         if self.mk:
             # the header's shade and brass rule stayed where the first window put them
             self.hud_shade.x, self.header_rule.x = self.L, self.L + 0.15
-        self.set_objectives(self.obj_lines, self.obj_plan)
+        self.set_objectives(self.obj_lines, self.obj_coop)
         self.stam_bg.x, self.stam.x = self.L + 0.13, self.L + 0.03
         self._tr_layout()
         for t in self.toasts:
@@ -1872,7 +1905,7 @@ class UI:
 
         blocks = [((TICKED if done else "- ") + text.strip(), 0.92, DIM if done else CREAM, None)
                   for text, done in g.objective_lines()] if coop is None else \
-                 [(text, 0.92, col, None) for text, col in checklist(g.objective_lines(), "")]
+                 [(text, 0.92, col, None) for text, col in checklist(g.objective_lines())]
         side = g.side_quest_lines()
         if side:
             blocks.append(("FAVOURS", 0.95, HEAD, None))
@@ -1901,10 +1934,9 @@ class UI:
         if self.map_tex is None:
             self.map_tex = Texture(build_map_image())
         mx = self.R - margin - mw / 2
-        my = 0.05
+        my = body_top - mw * MAP_H / MAP_W / 2          # (its heading's in line with the other two)
         Entity(parent=r, model="quad", texture=self.map_tex, scale=(mw, mw * MAP_H / MAP_W), position=(mx, my))
-        txt(r, "MAP", mx - mw / 2, my + mw * MAP_H / MAP_W / 2 + 0.05, 0.95 * reading, HEAD, font=self.fonts.get("ui"),
-            heading=True)
+        txt(r, "MAP", mx - mw / 2, top, 0.95 * reading, HEAD, font=self.fonts.get("ui"), heading=True)
         # markers
         def to_map(x, z):
             u = (x - MAP_X0) / (MAP_X1 - MAP_X0)
@@ -1912,17 +1944,33 @@ class UI:
             return mx - mw / 2 + u * mw, my - mw * MAP_H / MAP_W / 2 + v * mw * MAP_H / MAP_W
         edge = mx + mw / 2
 
-        def beside(t, px, py, up):
-            """These words next to a dot, on the side of it where there's still map."""
-            w = t.width * t.scale_x
-            t.position = (px + 0.012 if px + 0.012 + w < edge - 0.004 else px - 0.012 - w, py + up, t.z)
+        taken = []                      # what there is on the map to run into: its own labels, then the markers and theirs
+        for x0, x1, z0, z1 in map_labels()[1].values():
+            (ax, ay), (bx, by) = to_map(x0, z0), to_map(x1, z1)
+            taken.append((ax, ay, bx, by))
+
+        def beside(t, px, py, up, others=()):
+            """These words next to a dot, on the side of it where there's still map, and the least to run into (others: boxes
+            that aren't in taken, because they move about). Where they went: left, bottom, right, top."""
+            w, h = t.width * t.scale_x, 0.031 * t.scale_y * 0.8
+            best = None
+            for x, y in ((px + 0.012, py + up), (px - 0.012 - w, py + up), (px - w / 2, py + 0.012 + h), (px - w / 2, py - 0.012)):
+                box = (x, y - h, x + w, y)
+                off = max(0.0, box[2] - (edge - 0.004)) + max(0.0, edge - mw + 0.004 - box[0])
+                bad = off * 10 + sum(max(0.0, min(box[2], b[2]) - max(box[0], b[0])) * max(0.0, min(box[3], b[3]) - max(box[1], b[1]))
+                                     for b in (*taken, *others)) * 100
+                if best is None or bad < best[0] - 1e-6:
+                    best = (bad, x, y, box)
+            t.position = (best[1], best[2], t.z)
+            return best[3]
         hide_col = C(0.45, 0.8, 0.4, 1)
-        for (x, z, label) in g.map_markers():
-            px, py = to_map(x, z)
+        marks = [(*to_map(x, z), label) for x, z, label in g.map_markers()]
+        taken += [(px - 0.007, py - 0.007, px + 0.007, py + 0.007) for px, py, _ in marks]
+        for px, py, label in marks:
             Entity(parent=r, model=Quad(radius=0.5), color=BRASS if label != "hide" else hide_col,
                    scale=0.014 if label != "hide" else 0.011, position=(px, py, -0.01))
             if label != "hide":
-                beside(txt(r, label, 0, 0, 0.7, BRASS), px, py, 0.01)
+                taken.append(beside(txt(r, label, 0, 0, 0.7, BRASS), px, py, 0.01))
         map_bottom = my - mw * MAP_H / MAP_W / 2
         if g.flags.get("star_chart"):
             txt(r, "green: hiding spots", mx - mw / 2, map_bottom - 0.02, 0.72, hide_col)
@@ -1951,6 +1999,7 @@ class UI:
         for k in [k for k in dots if k not in {w[0] for w in who}]:
             for e in dots.pop(k):
                 destroy(e)
+        near = [(px - 0.012, py - 0.012, px + 0.012, py + 0.012) for px, py in (to_map(w[1], w[2]) for w in who)]
         for name, x, z, yaw, col in who:
             if name not in dots:
                 # an arrowhead, the way she's facing
@@ -1961,7 +2010,7 @@ class UI:
             dot, label = dots[name]
             px, py = to_map(x, z)
             dot.position, dot.rotation_z = (px, py, -0.02), yaw
-            beside(label, px, py, -0.012)
+            near.append(beside(label, px, py, -0.012, near))
 
     def _journal_page(self, delta):
         st = self._modal_state
@@ -2054,6 +2103,20 @@ MAP_W = 600
 MAP_H = int(MAP_W * (MAP_Z1 - MAP_Z0) / (MAP_X1 - MAP_X0))
 
 
+def map_labels():
+    """The words on the map itself: the font, and each one's box (x0, x1, z0, z1). ui.show_journal keeps the markers' off them."""
+    from . import world as W
+    f = texgen.font(texgen.BOLD, 17)
+    k = (MAP_X1 - MAP_X0) / MAP_W                   # metres to a dot of the picture
+    out = {}
+    for label, (x, z) in [("Cowshed", (-52, -4)), ("Pasture", (-64, -26)), ("Shed", (-8, -30)), ("Barn", (22, 2)),
+                          ("Coop", W.coop_at(43, -38)), ("House", (56, 39)), ("Processing", (66, -55)), ("Silo", (42, 14)),
+                          ("Main gate", (0, 89)), ("Pond", (-45, -60)), ("Oak", (-50, -41))]:
+        w = f.getlength(label) * k
+        out[label] = (x - w / 2, x + w / 2, z - 9 * k, z + 9 * k)
+    return f, out
+
+
 def build_map_image():
     from . import world as W
     img = Image.new("RGB", (MAP_W, MAP_H), (120, 165, 85))
@@ -2088,11 +2151,7 @@ def build_map_image():
     d.ellipse([a[0], a[1], b[0], b[1]], fill=(50, 110, 40))
     rect(W.FARM, None, (90, 60, 30), 3)
     rect((-4.3, 4.3, 80.6, 84.4), (60, 60, 60))
-    f = texgen.font(texgen.BOLD, 14)
-    for label, (x, z) in [("Cowshed", (-52, -4)), ("Pasture", (-60, -45)), ("Shed", (-8, -30)), ("Barn", (22, 2)),
-                          ("Coop", W.coop_at(43, -38)), ("House", (56, 39)), ("Processing", (66, -41)), ("Silo", (42, 14)),
-                          ("Main gate", (0, 89)), ("Pond", (-45, -60)), ("Oak", (-50, -41))]:
-        px, py = P(x, z)
-        bb = d.textbbox((0, 0), label, font=f)
-        d.text((px - (bb[2] - bb[0]) / 2, py - 7), label, font=f, fill=(20, 20, 20))
+    f, labels = map_labels()
+    for label, (x0, x1, z0, z1) in labels.items():
+        d.text(P((x0 + x1) / 2, (z0 + z1) / 2), label, font=f, fill=(20, 20, 20), anchor="mm")
     return img

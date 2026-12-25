@@ -162,6 +162,21 @@ class PadTest(unittest.TestCase):
 
 
 class WordsTest(unittest.TestCase):
+    def test_nothing_is_said_twice(self):
+        """E is the X button, and X is a key too (it swaps cows)."""
+        from breakowt import ui
+        p = Pad(Pretend())
+        p.active = True
+        was, ui.PAD = ui.PAD, p
+        try:
+            for s, want in (("[E] Talk to Moocrates", "[X] Talk to Moocrates"), ("[X] swap cows", "[Right stick click] swap cows")):
+                once = ui.say(s)
+                self.assertEqual(once, want)
+                self.assertEqual(ui.say(once), want)
+                self.assertEqual([ui.say(w) for w in once.split("\n")], [want])
+        finally:
+            ui.PAD = was
+
     def test_said_its_own_way(self):
         p = held()
         self.assertEqual(p.words("[E] Talk to Moocrates"), "[X] Talk to Moocrates")

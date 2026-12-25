@@ -138,6 +138,8 @@ def main():
     g.story.start(0)
     harness.step(app, 20)
     for k, d in w.doors.items():
+        if k == "hen_door":                 # (it's a hatch: hens only, and it's off the ground)
+            continue
         look_at(k, d.pivot, d.col, d.leaf, d.leaf.y0, lambda o, d=d: (d.set_open(o, instant=True), d.update(0.0)))
         # Chuck's way from one side to the other
         cx, cz = d.center()
@@ -236,6 +238,7 @@ def main():
         lf.rotation_y = (100.0, -100.0)[i] if o else 0.0
         shed_leaves[i].turn(lf.rotation_y, 1 - 2 * i)
         cols[i].enabled = not o
+    c.cshed["bolt"].x = coop.BOLT_DRAWN     # (they don't open till it's back)
     ph.remove(c.cshed_col)
     cols = [ph.add_box(-58.0, -52.0, -12.3, -11.9, 0.0, 3.4), ph.add_box(-52.0, -46.0, -12.3, -11.9, 0.0, 3.4)]
     shed_leaves = [ph.add_leaf(hx, -12.1, 5.95, 0.0, 3.4) for hx in (-58.0, -46.0)]

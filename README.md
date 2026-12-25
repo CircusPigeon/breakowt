@@ -90,6 +90,9 @@ last checkpoint, quit). Press **H** any time you're stuck for a hint.
 | 1-9, 0 / scroll wheel | D-pad left / right | pick an item: everything you carry is on the bar (press its number again to put it away) |
 | Tab or J | View | journal, inventory and map |
 | H | D-pad up | hint |
+| T (co-op) | LB | point at something for the others to see |
+| G (co-op) | LT | put down what you're carrying, for somebody else to pick up |
+| X, F, N (co-op, both cows yours) | click the right stick, D-pad down, LB | swap cows, have the other one follow or stay, have her moo |
 | Esc | Menu | pause |
 | F11 |  | fullscreen on/off |
 | F12 |  | screenshot |

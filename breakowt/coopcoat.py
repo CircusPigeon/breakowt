@@ -466,7 +466,7 @@ class CoatLevel(OwnLevel):
                  ("Everyone into the coat, and out of the front door: the one underneath walks, and the one on top stamps which way",
                   away or opened),
                  ("Go and see Dale at the main gate, west to the drive and then north: nobody's ever seen Chuck hurry", st["dale"] > 0),
-                 (f"Answer Dale's questions ({st['qi']}/{ASKED}): the answers are all on the note inside the coat", opened),
+                 (f"Answer Dale's questions off the note in the coat ({st['qi']}/{ASKED}): only the top one can hear him, and only the others can read", opened),
                  (f"Everyone out through the main gate ({outn}/{n})", False)]
         return c._objective("out the main gate, as Chuck", steps), opened and outn == n
 
