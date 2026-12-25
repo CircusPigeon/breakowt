@@ -44,15 +44,17 @@ vec3 bright(vec2 p) {
 vec3 grade(vec3 c, vec2 uv) {
     if (u_grade <= 0.0) return c;
     if (u_bloom > 0.0) {
-        // a soft glow around the brightest things (sky, sunlit hay, lamps): 12 taps on two rings
+        // a soft glow around the brightest things (sky, sunlit hay, lamps): 16 taps on a spiral, fainter further out. (On two
+        // rings of six, a "Moo?" in the air had copies of itself all round it: anything thin did.)
         vec2 px = 1.0 / vec2(textureSize(u_scene, 0));
         vec3 b = vec3(0.0);
-        for (int i = 0; i < 6; i++) {
-            float a = float(i) * 1.0472;
-            vec2 o = vec2(cos(a), sin(a));
-            b += bright(uv + o * px * 5.0) + bright(uv + o.yx * vec2(1.0, -1.0) * px * 13.0) * 0.7;
+        float w = 0.0;
+        for (int i = 0; i < 16; i++) {
+            float r2 = 12.25 * (float(i) + 0.5), a = float(i) * 2.39996, k = exp(-r2 / 81.0);
+            b += bright(uv + vec2(cos(a), sin(a)) * sqrt(r2) * px) * k;
+            w += k;
         }
-        c += b / 10.2 * 0.4 * u_bloom;
+        c += b / w * 0.4 * u_bloom;
     }
     float l = dot(c, LUMA);
     c = max(mix(vec3(l), c, 1.0 + 0.14 * u_grade), 0.0);
@@ -104,7 +106,7 @@ void main() {
 
 # Drawn at the window's own resolution when the scene is drawn smaller (see PostFX.SPLIT_BELOW): FXAA, the grade
 # and the glow have already been done once per scene pixel, so per screen pixel all that's left is the stretch and
-# a light sharpen (5 taps instead of the ~21 of the full pass).
+# a light sharpen (5 taps instead of the ~25 of the full pass).
 UP_FRAG = """
 #version 140
 uniform sampler2D u_mid;
@@ -160,7 +162,7 @@ class PostFX:
     then renders straight to the window as before.
 
     When the scene is drawn well below the window's size (Low and Medium on a high-DPI screen: Low draws 720 lines
-    on a 1920-line laptop panel), the heavy part of the pass (FXAA, grade, glow: ~21 texture reads a pixel) runs
+    on a 1920-line laptop panel), the heavy part of the pass (FXAA, grade, glow: ~25 texture reads a pixel) runs
     once per *scene* pixel into a buffer of the scene's size, and only a cheap stretch-and-sharpen runs per window
     pixel. Done per window pixel, as it was, that pass cost more than drawing the whole farm on Low."""
 

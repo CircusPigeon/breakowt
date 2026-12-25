@@ -104,6 +104,25 @@ def _steps(out, say):
         frames(3, draw=True)
         screenshot(str(out / f"{name}.png"))
         say(name)
+        words_fit(name)
+
+    def words_fit(name):
+        """No words off the edge of the screen, in the fonts this computer has. (On a Mac "Level cleared!" went off both.)"""
+        from ursina import camera, window
+        A, over = window.aspect_ratio, []
+
+        def look(e):
+            for c in e.children:
+                if not getattr(c, "enabled", True):
+                    continue
+                if isinstance(c, Text) and c.text.strip() and c.color.a > 0.02:
+                    b = c.getTightBounds(camera.ui)
+                    if b and (b[0].x < -A / 2 - 0.002 or b[1].x > A / 2 + 0.002 or b[0].y < -0.502 or b[1].y > 0.502):
+                        over.append(c.text)
+                look(c)
+        look(camera.ui)
+        if over:
+            raise RuntimeError(f"{name}: words off the edge of the screen: {over}")
 
     def menu_shows():
         """The title's buttons are where they should be, with words on them. (A Mac once drew the farm and no menu,
@@ -162,3 +181,17 @@ def _steps(out, say):
     coop.begin(g, "solo", level=0)
     frames(240)
     picture("coop")
+    # the screens with the most words on, and the biggest
+    g.input("tab")
+    frames(4)
+    picture("coop_map")
+    g.input("tab")
+    frames(4)
+    for big, small in [("Level cleared!", "Next: " + max((lv["name"] for lv in coop.LEVELS), key=len))] + \
+            [(lv["name"], lv["sub"]) for lv in coop.LEVELS]:
+        g.ui.title_card(big, small, 1.0)
+        frames(1, draw=True)
+        words_fit(big)
+        if big == "Level cleared!":
+            picture("cleared")
+    g.ui.title_card("", "", 0.0)

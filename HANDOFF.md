@@ -75,6 +75,10 @@ shit like what Ive told you today." So every place, prop and story scene was pho
   - Birds: folded wings, legs and eyes (their wings were held out like planks), on the wire and the roofs, not in them.
   - A message stays off the answers to a question; a cow's new moo replaces her last, and none are left when a scene starts.
   - Level 5's open gate is said once, with the seconds left in the corner.
+  - Tab in co-op listed the story's favours; it doesn't. The glow (Macs, and PCs with post effects) made eight ghosts of a
+    "Moo?": it's a spiral of taps now, and moos aren't quite so white. The title's line is as long as the words under it.
+  - `--selftest` fails if any words are off the screen, and tries co-op's Tab page and every level's card, so the Mac
+    workflow checks its own fonts.
 - `v1.3` (Ethan said yes on Dec 25) goes out from that commit. It can't play with 1.2 (PROTOCOL 4).
 
 ### Round of Dec 23 (branch `coop-moodals-pad`, merged to main: "Push and merge everything when you are done"): two new co-op levels, a controller, Mac fonts

@@ -501,6 +501,17 @@ def main():
                          extra=[("compass", cb)], skip=(ui.compass,))
     ui.clover_text.enabled = False
     ui.set_counter("")
+    # Tab's page, with a favour still going in the story: that's nothing to do with co-op
+    quest = next(iter(g.side_quests.values()))
+    was, quest["state"] = quest["state"], "active"
+    ui.open_journal(g)
+    steps(2)
+    page = [t.text for t in texts_under(ui.modal_root)]
+    check(not any("FAVOURS" in t or quest["text"][:20] in t for t in page), "co-op: Tab's page leaves out the story's favours")
+    layout_check("co-op Tab page", [ui.modal_root])
+    ui.close_modal()
+    quest["state"] = was
+    steps(2)
 
     def co_state():
         p = g.player

@@ -45,7 +45,7 @@ class Bubble:
 
     def __init__(self, parent, text, y=2.35, col=None, life=2.0):
         self.ent = Text(text, parent=parent, position=(0, y, 0), origin=(0, 0), scale=22, billboard=True,
-                        color=col or color.rgba(1, 1, 0.95, 1))
+                        color=col or color.rgba(0.88, 0.875, 0.82, 1))      # (not so white that it glows: see postfx)
         self.ent.hide(SHADOW_MASK)
         self.y = y
         self.life = life

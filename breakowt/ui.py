@@ -1909,8 +1909,9 @@ class UI:
         blocks = [((TICKED if done else "- ") + text.strip(), 0.92, DIM if done else CREAM, None)
                   for text, done in g.objective_lines()] if coop is None else \
                  [(text, 0.92, col, None) for text, col in checklist(g.objective_lines())]
-        side = g.side_quest_lines()
+        side = g.side_quest_lines() if coop is None else []        # (the story's, and nothing to do with this)
         if side:
+            blocks.append((" ", 0.4, DIM, None))
             blocks.append(("FAVOURS", 0.95, HEAD, None))
             blocks.extend((("[x] " if state == "done" else "- ") + text, 0.92,
                            GREEN if state == "done" else CREAM, None) for text, state in side)

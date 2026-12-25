@@ -534,9 +534,6 @@ class Story(DayScripts):
                  origin=(-0.5, 0))
         if g.fonts.get("title"):
             t.font = g.fonts["title"]
-        if mk:
-            Entity(parent=r, model="quad", color=C(0.99, 0.96, 0.9, 0.6), scale=(0.44, 0.003),
-                   x=-A / 2 + 0.09 + 0.22, y=0.285)
         # the subtitle in brass, in the title's own face (it was the body font; Ethan wanted another font, still yellow).
         # A plain Text with its shadow copy drawn first, as BREAKOWT is: a heading's shadow child draws over this font
         sub_sh = Text("SEVEN DAYS TO STEAK", parent=r, x=-A / 2 + 0.09 + 0.003, y=0.25 - 0.004, scale=1.45,
@@ -544,6 +541,10 @@ class Story(DayScripts):
         sub = Text("SEVEN DAYS TO STEAK", parent=r, x=-A / 2 + 0.09, y=0.25, scale=1.45, color=BRASS, origin=(-0.5, 0))
         if g.fonts.get("title"):
             sub_sh.font = sub.font = g.fonts["title"]
+        if mk:                          # a line over it, as long as it is in whichever font this computer has
+            b = sub.getTightBounds(r)
+            Entity(parent=r, model="quad", color=C(0.99, 0.96, 0.9, 0.6), scale=(b[1].x - b[0].x, 0.003),
+                   x=(b[0].x + b[1].x) / 2, y=0.285)
         opts = []
         save = g.load_save()
         if not save_has_progress(save):
