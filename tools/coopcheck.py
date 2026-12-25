@@ -1371,9 +1371,9 @@ class Pace:
 def player(role, shots, size, fps):
     global FPS, DT
     FPS, DT = fps, 1.0 / fps
+    os.environ["BREAKOWT_SAVE_DIR"] = tempfile.mkdtemp(prefix=f"coop_{role}_")      # (before breakowt's imported)
     import harness
     from breakowt import coop, netproto
-    os.environ["BREAKOWT_SAVE_DIR"] = tempfile.mkdtemp(prefix=f"coop_{role}_")
     app, g = harness.boot(size=size, fps=fps)
     if size[1] < 600:
         g.apply_quality("low")

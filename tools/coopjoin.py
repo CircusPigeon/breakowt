@@ -124,6 +124,7 @@ def chuck_drawn(app, g, harness, save=None):
     return frac > 0.01, f"{frac * 100:.1f}% of the screen is Chuck"
 
 
+os.environ["BREAKOWT_SAVE_DIR"] = tempfile.mkdtemp(prefix="coopjoin_")      # (each copy's own, before breakowt's imported)
 from breakowt import coopshare  # noqa: E402
 
 
@@ -182,7 +183,6 @@ def harness_steps(app, n):
 def player(role, lv, tmp, shots, size):
     import harness
     from breakowt import coop
-    os.environ["BREAKOWT_SAVE_DIR"] = tempfile.mkdtemp(prefix=f"coopjoin_{role}_")
     app, g = harness.boot(size=size, fps=30)
     g.apply_quality("low")
     g.story.start(0)

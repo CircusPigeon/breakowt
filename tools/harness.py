@@ -36,6 +36,9 @@ def boot(size=(1280, 720), fps=30):
     from panda3d.core import ClockObject
     from ursina import Text, application
     from breakowt.engine import assets
+    # the folder's settled when the game's first imported: a test that chose its own after that played in the player's
+    if assets.SAVE_DIR != Path(os.environ["BREAKOWT_SAVE_DIR"]):
+        raise SystemExit(f"this test would save into {assets.SAVE_DIR}: set BREAKOWT_SAVE_DIR before importing breakowt")
     clock = ClockObject.getGlobalClock()
     clock.setMode(ClockObject.MNonRealTime)
     clock.setFrameRate(fps)
@@ -52,6 +55,8 @@ def boot(size=(1280, 720), fps=30):
     if not os.environ.get("BREAKOWT_TEST_SOUND"):
         g.audio.volumes["master"] = 0.0
         application.base.disableAllAudio()
+    # say it: a stored "no" once had every test here running without shadows for two days, and nobody noticed
+    print(f"[harness] shadows {gpuprobe.cached('shadows')}, post effects {gpuprobe.cached('postfx')}", flush=True)
     return app, g
 
 

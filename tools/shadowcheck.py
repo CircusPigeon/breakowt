@@ -4,8 +4,8 @@
 
 The shadow pass draws everything with one little shader (DEPTH_VERT), and Panda3D stops the game if a thing it's drawing hasn't
 got one of the inputs that names. The farm's own shader brings them; anything else has to be kept out of it (no_shadow). The
-machine this was written on can't draw shadows, so the fireflies crashed every other computer and nobody here saw it: this
-looks at the scene itself, and needs no shadows to do it. Exit status 1 on any failure."""
+fireflies weren't, and the tests were running with shadows off, so nobody saw it: this looks at the scene itself, and needs
+no shadows to do it. Exit status 1 on any failure."""
 from __future__ import annotations
 
 import os

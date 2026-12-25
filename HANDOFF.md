@@ -68,9 +68,15 @@ shit like what Ive told you today." So every place, prop and story scene was pho
 - **A last look before 1.3** (branch `last-looks`), every day and level photographed as it's played:
   - **It crashed on any computer that draws real shadows**, at the first dark: the fireflies (now sprites with Ursina's own
     shader) went into the sun's shadow pass, whose shader reads `u_sway`, and Panda3D stops on a missing input. Only the Mac
-    self-test saw it, since this laptop can't draw shadows. The whole scene now has those inputs (`shading.DEPTH_DEFAULTS`),
+    self-test saw it: the tests here ran without shadows (next line). The whole scene now has those inputs (`shading.DEPTH_DEFAULTS`),
     fireflies stay out of the pass, and `tools/shadowcheck.py` looks for the next one without needing shadows. **Never
     publish before the full Mac workflow has passed on the very commit.**
+  - **This laptop does draw shadows and post effects.** The home folder the tests used had a stored "no" in its `gpu.json`, so
+    two days of checks and pictures were of a plainer game than Ethan's. `harness.boot` prints which it is: look for
+    `shadows True, post effects True`, and delete that `gpu.json` if not. Everything's been looked at again with them on.
+  - `coopcheck` and `coopjoin` chose their save folder after the game was imported, so the bots' scores went into the player's
+    own `moodals.json`. Fixed, and `harness.boot` stops a test that would save there.
+  - The plank pile in the yard stands on the ground; the roofs' white trim no longer shows as a dotted line.
   - The pickups drive (`lorry.Ride`): Dale's and Chuck's used to slide and spin round. Chuck's is solid where he leaves it.
   - Birds: folded wings, legs and eyes (their wings were held out like planks), on the wire and the roofs, not in them.
   - A message stays off the answers to a question; a cow's new moo replaces her last, and none are left when a scene starts.

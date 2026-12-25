@@ -862,9 +862,13 @@ class World:
                         p = C + R @ np.array((ex * (w / 2 + 0.03), 0.05, 0.0))
                         self.mb(trim).box(tuple(p), (0.06, thick + 0.2, L + 0.04), color=trim_color,
                                           rot=(s * ang, 0, 0), uv_density=0.6)
-                    p = C + R @ np.array((0.0, 0.05, -er * (L / 2 + 0.03)))    # fascia along the eave
-                    self.mb(trim).box(tuple(p), (w + 0.12, thick + 0.2, 0.06), color=trim_color,
+                    # the fascia along the eave, its top edge under a strip of the roof itself (it stood up past the
+                    # sheet: a white line in the sun too thin to draw, so it came out as dots)
+                    p = C + R @ np.array((0.0, -0.08, -er * (L / 2 + 0.03)))
+                    self.mb(trim).box(tuple(p), (w + 0.12, thick + 0.12, 0.06), color=trim_color,
                                       rot=(s * ang, 0, 0), uv_density=0.6)
+                    p = C + R @ np.array((0.0, thick / 2 + 0.01, -er * (L / 2 - 0.02)))
+                    self.mb(texname).box(tuple(p), (w - 0.01, 0.05, 0.22), color=color, rot=(s * ang, 0, 0), uv_density=0.4)
                 if cap:
                     # lies on the sheet (1 cm proud, never flush) and meets the other side's strip at the ridge
                     p = C + R @ np.array((0.0, thick / 2 + 0.035, er * (L / 2 - 0.2)))
@@ -3073,9 +3077,16 @@ class World:
         self.add_ia("mailbox", (6, 1.3, 88.5), 0.4, "Mailbox")
 
     def build_yard_props(self):
-        # woodpile / planks
-        for k in range(5):
-            self.mb("wood").box((-8, 0.1 + k * 0.1, -40 + (k % 2) * 0.1), (0.3 + k * 0.05, 0.08, 2.4), rot=(0, 90, 0), uv_density=1)
+        # a pile of planks, three to a layer, on two bearers (it was five planks 6 cm off the ground: with shadows on, it hovered)
+        for bx in (-8.8, -7.2):
+            self.mb("wood_dark").box((bx, 0.02, -40), (0.1, 0.08, 0.78), uv_rect=(0.03, 0, 0.22, 1))
+        for k in range(4):
+            for j in range(3 if k < 3 else 2):
+                n = k * 3 + j
+                # (each in the grain of one board of the picture: a plank with seams across it looked like a row of bricks)
+                self.mb("wood").box((-8 + (n * 37 % 11 - 5) * 0.018, 0.089 + k * 0.06, -40.25 + j * 0.25 + (n * 23 % 7 - 3) * 0.004),
+                                    (0.22, 0.06, 2.4 - (n % 4) * 0.05), rot=(0, 90 + (n * 29 % 9 - 4) * 0.35, 0),
+                                    color=(0.88 + n % 3 * 0.06,) * 3 + (1,), uv_rect=(n % 4 / 4 + 0.03, 0, n % 4 / 4 + 0.22, 1))
         self.phys.add_box_c(-8, -40, 2.6, 1.0, 0, 0.6)
         self.add_ia("woodpile", (-8, 0.5, -40), 1.2, "Lumber pile")
         # windmill
