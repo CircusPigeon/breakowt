@@ -732,7 +732,7 @@ def s_coop_button(d, clip, n):
     k.place("me", cx + 0.9, cz + 0.7, yaw=210.0)
     k.run(0.8)
     k.cinematic()
-    k.c.rings_t = 99.0      # the green rings (H): the button she's standing on, and where the other one cuts
+    k.c.rings_t = 99.0      # the yellow rings (H): the button she's standing on, and where the other one cuts
     brk_x, brk_z = coop.L1_BREAKER
     cam = free_cam(d, [(0.0, (brk_x - 2.9, 1.7, brk_z + 3.5), (brk_x + 0.1, 0.9, brk_z + 0.4)),
                        (n * DT, (brk_x - 2.6, 1.65, brk_z + 3.2), (brk_x + 0.1, 0.9, brk_z + 0.4))])

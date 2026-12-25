@@ -302,7 +302,7 @@ Done on this branch (see the commits and the subsections below):
   saw it standing open). The wire cutters were inside the generator; they hang on a pegboard on the shed's back
   wall, E takes them, the carrier sees them in her mouth. The cut step says the fence is electric and one cow
   stands on the breaker button while the other cuts.
-- Moocrates talks and the green rings show only when asked (H, or E next to him); a 60 s "stuck" timer used
+- Moocrates talks and the yellow rings show only when asked (H, or E next to him); a 60 s "stuck" timer used
   to do both unasked. Level-start lines stay. The "Stuck? Stand by Moocrates" text was removed last round;
   stepcheck fails if it ever shows.
 - Online: a guest's E (bales, cutters, the level 3 bar) used to be dropped by netproto.clean_state; fixed.
@@ -407,7 +407,7 @@ Playtest round (Dec 20, Ethan's notes):
 - Yellow text: the yellow (brass) stays yellow everywhere it was (title subtitle, day and level cards, headings),
   but always in the title's face, never the sans. The loading screen's "SEVEN DAYS TO STEAK" was still in the sans.
   uicheck now fails any yellow text on screen that isn't in the title font (and checks the loading screen).
-- Hints (co-op): H or a word with Moocrates gives the step you're on only: its green rings go when that step's
+- Hints (co-op): H or a word with Moocrates gives the step you're on only: its yellow rings (the marker's yellow) go when that step's
   done (they used to carry on to the next steps). Moocrates' opening line is the first step only. The yellow
   marker over the step stays; the yellow arrows at the screen's edges are gone. stepcheck checks the rings go.
 - Top-left list (co-op): short lines with compass directions ("Cut the south fence by the red ribbon (3/10 s)");

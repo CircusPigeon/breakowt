@@ -37,7 +37,7 @@ def check(ok, what):
 
 def main():
     app, g = harness.boot(size=(1280, 720), fps=30)
-    from breakowt import coop, netproto
+    from breakowt import coop, marker, netproto
     # every game block the host would send a guest, measured as it'd go on the wire: it has to fit in its packet
     # (a block that's too big isn't sent at all, so the guest's game would freeze) and no text may be cut short
     wire = {"max": 0, "at": "", "big": 0, "cut": set(), "tmax": 0, "tbig": 0}
@@ -98,7 +98,7 @@ def main():
     wait_play()
     c = g.coop
     p = g.player
-    # Moocrates and his green rings only when asked: H, or E next to him (the level's opening line is the one
+    # Moocrates and his yellow rings only when asked: H, or E next to him (the level's opening line is the one
     # thing he says unasked). Watched every frame for the whole run.
     unasked = {"says": [], "rings": 0, "asked_t": -99.0}
     real_input, real_says, real_update = c.input, c._friend_says, c.update
@@ -208,6 +208,8 @@ def main():
         run(0.5)
         got = sorted(s[4] for s in c._spots(c.gs))
         check(got == sorted(want_labels), f"L{lv + 1} {label}: H shows only {sorted(want_labels)} (got {got})")
+        tints = {tuple(round(v, 2) for v in tuple(e.ring.color)[:3]) for e in c.spot_ents}
+        check(tints == {marker.YELLOW}, f"L{lv + 1} {label}: they're the marker's yellow {tints}")
         line = getattr(g.ui, "popup", None)
         check(line is not None and "Moocrates" in (line.text or ""), f"L{lv + 1} {label}: Moocrates' line shows")
         shot(f"L{lv + 1}_{label}")
@@ -738,7 +740,7 @@ def main():
             f()
     check(not unasked["says"], "Moocrates only talks when asked (H, or E by him), apart from each level's opening line"
           + "".join(f"\n         unasked: {s}" for s in unasked["says"][:5]))
-    check(unasked["rings"] == 0, f"no green ring without H ({unasked['rings']} frames with one)")
+    check(unasked["rings"] == 0, f"no ring without H ({unasked['rings']} frames with one)")
     print(f"  (largest game block: {wire['max']} bytes, at {wire['at']}; the limit is {netproto.MAX_GAME_BYTES})")
     print(f"  (largest text block: {wire['tmax']} bytes; the limit is {netproto.MAX_TEXT_BYTES})")
     check(corner and not any("\n" in t for t in corner), f"the corner of the screen: a step's one line, as the story's are "

@@ -34,6 +34,7 @@ from .cooplevel import OUT_OF_SIGHT
 from .cooptruck import BY_OAK as _BY_OAK, L4_IN, L4_OUT, PLANT_BACK, PLANT_LAMP       # (the checks ask for them here)
 from .interact import Interactable
 from .items import ITEMS, the
+from .marker import YELLOW as MARK_YELLOW
 from .engine.meshbuilder import MeshBuilder
 from .engine.shading import SHADOW_MASK
 from .npc import Walker, ang_diff
@@ -1126,9 +1127,9 @@ for _own in OWN.values():
 CHUCK_LINE_KEYS = sorted(CHUCK_LINES)
 THROWN = ("rock", "tincan", "rubber_chicken", "cowbell", "boot", "shoes", "egg", "bottle")    # how long Chuck looks about where each happened
 RINGS_SECS, RINGS_FADE = 25.0, 3.0     # how long the standing-spot rings show after a hint, and their fade out
-PLATE_GREEN = (0.35, 1.0, 0.45)
+PLATE_TINT = MARK_YELLOW        # the circles H shows match the yellow marker over the place (Ethan)
 # How close a cow has to be to a spot for it to count (host and the line under the crosshair alike). These are
-# wider than the green rings H shows, on purpose: the ring marks where to go, and a cow standing roughly there
+# wider than the rings H shows, on purpose: the ring marks where to go, and a cow standing roughly there
 # counts without having to line herself up on it.
 ACT_R = {"doors": 1.7, "hook": 2.0, "shed": 1.7, "breaker": 1.7, "hens": 2.0, "cut": 2.0, "cutters": 1.7,
          "push": 2.1, "brace": 1.5, "boost": 1.5, "bar": 1.8, "fuse": 1.6, "lever": 1.9}
@@ -1142,7 +1143,7 @@ def at_pasture_gate(x, z):
 
 
 def make_plate(x, z, r=1.5, label=""):
-    """Where a cow has to stand: a glowing green ring on the ground with a faint fill (a marker, not a thing in
+    """Where a cow has to stand: a glowing yellow ring on the ground with a faint fill (a marker, not a thing in
     the world). It breathes gently while it's empty and burns steady while a cow's standing in it."""
     from panda3d.core import TransparencyAttrib
     import numpy as np
@@ -1169,12 +1170,12 @@ def make_plate(x, z, r=1.5, label=""):
     ring.setBin("transparent", 0)
     ring.setTwoSided(True)
     ring.hide(SHADOW_MASK)
-    ring.color = color.rgba(*PLATE_GREEN, 0.7)
+    ring.color = color.rgba(*PLATE_TINT, 0.7)
     e.ring = ring
     e.r = r
     e.label = _label(e, label, 1.4, scale=6) if label else None
     if e.label is not None:
-        e.label.color = color.rgba(0.85, 1.0, 0.88, 0.9)
+        e.label.color = color.rgba(1.0, 0.94, 0.78, 0.9)
     e.no_glow = True
     return e
 
@@ -1996,7 +1997,7 @@ class Coop:
 
     def _plant_lights(self, on):
         """The last level's inside: the sign over the back door, and the room's own lamps, turned down. With neither,
-        all you could see in there was the green rings."""
+        all you could see in there was the rings on the floor."""
         env, w = self.g.env, self.g.world
         env.set_lamp("coop_exit", (75.0, 2.5, PLANT_BACK) if on else None, 9.0, (1.0, 0.72, 0.6), 0.9)
         for k in PLANT_LAMPS:
@@ -3113,9 +3114,9 @@ class Coop:
         show = min(1.0, self.rings_t / RINGS_FADE)
         for e in self.spot_ents:
             on = math.hypot(e.x - p.x, e.z - p.z) < e.r + 0.6 and abs(p.y - e.y) < 1.2
-            a = show * (1.0 if on else 0.5 + 0.2 * math.sin(self.t * 3.0 + e.x))
+            a = show * (1.0 if on else 0.65 + 0.17 * math.sin(self.t * 3.0 + e.x))
             e.ring.enabled = a > 0.01 and not quiet
-            e.ring.color = color.rgba(*PLATE_GREEN, a)
+            e.ring.color = color.rgba(*PLATE_TINT, a)
             if e.label is not None:
                 e.label.enabled = show > 0.05 and not quiet and 3.2 < math.hypot(e.x - p.x, e.z - p.z) < 14.0
         for pl in self.plates:      # the plates' own rings: H's rings stand in for them now
