@@ -1565,8 +1565,9 @@ class World:
                         end_in="wood_dark", inner=(x0 + 0.125, x1 - 0.125, z0 + 0.125, z1 - 0.125))
         self.mb("hay").ground(x0 + 0.1, z0 + 0.1, x1 - 0.1, z1 - 0.1, y=0.025, uv_density=0.35)
         # in front of the doors' faces, and low enough to clear the edge of the roof: any higher and the trim cuts the
-        # tops off the letters, seen from the pasture. (So its foot hangs a hand's width over the open doorway.)
-        self.sign_board("sign_cowshed", (-52, 3.58, z0 - 0.15), (2.4, 0.74), wood="wood_dark")
+        # tops off the letters, seen from the pasture. (So its foot hangs a hand's width over the open doorway. The board
+        # along the eave comes down to 3.91.)
+        self.sign_board("sign_cowshed", (-52, 3.51, z0 - 0.15), (2.4, 0.74), wood="wood_dark")
         # stalls along the back wall
         for i in range(9):
             sx = x0 + 3 * i

@@ -38,7 +38,7 @@ rounds below, newest first). This file tracks what the game is now.
 - [x] Ending + epilogue cards (the player asked for no credits roll)
 - [x] Automated walkthrough test: every day passes (`tools/walkthrough.py`)
 
-### Round of Dec 25, evening (branch `open-farm`, NOT merged to main): Everybody Out
+### Round of Dec 25, evening (branch `open-farm`, merged to main: "merge it into main once the checks pass"): Everybody Out
 Ethan: "I agree we need to lean into coop harder. How can it be better? More intuitive? Less scripted?" and then, to the plan he was given,
 "Do all your ideas". The plan: rules that work everywhere, getting caught being funny, and one open level with one line of instructions, to be
 the main co-op mode if it's any good. The six levels stay as they are. **COOP.md, "Everybody Out", says what's in it.**
@@ -53,7 +53,12 @@ the main co-op mode if it's any good. The six levels stay as they are. **COOP.md
   commits of their own, so they can go to main without the rest.
 - **Every co-op level opens with a look at the farm** (`coopintro.py`): "should we add some kind of cutscene to the beginning of each coop level to explain the
   setup of roughly how we intend to escape (without boringly laying it out step by step)?" The goal and the catch, in what Moocrates used to say
-  once you were in, over the real places. To change one, change its `SHOTS`, run introcheck with a folder and look at the pictures.
+  once you were in, over the real places. To change one, change its `SHOTS`, run introcheck with a folder and look at the pictures. Space skips it;
+  `BREAKOWT_OPENINGS=0` leaves them all out (the checks do).
+- **The first frame after a camera cut** was lit for the place it had just left, in the story too: a flash at every cut. `Game._after_cut` does the
+  light over again when the camera's jumped.
+- **The COWSHED sign** had its top edge behind the roof's edge again, in 1.3's downloads too: tidying the eaves (`2707ec1`) brought the board along
+  them down 9 cm. buildcheck finds it. **Change a roof or a sign, run buildcheck.**
 - Not tried: playing it with somebody. It's only had bots and one person's two cows.
 
 ### Round of Dec 25 (branch `items-and-words`, merged to main: "merge it into main once the checks pass"): items, words, co-op's list, and a sweep
