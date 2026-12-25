@@ -13,8 +13,10 @@ CHUCK_TARGET = 7        # where the chuck block says who he's chasing (CoopChuck
 
 
 class Tally:
-    def __init__(self, moodals, keys, me, solo=False):
-        """keys: the levels' names, by the number the host sends. me: a function giving this cow's number."""
+    def __init__(self, moodals, keys, me, solo=False, extra=("herd",)):
+        """keys: the levels' names, by the number the host sends. me: a function giving this cow's number. extra: the ones that
+        aren't one of the numbered levels (the open farm: how many got out is the score, not how long it took)."""
+        self.numbered = [k for k in keys if k not in extra]
         self.md, self.keys, self.me, self.solo = moodals, keys, me, solo
         self.lv = self.rs = self.pn = None
         self.cleared = set()        # this game, for playing it right through
@@ -84,6 +86,8 @@ class Tally:
 
     def _clear(self, lv, gs):
         md, key = self.md, self.keys[lv]
+        if key not in self.numbered:
+            return self._night(gs)
         self.cleared.add(key)
         secs = int(gs.get("tm", 0))
         caught = {k: v - self.caught0.get(k, 0) for k, v in (gs.get("cg") or {}).items()}
@@ -99,6 +103,15 @@ class Tally:
             md.unlock("coop_fast")
         if gs.get("bd"):                    # a level's own feat (its "bd" says so): the Moo-dal is named after it
             md.unlock("coop_" + key)
-        if self.cleared >= set(self.keys):
+        if self.cleared >= set(self.numbered):
             md.unlock("coop_run")
-            md.level_time(f"run{len(self.keys)}", int(gs.get("tt", 0)), self.solo)
+            md.level_time(f"run{len(self.numbered)}", int(gs.get("tt", 0)), self.solo)
+
+    def _night(self, gs):
+        """A night on the open farm's over: "ho" got out, of "hn"."""
+        out, of = int(gs.get("ho", 0)), int(gs.get("hn", 0))
+        self.note = self.md.night_over(out, self.solo)
+        if of and out * 2 >= of:
+            self.md.unlock("coop_half")
+        if of and out >= of:
+            self.md.unlock("coop_all")

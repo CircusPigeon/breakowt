@@ -1,4 +1,4 @@
-"""herdnet.py -- the open farm (The Whole Herd) between two real copies of the game, over the network on this computer:
+"""herdnet.py -- the open farm (Everybody Out) between two real copies of the game, over the network on this computer:
 
     python -B tools/herdnet.py
 
@@ -61,7 +61,7 @@ def play(role, tmp):
         check("the level starts", False, gs().get("ph"))
         finish()
     me, own = c.my_id(), c._own()
-    check("it's The Whole Herd on this screen", c.level == lv and own is not None)
+    check("it's Everybody Out on this screen", c.level == lv and own is not None)
 
     if role == "host":
         c.chuck.set_on(False)

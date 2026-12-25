@@ -1,7 +1,8 @@
-"""Co-op: The Whole Herd. One night, the whole farm, and everybody in the pasture to get out of it.
+"""Co-op: Everybody Out. One night, the whole farm, and everybody in the pasture to get out of it.
 
 There's no order to it. The herd follows whoever's mooing (herdmind.py), so one of you leads while the other one sees to the
-gates, or to Chuck. How many get out before the truck comes at dawn is the score.
+gates, or to Chuck. How many get out before the truck comes at dawn is the score, and then it's another night. (The night's also
+over if every one of you walks off and leaves the rest.)
 
 There are three ways off the farm: through the south fence (cut it), over the east one (three bales of hay), and out of the main
 gate (somebody holds the lever, or drives the tractor through it, and two bales go over the cattle grid). There are only four
@@ -15,16 +16,19 @@ from __future__ import annotations
 import math
 import random
 
-from ursina import camera, scene
+from ursina import Entity, camera, color, scene
 
 from . import herdmind as hm
-from . import netproto
+from . import models, netproto
 from .cooplevel import BY_OAK, OwnLevel
+from .coopride import Rides
 from .cooptractor import DOWN, MAIN_GATE, WHEEL, FarmTractor
+from .engine.assets import tex
 from .engine.meshbuilder import MeshBuilder
+from .engine.shading import FARM_SHADER
 from .models import WHITE, cord
 from .player import at_the_lips
-from .world import BARN, COWSHED, FARM, GATE_PASTURE, GATE_Z, PASTURE, in_pond, terrain_y
+from .world import BARN, COWSHED, FARM, GATE_PASTURE, GATE_Z, PASTURE, coop_at, in_pond, terrain_y
 
 NIGHT = 720.0               # how long till the truck
 # doors a headbutt opens (and shuts): (the door, where it is)
@@ -44,11 +48,12 @@ MENDED = ["Chuck's mended the south fence.", "Chuck's taken his hay back off the
           "Chuck's shut the main gate, and taken his hay back off the grid."]
 SNIPS = 4                   # strands of wire
 # what's lying about to be picked up: st["things"] is [x, z, who has it, which way it lies] for each
-CUTTERS, BALES = 0, (1, 2, 3, 4)
+CUTTERS, BALES, HENS = 0, (1, 2, 3, 4), (5, 6, 7, 8)
 LYING = -1                  # (who has it: nobody)
 LAID = {EAST: -3, NORTH: -4}                    # (... or it's one of the steps there)
 GRID_BALES = [(0.0, 81.4, 0.0), (0.0, 83.6, 0.0)]       # across the cattle grid, end to end: x, z, bottom
 GRID_HALF = 1.25            # what's left of the grid to fall in starts this far either side of the middle
+RAMP = (12.0, 13.7, 87.4, 92.6, 2.3)            # x from and to, z from (the top) and to, and how high it goes: level from there to the fence
 LEVER = (32.4, 76.0)        # where you stand to lean on the main gate's lever
 LEVER_SECS, LEVER_KEEPS = 1.5, 6.0              # how long till it opens, and how long it stays open after you let go
 # where things start, a night's worth each: the cutters (and what to call that), the hay, and which way round Chuck goes
@@ -56,9 +61,13 @@ NIGHTS = [dict(cut=(-11.1, -19.7), cut_in="in the tool shed", hay=(39.0, -4.0), 
           dict(cut=(13.0, -6.0), cut_in="in the barn, just inside the side door", hay=(58.0, -64.0),
                hay_by="down in the southeast corner", back=True),
           dict(cut=(56.0, 28.6), cut_in="on the farmhouse porch", hay=(-16.0, 58.0), hay_by="over by the drive", back=False)]
-SNIP, LAY, TAKE = 1, 2, 10  # what a cow can ask for (TAKE + which; and cooptractor's two)
+SNIP, LAY, THROW, TAKE = 1, 2, 5, 10       # what a cow can ask for (TAKE + which; and cooptractor's two)
+HEN_YARD = (-20.0, -4.0, 8.0, 34.0)        # where the hens are to start with (out of their run tonight)
+HAT, HAT_SECS = (0, 0.5, 0), 3.4            # where one sits on Chuck's head, and for how long
+HEN_FAR, HEN_BUTT = 10.0, 3.5              # how far one goes when she's thrown, and when she's butted
 MEND_AFTER, MEND_CALM, MEND_SECS = 6, 9.0, 7.0          # he mends it once this many are out by it, and it's gone quiet
 GONE = 34.0                 # this far off the farm, she's out of sight
+LEAVING, LEAVE_SECS = 10.0, 10.0                # all of you this far off it for this long, and the night's over
 PEN = (-27.0, -35.0)        # where he walks you back to, if he catches you
 ROPE_LEN, ROPE_BITS = 2.4, 7
 SHOO, SHOO_EVERY = 6.0, 1.6             # how near Chuck has to be to turn one of them round, and how often he does
@@ -126,6 +135,11 @@ def _flat(at):
     return at[0], 0, at[1]
 
 
+def _off(x, z):
+    """How far off the farm that is (less than nothing: on it)."""
+    return max(PASTURE[0] - x, x - 80.0, -78.0 - z, z - 86.0)
+
+
 def off_farm(x, z):
     return not (FARM[0] < x < FARM[1] and FARM[2] < z < FARM[3])
 
@@ -182,10 +196,11 @@ def _wants_hay(x, z, laid, more=0.0):
 
 class HerdLevel(OwnLevel):
     DATA = dict(
-        key="herd", name="The Whole Herd", sub="They follow whoever's mooing",
+        key="herd", name="Everybody Out", sub="They follow whoever's mooing",
         sky="night", spawn=(-31.0, -37.0, 90.0), friend=BY_OAK,
         plan="Everybody's in the pasture and the truck comes at dawn. The herd follows whoever's mooing. Find ways off the farm, "
-             "and get as many of them out as you can. Chuck will mend whatever you used last.",
+             "and get as many of them out as you can. Chuck will mend whatever you used last. He can't leave a squawking hen "
+             "alone, and a cow standing on another cow can jump a fence.",
         places=[(-18.0, -35.0, "Pasture gate"), (-8.0, -22.0, "Tool shed"), (10.0, -78.0, "South fence"),
                 (79.0, 6.0, "Broken fence"), (0.0, 80.0, "Cattle grid"), (32.4, 76.0, "Gate lever"), (22.0, 2.0, "Tractor")],
         line=["The truck's coming at dawn, and this time it's for all of us. So I think all of us should go.",
@@ -202,6 +217,7 @@ class HerdLevel(OwnLevel):
     HERD = "whole"              # (coop._herd_place asks herd_spots, and leaves moving them to herd_draw)
     LINES = {"shoo": "Get back in there! Go on!",
              "herd_out": "Who let you lot out?",
+             "hen_face": "Get it off! Get it OFF!",
              "rope_on": "Gotcha. Come on. Home.",
              "rope_1": "I had my boots off. I had my boots OFF.",
              "rope_2": "The other cows just stand there. You ever think of tryin' that?",
@@ -212,6 +228,7 @@ class HerdLevel(OwnLevel):
              "mend_go": "How'd they get out THERE?",
              "mend_done": "That'll hold. That'll hold till mornin', anyway.", **FarmTractor.LINES}
     ROPE = True
+    AGAIN = 13.0
 
     def __init__(self, c, lv):
         super().__init__(c, lv)
@@ -224,11 +241,13 @@ class HerdLevel(OwnLevel):
         self.moan_t, self.moans = 0.0, 0            # (the host's) when he next grumbles, and what about
         self.ground = Ground(self.g, self._ways)
         self.noose, self.bales, self.bale_fp = None, [], None
+        self.hens, self.hen_fp, self.flying = [], None, []
+        self.dawn = None                            # while the ending's on: where they all are in that
         self.gaps, self.steps = {}, [0, 0]          # each way out that's open on this screen, and how many bales are on it
         self.night = NIGHTS[0]                      # (the host's) where things started
         self.next = None                            # ... and which it is next time (the checks say; otherwise it's any other one)
         self.lever = None
-        self.tractor = FarmTractor(self)
+        self.tractor, self.rides = FarmTractor(self), Rides(c)
         self.bits, self.tow, self.towed = [], [], -1            # the rope as it's drawn, and the way he's walked her
 
     # ---------------------------------------------------------------- the host's rules
@@ -239,6 +258,7 @@ class HerdLevel(OwnLevel):
         st["things"] = self._at_first()
         st["snip"], st["laid"], st["left"] = 0, {EAST: [], NORTH: []}, NIGHT        # (laid: which bales, in order)
         st["by"], st["last"], st["quiet"], st["mend"], st["mend_t"] = [0] * len(WAYS), -1, 0.0, -1, 0.0
+        st["going"] = 0.0
         st["mends"], st["lean"], st["open"] = [0, 0], 0.0, 0.0  # (how many times he's mended one, and which; the gate's lever)
         self.tractor.start(st)
         self.herd = hm.Herd(self.herd_spots(), self.ground)
@@ -273,6 +293,11 @@ class HerdLevel(OwnLevel):
         out = [[*self.night["cut"], LYING, 0.0]]
         for _ in BALES:
             out.append(self._hay_spot(out))
+        x0, x1, z0, z1 = HEN_YARD
+        while len(out) <= HENS[-1]:
+            x, z = random.uniform(x0, x1), random.uniform(z0, z1)
+            if not self.g.phys.blocked_at(x, z, 0.9) and all(math.hypot(x - t[0], z - t[1]) > 2.5 for t in out):
+                out.append([round(x, 2), round(z, 2), LYING, round(random.uniform(0, 360), 1)])
         return out
 
     def _ways(self):
@@ -315,7 +340,7 @@ class HerdLevel(OwnLevel):
         if play:
             st["left"] = max(0.0, st["left"] - dt)
             self._hear_moos(players)
-            h.step(dt, {pid: (p["x"], p["z"]) for pid, p in players.items()})
+            h.step(dt, {pid: (p["x"], p["z"]) for pid, p in players.items()}, self._up())
             self.tractor.host(dt, players)
             self._main_gate(dt, players)
             self._leaving()
@@ -324,12 +349,14 @@ class HerdLevel(OwnLevel):
             self._mend(dt)
         c.core.set_herd(hm.pack(h.cows), netproto.ms(c.t))
         out, left = h.out(), int(st["left"])
+        gone = play and out and all(_off(p["x"], p["z"]) > LEAVING for p in players.values())
+        st["going"] = st["going"] + dt if gone else 0.0
         steps = [("Butt the pasture gate open", bool(st["doors"] & 1) or out > 0),
                  ("Find a way off the farm: south through the wire, east over the broken fence, or north by the main gate",
                   bool(st["ways"])),
                  (f"Moo, and lead them out ({out}/{len(h.cows)})", False)]
-        ob = c._objective("Get everyone out", steps, info=[f"{left // 60}:{left % 60:02d} till the truck comes"])
-        return ob, out == len(h.cows) or st["left"] <= 0
+        ob = c._objective("Get the whole herd off the farm", steps, info=[f"{left // 60}:{left % 60:02d} till the truck comes"])
+        return ob, out == len(h.cows) or st["left"] <= 0 or st["going"] > LEAVE_SECS
 
     def _main_gate(self, dt, players):
         """It's open while somebody leans on the lever, and for a little after; or for good, once the tractor's been through it."""
@@ -412,6 +439,10 @@ class HerdLevel(OwnLevel):
         c._chuck_line("mend_done", (ch.x, 0.0, ch.z))
         ch.end_errand()
 
+    def _up(self):
+        """Who's on somebody's back, or up in the air: nobody on the ground steps out of the way of her."""
+        return [pid for pid, p in self.c._last_players.items() if p.get("y", 0.0) > 0.6]
+
     def _chuck_and_them(self, dt):
         """Any of them he finds out in the yard, he turns round; and nobody stays put when he comes running through."""
         c, ch, h = self.c, self.c.chuck, self.herd
@@ -491,6 +522,10 @@ class HerdLevel(OwnLevel):
         for cow in h.cows:
             if in_front(x, z, yaw, cow.x, cow.z):
                 hit = h.bolt(cow, math.radians(yaw), 2.2 if charge else 1.4, spread=2 if charge else 1) or hit
+        for k in HENS:
+            t = st["things"][k]
+            if t[2] == LYING and in_front(x, z, yaw, t[0], t[1]):
+                hit = self._send_hen(k, t[0], t[1], yaw, HEN_BUTT) or hit
         if hit:
             return True
         for i, (_, (dx, dz), reach) in enumerate(BUTT_DOORS):
@@ -498,6 +533,27 @@ class HerdLevel(OwnLevel):
                 st["doors"] ^= 1 << i
                 return True
         return False
+
+    def _send_hen(self, k, x, z, yaw, far):
+        """Host: a hen through the air from there, that way, as far as the first wall, or Chuck. He can't leave one squawking."""
+        c, ch = self.c, self.c.chuck
+        s, n = math.sin(math.radians(yaw)), math.cos(math.radians(yaw))
+        t = self.g.phys.raycast((x, 1.2, z), (x + s * far, 1.2, z + n * far), sight_only=False, ignore=(self.g.player.col,))
+        far = far if t is None else max(0.0, far * t - 0.6)
+        on = (ch.x - x) * s + (ch.z - z) * n
+        hit = ch.mode not in ("off", "down") and 0.0 < on < far + 0.8 and abs((ch.x - x) * n - (ch.z - z) * s) < 0.9
+        if hit:
+            far = max(0.0, on - 0.7)
+        self.c.st["things"][k] = [round(x + s * far, 2), round(z + n * far, 2), LYING, round(yaw % 360.0, 1)]
+        if hit:
+            if ch.mode == "lead":
+                self._let_go()
+            ch.splat()
+            c._chuck_line("hen_face", (ch.x, 0.0, ch.z))
+        else:
+            from .coop import HEN_REACH
+            c._distract((x + s * far, 0.0, z + n * far), HEN_REACH, "hen")
+        return True
 
     def noise(self, x, z, kind):
         """Host: a bang. Cows don't like them."""
@@ -515,6 +571,8 @@ class HerdLevel(OwnLevel):
         elif code in (WHEEL, DOWN):
             if mine is None:
                 self.tractor.asked(pid, code, p)
+        elif code == THROW and mine in HENS:
+            self._send_hen(mine, p["x"], p["z"], p.get("yaw", 0.0), HEN_FAR)
         elif code == LAY and mine in BALES:
             self._lay(mine, p["x"], p["z"])
         elif code == SNIP and mine == CUTTERS and st["snip"] < SNIPS:
@@ -560,7 +618,8 @@ class HerdLevel(OwnLevel):
         st = self.c.st
         return {"db": st["doors"], "wy": st["ways"], "th": [[round(t[0], 1), round(t[1], 1), t[2], t[3]] for t in st["things"]],
                 "ld": [len(st["laid"][EAST]), len(st["laid"][NORTH])], "sp": st["snip"], "rp": st["rope"], "mn": list(st["mends"]),
-                "mg": st.get("main", 0), "ho": self.herd.out() if self.herd else 0, **self.tractor.block()}
+                "mg": st.get("main", 0), "ho": self.herd.out() if self.herd else 0, "hn": len(self.g.herd),
+                "go": math.ceil(LEAVE_SECS - st["going"]) if st["going"] > 0 else 0, **self.tractor.block()}
 
     # ---------------------------------------------------------------- everyone
     def build(self):
@@ -572,21 +631,71 @@ class HerdLevel(OwnLevel):
         self.bales, self.bale_fp = [coop.make_bale() for _ in BALES], coop.make_bale()
         at_the_lips(self.bale_fp, (6, 90, 0), 0.4, 0.12)
         self.bale_fp.enabled = False
-        self.gaps, self.steps = {}, [0, 0]
+        self.hen_fp = models.RoosterModel()
+        self.hens, white = self.g.hens[:len(HENS)], color.rgba(1, 1, 0.95, 1)
+        for e in self.hen_fp.rig.children + self.hen_fp.head.children:
+            e.color = white
+        at_the_lips(self.hen_fp, (0, 90, 0), 0.42, 0.13)
+        self.hen_fp.enabled = False
+        for h in self.hens:
+            h.led, h.path, h.daze = True, [], 0.0
+        self.flying = [None] * len(HENS)            # each hen in the air: [seconds in, how long it takes, from x, y, z, whether it's Chuck's face she's headed for]
+        self.hat_t = [0.0] * len(HENS)              # (and how long she's still got on his head)
+        self.c.ents.append(self.hen_fp)
+        self.gaps, self.steps, self.dawn = {}, [0, 0], None
         self.lever = coop.make_lever(34.0, 76.0)
         self.c.cols.append(self.g.phys.add_box_c(34.0, 76.0, 0.5, 0.35, 0.0, 1.0))
         self.c.ents.append(self.lever)
         self.tractor.build()
+        self.rides.destroy()
+        self.rides = Rides(self.c)
+        self._ramp()
         self.c.bale_cols = [None] * len(BALES)
         self.c.ents += [self.cutters, self.cutters_fp, self.noose, self.bale_fp] + self.bits + self.bales
         self.tow, self.towed = [], -1
         self.raw, self.rows = None, []
         self.glides = [netproto.Glide(angles=(2,)) for _ in self.g.herd]
-        self.was = {"db": 0, "wy": 0, "sp": 0, "mg": 0, "mn": None, "who": [LYING] * (1 + len(BALES))}
+        self.was = {"db": 0, "wy": 0, "sp": 0, "mg": 0, "mn": None, "who": [LYING] * (1 + len(BALES) + len(HENS)), "hens": None}
+
+    def _ramp(self):
+        """Where the trucks unload, outside the north fence: up it and over is the way back in, if you've got out and there's
+        nobody to get you home."""
+        x0, x1, z0, z1, up = RAMP
+        c, ph = self.c, self.g.phys
+        mb, n, w = MeshBuilder(), 9, x1 - x0
+        slope, long = math.degrees(math.atan2(up, z1 - z0)), math.hypot(up, z1 - z0)
+        mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
+        plain = (0.72, 0.6, 0.45, 1)
+        for i in range(n):                      # planks across, with a gap you can see through
+            k = (i + 0.5) / n
+            mb.box((mx, up * (1 - k) - 0.05, z0 + (z1 - z0) * k), (w, 0.07, long / n - 0.04), rot=(slope, 0, 0), color=plain)
+        for k in range(2):
+            mb.box((mx, up - 0.05, z0 - 0.26 - 0.5 * k), (w, 0.07, 0.46), color=plain)
+        for x in (x0 + 0.06, x1 - 0.06):
+            for h in (-0.16, 0.55, 0.95):
+                mb.box((x, up + h, z0 - 0.5), (0.09, 0.14, 1.05), color=plain)
+            mb.box((x + (0.07 if x > mx else -0.07), (up + 1.05) / 2, z0 - 1.0), (0.12, up + 1.05, 0.12), color=plain)
+            for h in (-0.16, 0.55, 0.95):
+                mb.box((x, up / 2 + h, mz), (0.09, 0.14, long), rot=(slope, 0, 0), color=plain)
+            for k in (0.02, 0.34, 0.66, 0.97):
+                top = up * (1 - k) + 1.05
+                mb.box((x + (0.07 if x > mx else -0.07), top / 2, z0 + (z1 - z0) * k), (0.12, top, 0.12), color=plain)
+            c.cols.append(ph.add_box(x - 0.1, x + 0.1, z0 - 1.05, z1, 0.0, up + 1.0, sight=False))
+        e = Entity(model=mb.build(solid_rect=WHITE), texture=tex("wood"), shader=FARM_SHADER)
+        c.ents.append(e)
+        c.floors.append(ph.add_floor(x0, x1, z0, z1, up, 0.0, "z", surface="wood"))
+        c.floors.append(ph.add_floor(x0, x1, z0 - 1.9, z0, up, surface="wood"))
 
     def clear(self):
         super().clear()
         self.tractor.clear()
+        self.rides.destroy()
+        for h in self.hens:                     # (back in their run)
+            h.led, h.x, h.z = False, *coop_at(random.uniform(38, 46), random.uniform(-40, -34))
+            h.model.scale, h.model.rotation, h.model.rig.rotation, h.model.enabled = 0.75, (0, h.yaw, 0), (0, 0, 0), True
+        self.hens, self.hen_fp = [], None
+        if self.c.solo and self.c.core.other:
+            self.c.core.other.pop("on", None)
         for name, _, _ in BUTT_DOORS:
             d = self.g.world.doors[name]
             if d.is_open:
@@ -606,11 +715,12 @@ class HerdLevel(OwnLevel):
             rows = [(cow.x, cow.z, cow.yaw, cow.state | (8 if cow.lie else 0), cow.speed) for cow in self.herd.cows]
         else:
             rows = self._from_the_host(dt)
+        rows = self.dawn or rows
         cam = camera.world_position
         for h, (x, z, yaw, f, spd) in zip(self.g.herd, rows):
             away = f & 7 == hm.OUT
-            off = max(PASTURE[0] - x, x - 80.0, -78.0 - z, z - 86.0, 0.0)
-            on = off < GONE
+            off = max(_off(x, z), 0.0)
+            on = off < GONE or self.dawn is not None and away
             if h.model.enabled != on:
                 h.model.enabled = on
             h.col.enabled = on and not away
@@ -648,6 +758,10 @@ class HerdLevel(OwnLevel):
         if rp != self.towed:
             self.towed, self.tow = rp, []
         me = rp == c.my_id()
+        if me:
+            self.rides.drop()
+        elif c.solo and rp >= 0 and c.core.other.pop("on", None):
+            c.core.other["y"] = 0.0
         if rp < 0 or not (me or c.solo):
             return
         who = self.g.player if me else c.core.other
@@ -676,13 +790,35 @@ class HerdLevel(OwnLevel):
         return self.tractor.mine
 
     def send(self):
-        return {**super().send(), **self.tractor.send()}
+        return {**super().send(), **self.tractor.send(), **self.rides.send()}
+
+    def swapped(self, other):
+        self.rides.swap(other)
 
     def place_others(self, dt, gs):
         self.tractor.place_others(gs)
+        self.rides.update(dt, gs.get("ph") == "play" and not self.tractor.mine)
+        self.rides.seat(dt)
 
     def key(self, key, gs):
-        return gs.get("ph") == "play" and self.tractor.key(key, gs)
+        if gs.get("ph") != "play":
+            return False
+        if self.tractor.key(key, gs):
+            return True
+        if key == "f" and self.c.solo and self.c.core.other.get("on"):
+            self.g.ui.toast("Your other cow's up on somebody's back.")
+            return True
+        if key in ("q", "r") and self._mine(self.c.my_id(), gs) in HENS:
+            self.ask(THROW)
+            return True
+        return key == "space" and not self.slow(gs) and self.rides.hop()
+
+    def _carry_hint(self, gs):
+        from . import coop
+        if self._mine(self.c.my_id(), gs) in HENS:
+            self.g.ui.set_keys_hint("[Q] throw her    [G] put her down    " + (coop.SOLO_HINT if self.c.solo else coop.COOP_HINT))
+        else:
+            super()._carry_hint(gs)
 
     def _show_rope(self, gs):
         c, rp = self.c, gs.get("rp", -1)
@@ -713,6 +849,64 @@ class HerdLevel(OwnLevel):
             b.rotation = (-math.degrees(math.atan2(dy, flat)), math.degrees(math.atan2(dx, dz)), 0)
             b.scale_z = max(0.01, math.hypot(flat, dy))
 
+    def cue(self, gs):
+        if gs.get("ph") == "play" and gs.get("go"):
+            return f"You've all left the farm. The night's over in {gs['go']}."
+        return None
+
+    def finale(self, gs):
+        """Dawn: whoever got out, off up the road with you in front, and how many that was. The truck's there, and so is Chuck."""
+        from ursina import time
+        c, g = self.c, self.g
+        out, of = int(gs.get("ho", 0)), len(g.herd)
+        g.audio.play("fanfare" if out else "dun_dun", vol=0.7)
+        yield from g.fade_out(0.4)
+        c.away = True
+        c.chuck.set_on(False)
+        g.ui.show_hud(False)
+        g.env.set_preset("sunrise")
+        for name in ("main_left", "main_right"):
+            g.world.doors[name].set_open(True, instant=True)
+        truck, farmer = models.cattle_truck_model(position=(0, 0, 73.0), rotation_y=180), models.FarmerModel()
+        farmer.position = (2.6, 0, 89.0)
+        c.away_ents += [truck, farmer]
+        lead = []
+        for i, (pid, name) in enumerate(c._cast()):
+            m, _ = c._cast_cow(pid, "" if c.solo else name)
+            lead.append((m, (i - (len(c._cast()) - 1) / 2) * 1.9))
+            c.away_ents.append(m)
+        rnd = random.Random(out)
+        jig = [(rnd.uniform(-0.25, 0.25), rnd.uniform(-0.4, 0.4)) for _ in g.herd]
+        stay = [(h.x, h.z, h.yaw) for h in g.herd]
+        t, T, pace = 0.0, 10.6, 1.55
+        title = "Everybody got out" if out == of else f"{out} of {of} got out" if out else "Nobody got out"
+        g.audio.music_play("music_ending", 0.9, fade=0.5)
+        said = False
+        while t < T:
+            dt = min(0.05, time.dt)
+            t += dt
+            z0 = 113.0 + pace * t
+            for m, x in lead:
+                m.position = (x, terrain_y(x, z0), z0)
+                m.animate(dt, pace, None)
+            rows = []
+            for i, (sx, sz, syaw) in enumerate(stay):
+                if i < out:                     # (four abreast, and none of them quite in step)
+                    x, z = (i % 4 - 1.5) * 1.75 + jig[i][0], z0 - 2.9 - i // 4 * 2.8 + jig[i][1]
+                    rows.append((x, z, 0.0, hm.OUT, pace))
+                else:
+                    rows.append((sx, sz, syaw, hm.GRAZE, 0.0))
+            self.dawn = rows
+            farmer.animate(dt, 0.0, "look" if t < 4.0 else "shrug")
+            k = t / T
+            g.cam_set((6.4 + 2.2 * k, 2.3 + 2.6 * k, 129.0 + 13.0 * k), (0.0, 1.5, z0 - 6.0))
+            if not said and t > 1.4:
+                said = True
+                g.runner.start(g.card(title, c.tally.note, 7.5, sting=False), name="coop_cleared")
+            g.ui.set_fade(max(0.0, 1.0 - t / 0.8) if t < 1.0 else max(0.0, (t - T + 0.8) / 0.8))
+            yield None
+        g.ui.set_fade(1.0)
+
     def past_exit(self, x, z):
         return False                    # (nobody's done till they've all gone: you come back in for the rest)
 
@@ -731,11 +925,12 @@ class HerdLevel(OwnLevel):
         if mine is None:
             # (from the nearest side of a bale: it's longer than it's wide)
             near = [(bale_dist([t[0], t[1], 0.0, t[3]], p.x, p.z) - BALE_REACH - 0.5 if k in BALES else
-                     math.hypot(p.x - t[0], p.z - t[1]) - ACT_R["cutters"] - 0.5, k)
+                     math.hypot(p.x - t[0], p.z - t[1]) - ACT_R["cutters"] - (0.5 if k == CUTTERS else 0.0), k)
                     for k, t in enumerate(self._things(gs)) if t[2] == LYING]
             d, k = min(near, default=(99.0, 0))
             if d < 0.0 and p.y < 0.6:
-                return TAKE + k, "[E] Take the wire cutters" if k == CUTTERS else "[E] Pick up the hay bale"
+                return TAKE + k, "[E] Take the wire cutters" if k == CUTTERS else "[E] Pick up the hay bale" if k in BALES else \
+                    "[E] Pick up the hen"
             return self.tractor.action(gs)
         x, z = WAYS[SOUTH][1]
         if mine == CUTTERS and gs.get("sp", 0) < SNIPS and math.hypot(p.x - x, p.z - z) < 3.4:
@@ -746,7 +941,7 @@ class HerdLevel(OwnLevel):
         return None
 
     def spots(self, gs):
-        if not gs.get("db", 0) & 1:
+        if not gs.get("db", 0) & 1 and in_pasture(self.g.player.x, self.g.player.z):
             return [(-20.5, 0, -35.0, 1.0, "Gate")]
         if not gs.get("wy", 0):
             mine = self._mine(self.c.my_id(), gs)
@@ -828,6 +1023,7 @@ class HerdLevel(OwnLevel):
         self.was.update(db=db, wy=wy, sp=sp, mg=mg, mn=mn)
         self.tractor.show(gs)
         self._show_things(gs)
+        self._show_hens(dt, gs)
         self._show_rope(gs)
 
     def _lay_grid(self, k):
@@ -871,7 +1067,7 @@ class HerdLevel(OwnLevel):
     def _show_things(self, gs):
         c, me = self.c, self.c.my_id()
         things = self._things(gs)
-        if len(things) != 1 + len(self.bales):
+        if len(things) != 1 + len(BALES) + len(HENS):
             return
         self._show_cutters(things[CUTTERS])
         step = {who: 0 for who in LAID.values()}
@@ -901,6 +1097,60 @@ class HerdLevel(OwnLevel):
                 if t[2] == me:
                     self.g.audio.play("ding" if k == CUTTERS else "bonk", vol=0.5)
                 self.was["who"][k] = t[2]
+
+    def _show_hens(self, dt, gs):
+        """Pecking about where they've been left, hanging out of somebody's mouth, or in the air."""
+        g, c, things = self.g, self.c, self._things(gs)[HENS[0]:]
+        if len(things) != len(self.hens):
+            return
+        me, was = c.my_id(), self.was["hens"] or things
+        self.hen_fp.enabled = self._mine(me, gs) in HENS and not g.cam_free
+        for i, (h, (x, z, who, yaw), old) in enumerate(zip(self.hens, things, was)):
+            m = h.model
+            m.enabled = not (who == me and self.hen_fp.enabled)
+            if who == LYING and (old[2] != LYING or math.hypot(x - old[0], z - old[1]) > 0.5) and math.hypot(x - h.x, z - h.z) > 2.0:
+                self.flying[i] = [0.0, 0.3 + math.hypot(x - h.x, z - h.z) / 14.0, h.x, m.y, h.z,
+                                  old[2] != LYING and math.hypot(x - c.chuck.x, z - c.chuck.z) < 1.1]
+                g.audio.play("squawk", vol=1.0, pos=(h.x, 1.0, h.z), rng=60)
+            fl = self.flying[i]
+            if who != LYING:
+                at = c._mouth_of(who)
+                if at is not None:              # (by the scruff, crosswise, and not happy about it)
+                    self.flying[i], self.hat_t[i] = None, 0.0
+                    h.x, h.z, h.yaw = at[0], at[2], at[3] + 90.0
+                    m.position, m.rotation_y = (at[0], at[1] - 0.52, at[2]), h.yaw
+                    m.rig.rotation_z = math.sin(c.t * 9.0 + i) * 9.0
+                    m.animate(dt, 0.0, False)
+                    if random.random() < dt * 0.35:
+                        g.audio.play(f"cluck_{random.randrange(3)}", vol=0.5, pos=(at[0], 1.0, at[2]), rng=30)
+                continue
+            hat = tuple(scene.getRelativePoint(c.chuck.model.head, HAT))
+            if self.hat_t[i] > 0.0:             # on his head, and she can't see any better than he can
+                self.hat_t[i] -= dt
+                h.x, h.z = hat[0], hat[2]
+                m.position, m.rotation_y = hat, h.yaw + math.sin(c.t * 5.0) * 60.0
+                m.rig.rotation_z, m.head.rotation_x = math.sin(c.t * 40.0) * 16.0, -30
+                if self.hat_t[i] <= 0.0:
+                    self.flying[i] = [0.0, 0.5, *hat, False]
+                    g.audio.play("squawk", vol=0.8, pos=hat, rng=50)
+                continue
+            if fl is not None:
+                fl[0] += dt
+                k = min(1.0, fl[0] / fl[1])
+                to = hat if fl[5] else (x, 0.0, z)
+                h.x, h.z, h.yaw = fl[2] + (to[0] - fl[2]) * k, fl[4] + (to[2] - fl[4]) * k, yaw
+                m.position = (h.x, fl[3] + (to[1] - fl[3]) * k + (0.6 + fl[1]) * (1.2 if fl[5] else 4.0) * k * (1 - k), h.z)
+                m.rig.rotation_z = math.sin(fl[0] * 40.0) * 18.0
+                m.head.rotation_x = -30
+                m.rotation_y = yaw
+                if k >= 1.0:
+                    self.flying[i], self.hat_t[i] = None, HAT_SECS if fl[5] else 0.0
+                continue
+            h.x, h.z, h.yaw = x, z, yaw
+            m.position, m.rotation_y = (x, g.phys.ground(x, z, 0.5)[0], z), yaw
+            m.rig.rotation_z += (0.0 - m.rig.rotation_z) * min(1.0, dt * 6.0)
+            m.animate(dt, 0.0, math.sin(c.t * 0.6 + i * 2.1) > 0.2)
+        self.was["hens"] = [list(t) for t in things]
 
     def _show_cutters(self, thing):
         from .coop import L1_CUTTERS, L1_CUTTERS_WALL

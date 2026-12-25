@@ -59,6 +59,7 @@ class OwnLevel:
     # (coopherd.py: herd_spots, herd_draw)
     HERD = "graze"
     LINES: dict = {}            # Chuck's lines on it (coop.CHUCK_LINES)
+    AGAIN = 0.0                 # it ends with a scene of its own (finale) this many seconds long, and then it starts over
     ROPE = False                # caught, you're walked home on a rope (st["rope"] is who), not put back at the start
     BOOST = None                # where a leg up is given (coop.BOOST_SPOTS)
 
@@ -166,6 +167,13 @@ class OwnLevel:
     def way_out(self):
         """The middle of the way out, and which way is away from the farm: (x, z, dx, dz)."""
         return 0.0, 89.5, 0.0, 1.0
+
+    def swapped(self, other):
+        """Practising alone, you've just gone into the other cow. other: what's known of the one you left."""
+
+    def finale(self, gs):
+        """How it ends, if it has AGAIN: played on every machine from the same moment (Game.runner)."""
+        yield None
 
     def dress_for_the_road(self, cow, i):
         """Anything the i'th cow is wearing as they gallop off."""

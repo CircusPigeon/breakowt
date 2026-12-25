@@ -51,6 +51,8 @@ COOP_MOODALS = [
     ("coop_ghost", "What Cows?", "Clear a level without Chuck catching anyone.", 2, False),
     ("coop_quiet", "Strong, Silent Type", "Clear a level without anyone mooing.", 2, False),
     ("coop_fast", "Fast Food", "Clear a level in under two minutes.", 2, False),
+    ("coop_half", "Headcount", "Get half the herd out in one night.", 2, False),
+    ("coop_all", "An Empty Farm", "Get the whole herd out in one night.", 4, False),
     ("coop_martyr", "Took One for the Herd", "Get caught on a level you all still clear.", 1, False),
     ("coop_bait", "Come and Get Me", "Have Chuck chase you for 15 seconds without stopping.", 2, False),
     ("coop_boost", "Stepping Stool", "Give the other cow a leg up 5 times.", 1, False),
@@ -146,6 +148,23 @@ class Moodals:
         times[key]["solo" if solo else "duo"] = int(secs)
         self.save()
         return "your first time" if was is None else f"your best yet (was {clock(was)})"
+
+    def most_out(self, solo):
+        """The most cows you've had out of the farm in one night (Everybody Out), or None."""
+        v = (self.data["times"].get("herd_out") or {}).get("solo" if solo else "duo")
+        return int(v) if isinstance(v, (int, float)) and v > 0 else None
+
+    def night_over(self, n, solo):
+        """n of them got out tonight: keep it if it's your most. Returns what the card says of it."""
+        was = self.most_out(solo)
+        if n <= 0 or (was is not None and was >= n):
+            return f"Your most is {was}." if was is not None else ""
+        times = self.data["times"]
+        if not isinstance(times.get("herd_out"), dict):
+            times["herd_out"] = {}
+        times["herd_out"]["solo" if solo else "duo"] = int(n)
+        self.save()
+        return "" if was is None else f"Your most yet. It was {was}."
 
     def purse(self):
         """Golden Clovers to spend: what your Moo-dals have paid out, plus any you've found, less what

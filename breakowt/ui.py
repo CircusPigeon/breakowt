@@ -1659,7 +1659,7 @@ class UI:
         from .coop import LEVELS, ORDER
         from .moodals import clock
         w, row = self._moodal_w(), 0.052
-        h = 0.155 + row * (len(ORDER) + 1)
+        h = 0.17 + row * (len(ORDER) + 2)
         panel(r, x + w / 2, top - h / 2, w, h, col=PANEL, z=0.05)
         left, c1, c2 = x + 0.035, x + w - 0.2, x + w - 0.045      # the names, and the right edges of the two times
         txt(r, "BEST TIMES", left, top - 0.035, 1.1, HEAD, origin=(-0.5, 0), font=self.fonts.get("title"), heading=True)
@@ -1679,7 +1679,12 @@ class UI:
             times(y, f"{n + 1}.  {LEVELS[lv]['name']}", LEVELS[lv]["key"], CREAM)
             y -= row
         rule(y + row / 2)
-        times(y - 0.006, "All of them, in one go", f"run{len(LEVELS)}", CREAM)
+        times(y - 0.006, "All of them, in one go", f"run{len(ORDER)}", CREAM)
+        y -= row + 0.006
+        txt(r, "Everybody Out: most cows out", left, y, 0.95, CREAM, origin=(-0.5, 0))
+        for solo, cx in ((False, c1), (True, c2)):
+            most = md.most_out(solo)
+            txt(r, str(most) if most else "-", cx, y, 0.95, BRASS if most else DIM, origin=(0.5, 0))
 
     def open_settings(self, on_close, tab="sound"):
         r = self.open_modal("settings")

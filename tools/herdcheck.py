@@ -1,14 +1,17 @@
-"""herdcheck.py -- play the open farm (coopherd.py, The Whole Herd) practising alone, with the keys:
+"""herdcheck.py -- play the open farm (coopherd.py, Everybody Out) practising alone, with the keys:
 
 butt the pasture gate open, butt the tool shed's door, fetch the cutters, cut the south fence, then moo and lead the herd
 out through the hole. It checks that each headbutt does what it should, that most of the herd comes along and gets out, that
 none of them walks through a wall or stands inside another, and what a frame of it costs.
 
-    python -B tools/herdcheck.py [ways|hay|gate|tractor|lead|rope] [folder for pictures]
+    python -B tools/herdcheck.py [ways|hay|gate|tractor|lead|rope|end|back|hens] [folder for pictures]
 
 ways: the gate, the shed, the cutters and the fence. hay: three bales to the broken fence, a dozen of them over it, and Chuck taking his hay back.
 gate: two bales on the cattle grid, the other cow on the lever, a dozen out by the main gate, and Chuck shutting it.
 tractor: out through the barn doors and the main gate, with the herd in the way.
+end: the night's over when you've all left, or when the truck comes; the score's kept, and it's another night.
+back: up on another cow's back, over the fence from there, across the herd, and back in by the ramp.
+hens: carried, thrown, butted, and what Chuck makes of it.
 lead: the herd, with all that done already.
 rope: Chuck catches her and walks her home, and every way of getting her off him. Two at a time, side by side.
 It stops at the first step that doesn't work, since the rest needs it. Exit status 1 on any failure."""
@@ -253,6 +256,265 @@ def tractor(app, c, g, own, run, go, walk, shot):
           "and starting over puts all of it back")
 
 
+def end(app, c, g, own, run, go, walk, shot):
+    p, st, md = g.player, c.st, g.moodals
+    herd = own.herd
+
+    def out(n):
+        for cow in herd.cows[:n]:
+            cow.x, cow.z, cow.lie = 10.0 + cow.i % 5, -100.0 - cow.i // 5 * 2.0, False
+            cow.state, cow.way = 4, []
+
+    out(23)
+    p.teleport(10.0, 0.0, -92.0, 180.0)
+    c.core.other.update(x=12.0, z=-92.0)
+    c.follow = False
+    run(3.0)
+    check(c.phase == "play" and "left the farm" in (own.cue(c.gs) or ""), f"you've both left: {own.cue(c.gs)}")
+    run(7.6)
+    check(c.phase == "clear", "and the night's over", True)
+    night = own.night
+    run(3.6)
+    shot("end_1")
+    card = g.ui.card_big.text if hasattr(g.ui, "card_big") else ""
+    away = [h for h in g.herd if h.model.enabled and h.z > 90.0]
+    check(len(away) == 23, f"23 of them off up the road ({len(away)}), {card!r}")
+    near = min(math.hypot(a.x - b.x, a.z - b.z) for i, a in enumerate(away) for b in away[:i])
+    check(near > 1.0, f"none of them in another ({near:.2f} m)")
+    run(4.0)
+    shot("end_2")
+    check(md.most_out(True) == 23 and md.unlocked("coop_half") and not md.unlocked("coop_run"), f"23's the most so far ({md.most_out(True)})")
+    for _ in range(3000):
+        app.step()
+        if c.phase == "play" and g.ui.card_alpha < 0.01:
+            break
+    run(0.5)
+    check(c.phase == "play" and c.level == c.gs["lv"] and own.herd.out() == 0 and own.dawn is None, "then it's another night", True)
+    check(g.env.is_dark and own.herd is not herd, "in the dark again, with a new herd")
+    check(own.next is not None or own.night is not night, "and things aren't where they were")
+    herd = own.herd
+    out(42)
+    run(0.5)
+    check(c.phase == "clear", "all of them out, and it's over at once")
+    run(3.6)
+    shot("end_3")
+    check(md.most_out(True) == 42 and md.unlocked("coop_all"), "that's the most there are")
+
+
+def back(app, c, g, own, run, go, walk, shot):
+    from ursina import held_keys
+    from breakowt import coopride
+    p, st, o, ph = g.player, c.st, c.core.other, g.phys
+    c.follow = False
+
+    def aside(name, x, z):
+        """A picture of the two of them from over there."""
+        g.cam_set((x, 2.6, z), (p.x, 1.6, p.z))
+        app.step()
+        shot(name)
+        g.cam_attach()
+
+    # ---- up onto her friend
+    p.teleport(20.0, 0.0, 70.0, 0.0)
+    o.update(x=20.4, y=0.0, z=71.9, yaw=90.0, spd=0.0)
+    run(0.2)
+    c.input("space")
+    ys = []
+    for _ in range(18):
+        run(1 / 30)
+        ys.append(p.y)
+    jump = max(b - a for a, b in zip(ys, ys[1:]))
+    check(abs(p.y - coopride.BACK) < 0.05 and own.rides.on, f"Space, and she's up on her friend's back ({p.y:.2f} m)", True)
+    check(jump < 0.45, f"and it's a jump, not a jump cut ({jump:.2f} m at most in a frame)")
+    p.yaw, p.pitch = 90.0, 12.0
+    shot("back_1_hers")
+    aside("back_2_theirs", 23.0, 66.0)
+    for _ in range(45):                         # her friend walks off, round to the north
+        a = math.radians(o["yaw"])
+        o.update(x=o["x"] + math.sin(a) * 0.12, z=o["z"] + math.cos(a) * 0.12, yaw=o["yaw"] - 2.0, spd=3.6)
+        run(1 / 30)
+    o["spd"] = 0.0
+    run(0.1)
+    check(math.hypot(p.x - o["x"], p.z - o["z"]) < 0.3 and abs(p.y - coopride.BACK) < 0.05,
+          f"her friend walks off with her, {math.hypot(p.x - 20.4, p.z - 71.9):.1f} m")
+    # ---- X: now you're the one underneath
+    c.input("x")
+    run(0.4)
+    check(p.y < 0.1 and o["y"] > 1.3 and math.hypot(p.x - o["x"], p.z - o["z"]) < 0.4, "X, and she's the one underneath", True)
+    p.yaw, p.pitch = 0.0, 0.0
+    shot("back_3_underneath")
+    check(walk(p.x, 84.0), "she carries her to the fence")
+    p.yaw = 0.0
+    run(0.3)
+    aside("back_4_at_the_fence", p.x + 6.0, 80.0)
+    check(o["y"] > 1.3 and math.hypot(p.x - o["x"], p.z - o["z"]) < 0.5, "still on her back")
+    c.input("x")
+    run(0.4)
+    check(own.rides.on is not None and p.y > 1.3, "X, and she's on top", True)
+    p.yaw, held_keys["w"], top = 0.0, 1, 0.0
+    run(0.1)
+    c.input("space")
+    for _ in range(60):
+        run(1 / 30)
+        top = max(top, p.y)
+        if p.y < 0.05:
+            break
+    held_keys["w"] = 0
+    check(p.z > 86.5 and p.y < 0.3, f"Space, and she's over the fence ({p.x:.1f}, {p.z:.1f}; {top:.1f} m up)", True)
+    check(o["y"] < 0.1, "and her friend isn't")
+    # ---- and back in
+    walk(p.x, 94.0)
+    walk(12.85, 94.0)
+    p.yaw = 180.0
+    run(0.2)
+    shot("back_5_ramp")
+    g.cam_set((19.0, 2.6, 95.0), (12.85, 1.2, 89.0))
+    app.step()
+    shot("back_5b_ramp")
+    g.cam_attach()
+    check(walk(12.85, 83.0), f"up the ramp and in again ({p.x:.1f}, {p.y:.1f}, {p.z:.1f})", True)
+    run(0.5)
+    check(p.y < 0.1 and p.z < 85.0, "on her feet")
+    walk(12.85, 85.0, 1.5)
+    run(0.3)
+    check(p.z < 85.6, f"there's no going out that way ({p.z:.1f})")
+    # ---- across the herd
+    herd = own.herd.cows
+    for i, cow in enumerate(herd[:4]):
+        cow.x, cow.z, cow.yaw, cow.lie, cow.state, cow.t, cow.way = 10.0, 60.0 + 2.6 * i, 0.0, False, 0, 99.0, []
+    p.teleport(10.0, 0.0, 53.0, 0.0)
+    run(1.5)                                    # (any of them who was lying down gets up)
+    for _ in range(180):                        # (she steps out of the way of a cow walking up to her)
+        p.yaw = math.degrees(math.atan2(herd[0].x - p.x, herd[0].z - p.z))
+        if math.hypot(herd[0].x - p.x, herd[0].z - p.z) < 2.5:
+            break
+        held_keys["w"] = 1
+        run(1 / 30)
+    held_keys["w"] = 0
+    c.input("space")
+    run(0.6)
+    check(own.rides.on is not None and own.rides.on[0] >= coopride.HERD,
+          f"up on one of the herd ({math.hypot(herd[0].x - p.x, herd[0].z - p.z):.1f} m from her)", True)
+    on = {own.rides.on[0]}
+    for i, cow in enumerate(herd[:4]):          # (and three more in a row in front of her)
+        if i != own.rides.on[0] - coopride.HERD:
+            cow.x, cow.z, cow.yaw = p.x, p.z + 2.6 * i, 0.0
+    p.pitch = 25.0
+    shot("back_6_herd")
+    held_keys["w"] = 1
+    for n in range(3):
+        c.input("space")
+        for _ in range(40):
+            p.yaw = 0.0
+            held_keys["w"] = 1 if own.rides.on is None else 0
+            run(1 / 30)
+            if own.rides.on is not None:
+                on.add(own.rides.on[0])
+                break
+        run(0.4)
+    held_keys["w"] = 0
+    check(len(on) >= 2, f"from one back to the next: {len(on)} of them")
+    p.pitch = 0.0
+    o["on"] = [coopride.HERD + 5, 0.0, 0.0]
+    five = herd[5]
+    five.x, five.z, five.yaw, five.lie, five.state, five.t, five.way = 15.0, 62.0, 30.0, False, 0, 99.0, []
+    run(1.0)
+    g.cam_set((18.5, 2.4, 58.0), (15.0, 1.6, 62.0))
+    app.step()
+    shot("back_7_stack")
+    g.cam_attach()
+    check(abs(o["y"] - coopride.BACK) < 0.05 and math.hypot(o["x"] - five.x, o["z"] - five.z) < 0.1, "and her friend's up on another")
+    o.pop("on")
+    held_keys["d"] = 1
+    run(1.0)
+    held_keys["d"] = 0
+    run(0.6)
+    check(own.rides.on is None and p.y < 0.05, "and off the side again")
+    # ---- a doorway's too low for two
+    st["doors"] |= 2
+    p.teleport(0.6, 0.0, -22.0, 270.0)
+    o.update(x=-1.4, y=0.0, z=-22.0, yaw=270.0)
+    run(0.2)
+    c.input("space")
+    run(0.6)
+    check(own.rides.on is not None, "up again", True)
+    for x in range(30):
+        o.update(x=-1.4 - x * 0.2)
+        run(1 / 30)
+        if own.rides.on is not None:
+            far = p.x
+    check(own.rides.on is None and -5.5 < far < -3.0 and p.x > -5.5, f"in at the shed door goes her friend, and off she comes ({p.x:.1f})")
+
+
+def hens(app, c, g, own, run, go, walk, shot):
+    from breakowt import coopherd
+    p, st, ch = g.player, c.st, c.chuck
+    k = coopherd.HENS[0]
+    t = lambda: st["things"][k]
+    check(all(not g.phys.blocked_at(q[0], q[1], 0.4) for q in st["things"][k:]), "four hens in the yard, none of them in anything")
+    x, z = t()[:2]
+    p.teleport(x, 0.0, z - 1.4, 0.0)
+    p.pitch = 25.0
+    run(0.3)
+    shot("hens_1")
+    c.input("e")
+    run(0.3)
+    check(t()[2] == c.my_id(), "E, and she's got one", True)
+    p.pitch = 0.0
+    shot("hens_2_mouth")
+    c.input("x")
+    run(0.2)
+    o = c.core.other
+    p.teleport(o["x"] + 2.4, 0.0, o["z"] + 2.6, 0.0)
+    p.yaw = math.degrees(math.atan2(o["x"] - p.x, o["z"] - p.z))
+    run(0.2)
+    shot("hens_3_hers")
+    c.input("x")
+    run(0.2)
+    p.teleport(-10.0, 0.0, -40.0, 90.0)
+    ch.start_patrol(coopherd.ROUTE, night=True, torch=True)
+    ch.place(-10.0, -20.0, 0.0)
+    ch.steady = 0.0
+    c.invuln[0] = c.invuln[1] = 9.0
+    run(0.3)
+    c.input("q")
+    run(0.2)
+    shot("hens_4_thrown")
+    run(1.0)
+    check(t()[2] == -1 and math.hypot(t()[0] + 10.0, t()[1] + 40.0) > 5.0, f"Q, and she's {math.hypot(t()[0] + 10.0, t()[1] + 40.0):.0f} m off", True)
+    run(1.0)
+    check(ch.mode == "investigate", f"and Chuck's off to see what's the matter ({ch.mode})")
+    x, z = t()[:2]
+    p.teleport(x - 1.5, 0.0, z, 90.0)
+    c.invuln[0] = c.invuln[1] = 9.0
+    c.input("left mouse down")
+    run(0.8)
+    check(math.hypot(t()[0] - x, t()[1] - z) > 1.5, "a headbutt sends her on a bit further")
+    x, z = t()[:2]
+    p.teleport(x - 1.3, 0.0, z, 90.0)
+    run(0.2)
+    c.input("e")
+    run(0.3)
+    check(t()[2] == c.my_id(), "she's got her again", True)
+    ch.start_patrol(coopherd.ROUTE, night=True, torch=True)
+    ch.place(p.x + 5.0, p.z, 90.0)
+    c.input("q")
+    run(0.4)
+    check(ch.wipe > 0, "and he gets this one in the face")
+    run(0.4)
+    shot("hens_5_face")
+    run(4.2)
+    check(own.hens[0].model.y < 0.1 and math.hypot(own.hens[0].x - t()[0], own.hens[0].z - t()[1]) < 0.1, "she gets down again")
+    import json
+    from breakowt import netproto
+    gs = {k_: v for k_, v in c.gs.items() if k_ not in netproto.TEXT_KEYS}
+    check(len(json.dumps(gs, separators=(",", ":"))) < netproto.MAX_GAME_BYTES, f"all of that still fits in a packet ({len(json.dumps(gs, separators=(',', ':')))} bytes)")
+    c._host_level(c.level)
+    for _ in range(600):
+        app.step()
+    check(len(own.hens) == 4 and all(h.led for h in own.hens), "and they're all there when it starts over")
+
+
 def rope(c, g, own, run, shot):
     p, ch, st = g.player, c.chuck, c.st
 
@@ -347,7 +609,7 @@ def main():
             break
     c, p, w = g.coop, g.player, g.world
     own = c._own()
-    check(c.level == lv and len(own.herd.cows) == len(g.herd), f"The Whole Herd starts, with {len(own.herd.cows)} of them")
+    check(c.level == lv and len(own.herd.cows) == len(g.herd), f"Everybody Out starts, with {len(own.herd.cows)} of them")
     own.next = 0                    # (where things start changes from night to night)
     c._host_level(lv)               # (Restart level: everything's rebuilt under the herd)
     for _ in range(4000):
@@ -430,8 +692,8 @@ def main():
     if PART == "hay":
         hay(c, g, own, run, go, walk, shot)
         finish()
-    if PART in ("gate", "tractor"):
-        (gate if PART == "gate" else tractor)(app, c, g, own, run, go, walk, shot)
+    if PART in ("gate", "tractor", "end", "back", "hens"):
+        {"gate": gate, "tractor": tractor, "end": end, "back": back, "hens": hens}[PART](app, c, g, own, run, go, walk, shot)
         finish()
     if PART == "rope":
         rope(c, g, own, run, shot)

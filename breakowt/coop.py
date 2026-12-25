@@ -151,13 +151,18 @@ if os.environ.get("BREAKOWT_COOP_L4", "1") == "1":      # BREAKOWT_COOP_L4=0 pla
 ORDER = [n for n in (0, 1, 4, 5, 2, 3) if n < len(LEVELS)]
 
 
+HERD_LV = next((i for i, L in enumerate(LEVELS) if L["key"] == "herd"), 0)      # Everybody Out: the open farm
+
+
 def by_number(n):
-    """The place in LEVELS of what a player calls level n (--coop-level)."""
+    """The place in LEVELS of what a player calls level n (--coop-level); 0 is the open farm."""
+    if int(n) == 0:
+        return HERD_LV
     return ORDER[max(1, min(len(ORDER), int(n))) - 1]
 
 
 def level_no(lv):
-    """The number a player sees, or 0 for the open farm (The Whole Herd): it isn't one of the numbered ones."""
+    """The number a player sees, or 0 for the open farm (Everybody Out): it isn't one of the numbered ones."""
     return ORDER.index(lv) + 1 if lv in ORDER else 0
 
 
@@ -1100,6 +1105,7 @@ NOISE_LINGER = {"thrown": 9.0, "crash": 10.0, "hen": 18.0, "splat": 0.0, "glass"
 # it home), a cowbell (a loose cow? he hunts about longer), a rubber chicken; rocks, cans and eggs are just a noise to check
 # co-op: how far off Chuck hears each thing land (the story keeps its own). The squeaky chicken carries right
 # across the farm and he comes running; a rock is a thud he only hears close by.
+HEN_REACH = 60.0        # ... and a hen that's been butted, or thrown
 THROW_REACH = {"rubber_chicken": 150.0, "tincan": 70.0, "cowbell": 60.0, "bottle": 50.0, "boot": 35.0,
                "shoes": 35.0, "rock": 16.0, "egg": 9.0}
 RUN_TO_NOISE = 35.0         # further off than this, he runs to see
@@ -3612,6 +3618,11 @@ class Coop:
         k = next((k for k in g.knockables if not k["down"] and coopherd.in_front(*at, k["x"], k["z"])), None)
         if k is not None:
             self._knock(k)
+        for h in g.hens:
+            if h.daze <= 0 and not h.led and coopherd.in_front(*at, h.x, h.z):
+                h.bonk()
+                self.on_noise((h.x, 0.0, h.z), HEN_REACH, "hen")
+                k = k or h
         hit = k is not None or any(coopherd.in_front(*at, r.x, r.z) for r in self.remotes.values()) or \
             any(coopherd.in_front(*at, h.x, h.z) for h in self.herd_on if h.model.enabled)
         if self.solo:
@@ -4003,6 +4014,8 @@ class Coop:
             g.refresh_hotbar()
             self.follow = False
             self.trail = []
+            if self._own() is not None:
+                self._own().swapped(o)
             g.ui.toast(f"You're cow {self.active + 1} now.")
         elif key == "f":
             own = self._own()
@@ -4828,7 +4841,11 @@ class Coop:
             if self.phase_t > INTRO_SECS:      # the black title card and its fade back in (_intro_card)
                 self._set_phase("play")
         elif self.phase == "clear":
-            if self.phase_t > CLEAR_SECS:
+            own = self._own(lv)
+            if own is not None and own.AGAIN:
+                if self.phase_t > own.AGAIN:            # (another night of it)
+                    self._host_level(lv)
+            elif self.phase_t > CLEAR_SECS:
                 if lv in ORDER and level_no(lv) < len(ORDER):
                     self._host_level(ORDER[level_no(lv)])
                     lv = self.gs_level
@@ -5036,6 +5053,8 @@ class Coop:
                 if getattr(self, "join_note", None):
                     g.ui.toast(self.join_note)
                     self.join_note = None
+            elif ph == "clear" and self._own() is not None and self._own().AGAIN:
+                g.runner.start(self._own().finale(gs), name="coop_card")
             elif ph == "clear":
                 g.audio.play("fanfare", vol=0.7)
                 g.audio.play(f"moo_herd_{random.randrange(10)}", vol=0.8)

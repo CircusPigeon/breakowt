@@ -100,7 +100,7 @@ class Bubble:
         # world-space text grows as you get closer; shrink it so a cow next to you doesn't fill the screen
         try:
             d = (self.ent.world_position - camera.world_position).length()
-            s *= max(0.18, min(1.0, d / 10.0))
+            s *= max(0.03, min(1.0, d / 10.0))
         except Exception:
             pass
         self.ent.scale = s
@@ -588,6 +588,7 @@ class Hen(Walker):
         self.timer = random.uniform(1, 4)
         self.peck = False
         self.daze = 0.0         # seconds left of being dazed after a rock bonked her
+        self.led = False        # a co-op level's got her (coopherd.py), and says where she is
 
     def bonk(self):
         """Hit by a rock: a squawk, a flapping hop, then a dizzy wobble and a limp for a while. Cartoon, not hurt."""
@@ -596,6 +597,8 @@ class Hen(Walker):
         self.g.audio.play("squawk", vol=1.0, pos=(self.x, 0.5, self.z), rng=50)
 
     def update(self, dt):
+        if self.led:
+            return
         if self.daze > 0:
             self.daze -= dt
             m = self.model

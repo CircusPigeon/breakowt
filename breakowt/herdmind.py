@@ -154,14 +154,15 @@ class Herd:
         return sum(c.state == FOLLOW and c.who == pid for c in self.cows)
 
     # ---------------------------------------------------------------- every frame
-    def step(self, dt, players):
-        """players: {pid: (x, z)}: who's about to be followed, and walked round."""
+    def step(self, dt, players, up=()):
+        """players: {pid: (x, z)}: who's about to be followed, and walked round. up: the ones who are on somebody's back, so
+        there's no walking round them."""
         self.now += dt
         self.asks = 0
         for pid, (x, z) in players.items():
             self.trails.setdefault(pid, Trail()).add(x, z)
         push = self._elbows()
-        self._make_way(dt, players, push)
+        self._make_way(dt, {k: at for k, at in players.items() if k not in up}, push)
         was = [(c.x, c.z) for c in self.cows]
         tried, going = [], []
         for c in self.cows:

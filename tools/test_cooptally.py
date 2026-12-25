@@ -64,6 +64,22 @@ class TallyTest(unittest.TestCase):
         self.play(self.tally(), 0, 200, moos=[(20, "me")], cg={"0": 1})
         self.assertEqual(self.got(), {"coop_clear", "coop_martyr"})
 
+    def test_a_night_on_the_open_farm(self):
+        """How many got out is what counts, and it isn't one of the levels you play right through."""
+        ta = self.tally(keys=KEYS + ["herd"])
+        self.play(ta, 2, 90, ho=20, hn=42)
+        self.assertEqual((self.got(), self.md.most_out(False), ta.note), (set(), 20, ""))
+        self.play(ta, 2, 90, ho=21, hn=42)
+        self.assertEqual((self.got(), ta.note), ({"coop_half"}, "Your most yet. It was 20."))
+        self.play(ta, 2, 90, ho=3, hn=42)
+        self.assertEqual((self.md.most_out(False), self.md.most_out(True), ta.note), (21, None, "Your most is 21."))
+        self.assertIsNone(self.md.best_time("herd", False))
+        self.play(ta, 0, 200)
+        self.assertNotIn("coop_run", self.got())
+        self.play(ta, 1, 200)
+        self.assertIn("coop_run", self.got())
+        self.assertEqual(self.md.best_time("run2", False), 300)
+
     def test_the_other_cow_being_caught_is_not_your_doing(self):
         self.play(self.tally(), 0, 200, moos=[(20, 1)], cg={"1": 1})
         self.assertEqual(self.got(), {"coop_clear"})

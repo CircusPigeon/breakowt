@@ -573,11 +573,12 @@ class Story(DayScripts):
             opts.append(("Start over" if d == 1 else f"Start on {DAYS[d]['name']}", lambda: self.new_game(d)))
             opts.append(("Back", lambda: self.open_title(back)))
         elif mode == "coop":
-            from .coop import ORDER
+            from .coop import HERD_LV, LEVELS, ORDER
             many = {4: "four", 5: "five", 6: "six"}.get(len(ORDER), str(len(ORDER)))
-            Text(f"Two to four cows, one farm, {many} levels. Play with friends, or both cows yourself.",
+            Text(f"Two to four cows. Get the whole herd out in one night, or play the {many} levels.",
                  parent=r, x=-A / 2 + 0.09, y=0.17, scale=0.9, color=CREAM, origin=(-0.5, 0))
-            opts.append(("New game", lambda: self._coop_pick(0, "coop")))
+            opts.append((LEVELS[HERD_LV]["name"], lambda: self._coop_pick(HERD_LV, "coop")))
+            opts.append((f"The {many} levels", lambda: self._coop_pick(ORDER[0], "coop")))
             opts.append(("Level select", lambda: self.open_title("coop_levels")))
             opts.append(("Back", lambda: self.open_title("main")))
         elif mode == "coop_levels":
@@ -589,9 +590,9 @@ class Story(DayScripts):
                 opts.append((f"Level {i + 1}: {LEVELS[n]['name']}", (lambda n=n: self._coop_pick(n, "coop_levels"))))
             opts.append(("Back", lambda: self.open_title("coop")))
         elif mode == "coop_how":
-            from .coop import LEVELS, level_no
+            from .coop import titled
             lv = self.coop_level
-            Text(f"Level {level_no(lv)}: {LEVELS[lv]['name']}. How do you want to play it?", parent=r,
+            Text(f"{titled(lv)}. How do you want to play it?", parent=r,
                  x=-A / 2 + 0.09, y=0.17, scale=0.9, color=CREAM, origin=(-0.5, 0))
             opts.append(("Host a game", (lambda lv=lv: self._coop_host(lv))))
             opts.append(("Join a game", (lambda: self.open_title("coop_join"))))
