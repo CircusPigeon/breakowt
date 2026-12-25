@@ -3057,7 +3057,9 @@ class Coop:
             if getattr(pl, "label", None) is not None:
                 pl.label.enabled = False
         # where to go next: the marker the story has, over the step's spots
-        g._where_next([] if quiet else self._goals(gs, sp), self.share.pips())
+        # (H's rings have words of their own over them, close to: not the same thing said twice)
+        near = self.rings_t > 0 and any(math.hypot(s[0] - p.x, s[2] - p.z) < 14.0 for s in sp)
+        g._where_next([] if quiet or near else self._goals(gs, sp), self.share.pips())
 
     def _next_box(self):
         g = self.g

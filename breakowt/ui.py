@@ -1899,18 +1899,24 @@ class UI:
             u = (x - MAP_X0) / (MAP_X1 - MAP_X0)
             v = (z - MAP_Z0) / (MAP_Z1 - MAP_Z0)
             return mx - mw / 2 + u * mw, my - mw * MAP_H / MAP_W / 2 + v * mw * MAP_H / MAP_W
+        edge = mx + mw / 2
+
+        def beside(t, px, py, up):
+            """These words next to a dot, on the side of it where there's still map."""
+            w = t.width * t.scale_x
+            t.position = (px + 0.012 if px + 0.012 + w < edge - 0.004 else px - 0.012 - w, py + up, t.z)
         hide_col = C(0.45, 0.8, 0.4, 1)
         for (x, z, label) in g.map_markers():
             px, py = to_map(x, z)
             Entity(parent=r, model=Quad(radius=0.5), color=BRASS if label != "hide" else hide_col,
                    scale=0.014 if label != "hide" else 0.011, position=(px, py, -0.01))
             if label != "hide":
-                txt(r, label, px + 0.012, py + 0.01, 0.7, BRASS)
+                beside(txt(r, label, 0, 0, 0.7, BRASS), px, py, 0.01)
         map_bottom = my - mw * MAP_H / MAP_W / 2
         if g.flags.get("star_chart"):
             txt(r, "green: hiding spots", mx - mw / 2, map_bottom - 0.02, 0.72, hide_col)
         # who's where. In co-op the game goes on behind the map, so they move about on it (update)
-        self._map_cows = (r, to_map, {})
+        self._map_cows = (r, to_map, {}, beside)
         self._map_who()
         # the paging keys only when there's more than one page to turn to
         more = st["count"] > 1
@@ -1927,20 +1933,24 @@ class UI:
 
     def _map_who(self):
         """The cows on the journal's map: you, and in co-op the others."""
+        from ursina import Mesh
         g = self.g
-        r, to_map, dots = self._map_cows
+        r, to_map, dots, beside = self._map_cows
         who = [("You", g.player.x, g.player.z, g.player.yaw, RED)] + (g.coop.on_the_map() if g.coop is not None else [])
         for k in [k for k in dots if k not in {w[0] for w in who}]:
             for e in dots.pop(k):
                 destroy(e)
         for name, x, z, yaw, col in who:
             if name not in dots:
-                dots[name] = (Entity(parent=r, model=Quad(radius=0.1), color=col, scale=(0.012, 0.03)),
+                # an arrowhead, the way she's facing
+                dots[name] = (Entity(parent=r, model=Mesh(vertices=[(0, 0.55, 0), (0.4, -0.5, 0), (0, -0.25, 0), (-0.4, -0.5, 0)],
+                                                          triangles=[(0, 1, 2), (0, 2, 3)], static=True), color=col,
+                                     scale=(0.026, 0.03), double_sided=True),
                               txt(r, name, 0, 0, 0.7, col))
             dot, label = dots[name]
             px, py = to_map(x, z)
             dot.position, dot.rotation_z = (px, py, -0.02), yaw
-            label.position = (px + 0.012, py - 0.012, label.z)
+            beside(label, px, py, -0.012)
 
     def _journal_page(self, delta):
         st = self._modal_state

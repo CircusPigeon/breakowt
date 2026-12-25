@@ -577,9 +577,15 @@ _KEY = [STEEL]
 def house_key(mb):
     """An ordinary front door key."""
     c = (0.74, 0.76, 0.8, 1)
-    _KEY[0] = c
-    _modern_key(mb, c, 4, _ring_of(-0.058, 0.026, 0.024, 0.0085))
-    turned(mb, [(0.012, 0.0), (0.012, 0.0095), (0.0, 0.0095)], _dim(c, 0.85), pos=(0, -0.00475, -0.026), segs=12)
+
+    def head(mb):
+        cut(mb, [(x, z) for x, _, z in oval((0, 0, -0.056), 0.036, 0.034, 22, 3.4, "y")], 0.0085, c, bevel=0.002)
+        for s in (1, -1):
+            wire(mb, arc((0, s * 0.0043, -0.072), 0.0085, 0, 360, 14), 0.0018, _dim(c, 0.6), segs=5)
+            turned(mb, [(0.0078, 0.0), (0.0, 0.0002)], DARK, pos=(0, s * 0.0044, -0.072), rot=(0 if s > 0 else 180, 0, 0), segs=14)
+            for z, w in ((-0.05, 0.036), (-0.042, 0.026)):
+                box(mb, (0, s * 0.0043, z), (w, 0.0008, 0.0032), _dim(c, 0.62))
+    _modern_key(mb, c, 4, head)
 
 
 def tractor_key(mb):
@@ -614,3 +620,417 @@ def cabinet_key(mb):
 def key(mb):
     _KEY[0] = BRASS
     _modern_key(mb, BRASS, 2, _ring_of(-0.058, 0.026, 0.024, 0.0085))
+
+
+def jerrycan(mb):
+    """The three-handled army kind, with an X pressed into each side."""
+    red, dark = (0.72, 0.14, 0.1, 1), (0.5, 0.08, 0.06, 1)
+    rows = [(-0.2, 0.078, 0.145, 0.0), (-0.19, 0.088, 0.158, 0.0), (0.1, 0.088, 0.158, 0.0), (0.135, 0.087, 0.152, -0.005), (0.165, 0.08, 0.125, -0.024),
+            (0.172, 0.07, 0.112, -0.03)]
+    skin(mb, [oval((0, y, z), a, b, 28, 7, "y") for y, a, b, z in rows], red)
+    wire(mb, [(x, -0.03, z) for x, _, z in oval((0, 0, 0), 0.0895, 0.1595, 28, 7, "y") + oval((0, 0, 0), 0.0895, 0.1595, 28, 7, "y")[:1]], 0.0035, dark, segs=6)
+    for s in (1, -1):
+        for a, b in (((-0.11, 0.1), (0.11, -0.15)), ((0.11, 0.1), (-0.11, -0.15))):
+            wire(mb, [(s * 0.088, a[1], a[0]), (s * 0.088, (a[1] + b[1]) / 2, 0), (s * 0.088, b[1], b[0])], 0.009, dark, segs=8)
+    for x in (-0.045, 0, 0.045):
+        wire(mb, curve([(x, 0.16, 0.055), (x, 0.205, 0.045), (x, 0.212, 0.0), (x, 0.212, -0.06), (x, 0.205, -0.105), (x, 0.16, -0.115)], 4), 0.0095, red, segs=9)
+    turned(mb, [(0.034, 0.0), (0.034, 0.035), (0.04, 0.037), (0.04, 0.06), (0.032, 0.066), (0.0, 0.067)], [dark, dark, STEEL, STEEL, STEEL], pos=(0, 0.135, 0.108),
+           rot=(28, 0, 0), segs=18)
+    wire(mb, [(0.0, 0.178, 0.09), (0.0, 0.205, 0.128), (0.0, 0.19, 0.162)], 1.0, _dim(STEEL, 0.6), square=(0.02, 0.006))
+
+
+def egg(mb):
+    prof = [(0.05 * math.sin(t) * (1 + 0.13 * math.cos(t)), -0.064 * math.cos(t)) for t in np.linspace(0, math.pi, 15)]
+    turned(mb, prof, (0.93, 0.78, 0.6, 1), segs=22)
+    rnd = random.Random(5)
+    for _ in range(16):                                 # freckles
+        t, a = rnd.uniform(0.5, 2.6), rnd.uniform(0, math.tau)
+        big = rnd.uniform(0.003, 0.0055)
+        r, y = 0.05 * math.sin(t) * (1 + 0.13 * math.cos(t)) - big * 0.86, -0.064 * math.cos(t)
+        ball(mb, (math.sin(a) * r, y, math.cos(a) * r), big, (0.76, 0.57, 0.4, 1), segs=8, rings=6)
+
+
+def sparkplug(mb):
+    steel, white = (0.7, 0.72, 0.75, 1), (0.96, 0.95, 0.92, 1)
+    thread = []
+    for k in range(9):
+        thread += [(0.0135, -0.082 + k * 0.0045), (0.0155, -0.0798 + k * 0.0045)]
+    turned(mb, [(0.0, -0.082)] + thread + [(0.0145, -0.041)], _dim(steel, 0.75), segs=16)
+    turned(mb, [(0.0145, -0.042), (0.026, -0.04), (0.026, -0.034), (0.02, -0.033)], steel, segs=18)
+    turned(mb, [(0.0, -0.033), (0.031, -0.033), (0.034, -0.03), (0.034, -0.01), (0.031, -0.007), (0.0, -0.007)], steel, segs=6)
+    turned(mb, [(0.022, -0.007), (0.022, 0.003), (0.018, 0.008), (0.0165, 0.008)], steel, segs=18)
+    ribs = [(0.0165, 0.006)]
+    for k in range(5):
+        ribs += [(0.0165, 0.012 + k * 0.0085), (0.0185, 0.0145 + k * 0.0085), (0.0165, 0.017 + k * 0.0085)]
+    turned(mb, ribs + [(0.0145, 0.06), (0.013, 0.075), (0.009, 0.078)], white, segs=18)
+    turned(mb, [(0.006, 0.076), (0.006, 0.08), (0.0095, 0.081), (0.0095, 0.089), (0.007, 0.094), (0.0, 0.095)], BRASS, segs=14)
+    turned(mb, [(0.0, -0.09), (0.0035, -0.09), (0.0035, -0.08)], white, segs=8)
+    wire(mb, [(0.0125, -0.08, 0), (0.0125, -0.092, 0), (0.009, -0.0965, 0), (-0.002, -0.0965, 0)], 1.0, _dim(steel, 0.7), square=(0.006, 0.003))
+
+
+def horseshoe(mb):
+    iron, hole = (0.5, 0.5, 0.53, 1), (0.1, 0.1, 0.11, 1)
+    side = [(28 - k * 13, 0.086 if k < 10 else 0.088) for k in range(18)]           # from one heel round the toe
+    outer = [(math.cos(math.radians(a)) * r * 0.92, math.sin(math.radians(a)) * r) for a, r in side]
+    inner = [(math.cos(math.radians(a)) * 0.055 * 0.92, math.sin(math.radians(a)) * 0.056) for a, _ in side]
+    z = -0.01
+    cut(mb, [(x, w + z) for x, w in outer + inner[::-1]], 0.017, iron, bevel=0.003)
+    for s in (1, -1):
+        for y in (1, -1):
+            groove = arc((0, y * 0.0085, z), 0.0715 * 0.92, -18 if s > 0 else 198, -78 if s > 0 else 258, 10, ry=0.0715)
+            wire(mb, groove, 1.0, _dim(iron, 0.6), square=(0.0085, 0.0008))
+            for q in (1, 4, 7, 9):
+                x, _, w = groove[q]
+                box(mb, (x, y * 0.0088, w), (0.0065, 0.0012, 0.0065), hole, rot=(0, 45, 0))
+
+
+def moustache(mb):
+    """A handlebar, on a strip of tape."""
+    brown = (0.4, 0.24, 0.12, 1)
+    for s in (1, -1):
+        mid = curve([(0.0, 0.004, 0), (0.028, 0.0, 0.004), (0.058, -0.014, 0.003), (0.088, -0.012, 0.0), (0.106, 0.012, 0.0), (0.098, 0.03, 0.0), (0.088, 0.026, 0.0)], 5)
+        fat = [0.014, 0.018, 0.021, 0.021, 0.02, 0.019, 0.0185, 0.018, 0.017, 0.0165, 0.016, 0.0155, 0.015, 0.014, 0.013, 0.012, 0.011]
+        fat += list(np.linspace(0.0105, 0.0022, len(mid) - len(fat)))
+        wire(mb, [(s * x, y, z) for x, y, z in mid], fat, brown, segs=12)
+        for k, lift in enumerate((-0.6, -0.2, 0.2, 0.6)):                              # combed
+            for f in (1, -1):
+                line = [(s * (x + 0.002), y + r * lift, z + f * r * math.sqrt(1 - lift * lift) * 1.0) for (x, y, z), r in list(zip(mid, fat))[1:-5]]
+                wire(mb, line, 0.0013, _dim(brown, 1.5 if k % 2 else 0.65), segs=5)
+    box(mb, (0, 0.006, 0), (0.012, 0.024, 0.024), _dim(brown, 0.85), r=0.005)
+
+
+def hat(mb):
+    """Straw, with a red band, the brim rolled up at the sides and a bite out of it."""
+    straw, band = (0.87, 0.74, 0.44, 1), (0.66, 0.13, 0.1, 1)
+    segs, rings = 44, [(0.148, 0.012), (0.17, 0.004), (0.205, 0.002), (0.245, 0.003), (0.28, 0.007), (0.298, 0.012)]
+
+    def rim(r, y, up):
+        out = []
+        for j in range(segs):
+            a = math.tau * j / segs
+            s, c = math.sin(a), math.cos(a)
+            f = (r - 0.148) / 0.15
+            bite = 0.035 * f * max(0.0, 1 - abs(math.atan2(math.sin(a - 2.5), math.cos(a - 2.5))) / 0.2)
+            out.append((s * (r - bite) * (0.97 - 0.05 * f), y + up + 0.055 * f * f * s * s - 0.018 * f * f * c * c, c * (r - bite) * 1.02))
+        return out
+    top, under = [rim(r, y, 0.0) for r, y in rings], [rim(r, y, -0.007) for r, y in rings]
+    weave = [_dim(straw, k) for k in (0.92, 1.04, 0.94, 1.05, 0.95)]
+    for rows, sgn in ((top, 1), (under, -1)):
+        for i in range(len(rows) - 1):
+            v = np.asarray(rows[i] + rows[i + 1])
+            t = [q for j in range(segs) for q in ((j, (j + 1) % segs, segs + (j + 1) % segs), (j, segs + (j + 1) % segs, segs + j))]
+            n = np.tile([0.0, sgn, 0.0], (len(v), 1)) - v * [1.2 * sgn, 0, 0]
+            _push(mb, v, n, weave[i], t)
+    wire(mb, [(x, y - 0.0035, z) for x, y, z in top[-1] + top[-1][:1]], 0.006, _dim(straw, 0.86), segs=6)
+    crown = [(0.152, -0.003), (0.151, 0.05), (0.146, 0.09), (0.136, 0.122), (0.112, 0.141), (0.07, 0.143), (0.0, 0.136)]
+    turned(mb, crown, [_dim(straw, k) for k in (1.0, 1.06, 0.97, 1.05, 0.98, 1.03)], segs=32, squash=(0.94, 1.06))
+    turned(mb, [(r - 0.004, y - 0.004) for r, y in crown[::-1]], _dim(straw, 0.7), segs=32, squash=(0.94, 1.06))
+    turned(mb, [(0.1535, 0.008), (0.156, 0.012), (0.1545, 0.042), (0.151, 0.046)], band, segs=32, squash=(0.94, 1.06))
+    box(mb, (0.148, 0.028, 0), (0.012, 0.03, 0.04), _dim(band, 0.8), r=0.004)
+
+
+def coffee(mb):
+    """A diner mug, filled to the brim. A spoon would stand up in it."""
+    cup, brew = (0.94, 0.92, 0.87, 1), (0.13, 0.065, 0.035, 1)
+    turned(mb, [(0.0, -0.058), (0.034, -0.058), (0.036, -0.062), (0.042, -0.062), (0.044, -0.054), (0.0505, -0.04), (0.052, -0.02), (0.052, 0.018)], cup, segs=26)
+    turned(mb, [(0.0525, 0.018), (0.0525, 0.034)], (0.7, 0.14, 0.11, 1), segs=26)
+    turned(mb, [(0.052, 0.034), (0.053, 0.056), (0.051, 0.06), (0.047, 0.058), (0.0455, 0.045)], cup, segs=26)
+    turned(mb, [(0.0465, 0.0475), (0.04, 0.0465), (0.0, 0.0465)], brew, segs=26)
+    turned(mb, [(0.034, 0.0468), (0.031, 0.0474), (0.028, 0.0468)], (0.42, 0.26, 0.14, 1), segs=20)
+    wire(mb, curve([(0.049, 0.036, 0), (0.074, 0.038, 0), (0.088, 0.018, 0), (0.084, -0.012, 0), (0.066, -0.03, 0), (0.048, -0.034, 0)], 4), 1.0, cup, square=(0.017, 0.01))
+
+
+def tincan(mb):
+    """Beans, once. The lid's still on, by a bit."""
+    tin, label = (0.74, 0.76, 0.79, 1), (0.13, 0.42, 0.44, 1)
+    ribs = [(0.0, -0.062), (0.046, -0.062), (0.0485, -0.065), (0.0505, -0.062), (0.0485, -0.057)]
+    turned(mb, ribs + [(0.0485, -0.044)], tin, segs=26)
+    turned(mb, [(0.0492, -0.044), (0.0492, -0.026)], CREAM, segs=26)
+    turned(mb, [(0.0492, -0.026), (0.0492, 0.03)], label, segs=26)
+    turned(mb, [(0.0492, 0.03), (0.0492, 0.038)], CREAM, segs=26)
+    turned(mb, [(0.0485, 0.038), (0.0485, 0.056), (0.0505, 0.059), (0.0485, 0.062), (0.046, 0.059), (0.0455, 0.02), (0.0455, -0.056), (0.0, -0.057)],
+           [tin, tin, tin, tin, _dim(tin, 0.6), _dim(tin, 0.4), _dim(tin, 0.4)], segs=26)
+    for a in (0, 180):                                  # a bean on the front, and on the back
+        t = math.radians(a)
+        at = [(math.sin(t + q) * 0.0495, 0.002 + 0.011 * math.sin((q + 0.33) / 0.66 * math.pi), math.cos(t + q) * 0.0495) for q in np.linspace(-0.33, 0.33, 9)]
+        wire(mb, at, [0.006, 0.0095, 0.0108, 0.0108, 0.0104, 0.0108, 0.0108, 0.0095, 0.006], (0.86, 0.44, 0.2, 1), segs=8)
+    lid = [(math.sin(a) * 0.046, math.cos(a) * 0.046) for a in np.linspace(0, math.tau, 21)[:-1]]
+    cut(mb, lid, 0.0022, tin, pos=(0, 0.1, -0.065), rot=(68, 0, 0))
+    for y in (0.0012, -0.0012):
+        wire(mb, _at(arc((0, y, 0), 0.033, 0, 360, 20), (0, 0.1, -0.065), (68, 0, 0)), 0.0011, _dim(tin, 0.75), segs=5)
+
+
+def _shoe(mb, s, main, other):
+    sole, x0 = (0.93, 0.89, 0.78, 1), s * 0.06
+    foot = [(-0.098, 0.022, 0.03), (-0.09, 0.03, 0.05), (-0.06, 0.034, 0.057), (-0.02, 0.032, 0.05), (0.02, 0.034, 0.036), (0.055, 0.037, 0.029), (0.085, 0.032, 0.025), (0.102, 0.016, 0.016)]
+    k = [main, main, other, main, main, other, other]
+    skin(mb, [oval((x0, -0.014, z), a, b, 20, 2.5, flat=-0.015) for z, a, b in foot], k)
+    out = [(x0 + x, z) for x, _, z in oval((0, 0, 0.002), 0.039, 0.106, 24, 2.3, "y")]
+    cut(mb, out, 0.012, sole, pos=(0, -0.021, 0), bevel=0.003)
+    box(mb, (x0, -0.029, -0.066), (0.058, 0.012, 0.05), LEATHER, r=0.004)
+    skin(mb, [oval((x0, 0.0405, -0.055), 0.024, 0.031, 18, 2.2, "y"), oval((x0, 0.043, -0.055), 0.006, 0.008, 18, 2.2, "y")], (0.09, 0.07, 0.07, 1))
+    ankle = [(x, y, z) for x, y, z in oval((x0, 0.041, -0.055), 0.0265, 0.034, 20, 2.2, "y")]
+    wire(mb, ankle + ankle[:1], 0.0048, _dim(main, 1.25), segs=7)
+    for q, (z, y) in enumerate(((-0.014, 0.035), (0.004, 0.0275), (0.022, 0.021))):     # laces
+        w = 0.013
+        wire(mb, [(x0 - w, y - 0.004, z), (x0, y + 0.0035, z + 0.002), (x0 + w, y - 0.004, z)], 0.0028, WHITE, segs=6)
+    for t in (-1, 1):
+        wire(mb, curve([(x0, 0.041, -0.02), (x0 + t * 0.013, 0.051, -0.014), (x0 + t * 0.02, 0.043, -0.008), (x0 + t * 0.006, 0.0385, -0.014)], 4), 0.002, WHITE, segs=5)
+
+
+def shoes(mb):
+    """Bowling shoes, size 13. One half's red, the other half's blue."""
+    red, blue = (0.72, 0.13, 0.12, 1), (0.13, 0.27, 0.6, 1)
+    _shoe(mb, -1, red, blue)
+    _shoe(mb, 1, blue, red)
+
+
+def shotgun(mb):
+    """Ol' Bessie: two barrels, side by side, and tape where the stock split."""
+    steel, wood = (0.25, 0.26, 0.29, 1), (0.42, 0.24, 0.12, 1)
+    side = dict(rot=(90, 0, 0), segs=16)
+    for s in (1, -1):
+        turned(mb, [(0.0155, -0.0), (0.0145, 0.4), (0.0142, 0.72), (0.0108, 0.72), (0.0108, 0.66), (0.0, 0.66)], [steel, steel, _dim(steel, 1.5), DARK, (0.02, 0.02, 0.02, 1)],
+               pos=(s * 0.0155, 0.012, -0.02), **side)
+        wire(mb, curve([(s * 0.012, 0.022, -0.082), (s * 0.014, 0.04, -0.092), (s * 0.016, 0.046, -0.106)], 3), [0.0065] * 6 + [0.005], _dim(steel, 1.3), segs=7)
+    box(mb, (0, 0.0225, 0.33), (0.009, 0.007, 0.66), _dim(steel, 0.8))
+    ball(mb, (0, 0.029, 0.69), 0.0045, BRASS, segs=8, rings=6)
+    skin(mb, [oval((0, y, z), a, b, 18, 3.2) for z, y, a, b in ((-0.115, 0.0, 0.018, 0.024), (-0.1, 0.0, 0.022, 0.03), (-0.02, 0.002, 0.03, 0.034), (0.0, 0.004, 0.031, 0.03))], (0.5, 0.5, 0.52, 1))
+    skin(mb, [oval((0, y, z), a, b, 18, 2.4) for z, y, a, b in ((0.02, -0.012, 0.024, 0.017), (0.05, -0.016, 0.029, 0.021), (0.16, -0.015, 0.029, 0.02), (0.25, -0.01, 0.022, 0.014), (0.27, -0.006, 0.01, 0.007))], wood)
+    stock = [(-0.1, -0.002, 0.017, 0.025), (-0.14, -0.018, 0.0165, 0.021), (-0.18, -0.03, 0.018, 0.024), (-0.24, -0.042, 0.02, 0.036), (-0.32, -0.058, 0.022, 0.05), (-0.375, -0.068, 0.0225, 0.056)]
+    skin(mb, [oval((0, y, z), a, b, 18, 2.5) for z, y, a, b in stock], wood)
+    skin(mb, [oval((0, -0.068, -0.374), 0.023, 0.057, 18, 2.6), oval((0, -0.07, -0.392), 0.0225, 0.056, 18, 2.6)], (0.1, 0.09, 0.09, 1))
+    for z, y, b in ((-0.2, -0.034, 0.031), (-0.218, -0.0375, 0.0345), (-0.236, -0.041, 0.038)):
+        skin(mb, [oval((0, y, z), 0.0215, b, 18, 2.5), oval((0, y - 0.0025, z - 0.016), 0.0222, b + 0.0025, 18, 2.5)], (0.72, 0.73, 0.74, 1))
+    wire(mb, curve([(0, -0.028, -0.03), (0, -0.056, -0.04), (0, -0.062, -0.075), (0, -0.052, -0.105), (0, -0.028, -0.118)], 4), 1.0, _dim(steel, 1.2), square=(0.011, 0.004))
+    for z in (-0.062, -0.084):
+        wire(mb, curve([(0, -0.028, z), (0, -0.042, z + 0.001), (0, -0.05, z + 0.007)], 3), 0.0028, BRASS, segs=6)
+
+
+def _shell(mb, x, y, z, turn=0.0):
+    red = (0.76, 0.12, 0.1, 1)
+    q = dict(pos=(x, y, z), rot=(90, turn, 0), segs=18)
+    turned(mb, [(0.0, -0.052), (0.019, -0.052), (0.0285, -0.0515), (0.0285, -0.0465), (0.026, -0.045), (0.026, -0.014)], BRASS, **q)
+    turned(mb, [(0.0, -0.053), (0.007, -0.0528)], STEEL, **q)
+    turned(mb, [(0.0252, -0.014), (0.0252, 0.062), (0.022, 0.067), (0.012, 0.062), (0.0, 0.059)], [red, red, _dim(red, 0.85), _dim(red, 0.7)], **q)
+    for k in range(1, 4):
+        turned(mb, [(0.0255, -0.014 + k * 0.02), (0.0262, -0.012 + k * 0.02), (0.0255, -0.01 + k * 0.02)], _dim(red, 1.2), **q)
+
+
+def shells(mb):
+    _shell(mb, -0.039, 0, -0.004, 4)
+    _shell(mb, 0.039, 0, 0.008, -6)
+
+
+def plank(mb):
+    """Two metres of somebody's old floor."""
+    wood, grain, end = (0.66, 0.5, 0.32, 1), (0.46, 0.33, 0.2, 1), (0.8, 0.66, 0.46, 1)
+    rnd = random.Random(11)
+    edge = lambda z: 0.122 + 0.0035 * math.sin(z * 5.1) + 0.002 * math.sin(z * 13)
+    zs = np.linspace(-1.1, 1.1, 17)
+    cut(mb, [(edge(z), z) for z in zs] + [(-edge(-z), z) for z in zs[::-1]], 0.05, wood, bevel=0.005, edge=_dim(wood, 0.85))
+    for z in (1.1, -1.1):
+        box(mb, (0, 0, z), (0.225, 0.036, 0.0035), end)
+    for y in (1, -1):
+        knots = [(rnd.uniform(-0.05, 0.05), z) for z in (-0.72, -0.08, 0.55)]
+        for k in range(8):                              # the grain goes round the knots
+            x0 = -0.1 + k * 0.0285
+            line = []
+            for z in np.linspace(-1.09, 1.09, 40):
+                x = x0 + 0.004 * math.sin(z * 3 + k)
+                for kx, kz in knots:
+                    near = math.exp(-((z - kz) / 0.075) ** 2 - ((x0 - kx) / 0.05) ** 2)
+                    x += math.copysign(0.02, x0 - kx) * near
+                line.append((x, y * 0.0252, z))
+            wire(mb, line, 1.0, _dim(grain, rnd.uniform(0.9, 1.35)), square=(rnd.uniform(0.0025, 0.0055), 0.0012))
+        for kx, kz in knots:
+            ball(mb, (kx, y * 0.0245, kz), 0.014, _dim(grain, 0.65), scale=(0.75, 0.12, 1.2), segs=12, rings=5)
+        for z in (-1.02, 1.02):
+            for x in (-0.07, 0.07):
+                turned(mb, [(0.0075, 0.0), (0.0075, 0.002), (0.0, 0.0028)], (0.42, 0.27, 0.18, 1), pos=(x, y * 0.0245, z), rot=(0 if y > 0 else 180, 0, 0), segs=10)
+
+
+def _seashell(mb, c, r, color, turn):
+    """A scallop, hung by its hinge."""
+    t = math.radians(turn)
+    R = rot_matrix(0, math.degrees(t), 0)
+    ribs = 9
+    for sgn in (1, -1):
+        v, n, tri = [], [], []
+        for i in range(6):
+            f = i / 5
+            for j in range(ribs * 2 + 1):
+                a = math.radians(-66 + 132 * j / (ribs * 2))
+                out = r * f * (1.0 + (0.045 if j % 2 else -0.045) * f)
+                bulge = 0.24 * r * math.sin(math.pi * min(1.0, f * 0.8 + 0.2)) * math.cos(a * 1.1) + (0.03 * r * f if j % 2 else 0.0)
+                v.append((math.sin(a) * out * 1.05, -math.cos(a) * out, sgn * max(0.0, bulge * f ** 0.4)))
+                n.append((math.sin(a) * 0.6 * f + (0.3 if j % 2 else -0.3) * 0.0, -math.cos(a) * 0.6 * f, sgn))
+        m = ribs * 2 + 1
+        for i in range(5):
+            shade = _dim(color, (1.12, 0.9, 1.06, 0.86, 1.05)[i])
+            tri = [q for j in range(m - 1) for q in ((i * m + j, i * m + j + 1, (i + 1) * m + j + 1), (i * m + j, (i + 1) * m + j + 1, (i + 1) * m + j))]
+            _push(mb, np.asarray(v) @ R.T + np.asarray(c), np.asarray(n) @ R.T, shade, tri)
+    box(mb, (c[0], c[1] - 0.003, c[2]), (r * 0.62, r * 0.2, r * 0.16), _dim(color, 0.88), rot=(0, turn, 0), r=0.002)
+
+
+def chimes(mb):
+    """Seashells on strings, off a bit of driftwood. Hundreds of miles from the sea."""
+    cord = (0.84, 0.8, 0.68, 1)
+    wood = curve([(-0.115, 0.098, 0.004), (-0.05, 0.106, -0.006), (0.02, 0.1, 0.005), (0.07, 0.108, 0.0), (0.118, 0.1, -0.006)], 5)
+    wire(mb, wood, [0.006 + 0.007 * math.sin(math.pi * (0.12 + 0.76 * i / (len(wood) - 1))) + 0.0012 * math.sin(i * 2.1) for i in range(len(wood))], (0.6, 0.52, 0.43, 1), segs=9)
+    wire(mb, curve([(-0.08, 0.108, 0.0), (0.0, 0.18, 0.0), (0.082, 0.11, 0.0)], 1), 0.0022, cord, segs=5)
+    wire(mb, arc((0, 0.19, 0), 0.01, 0, 360, 12, "xy"), 0.0022, BRASS, segs=6)
+    pink, tan, white = (0.92, 0.66, 0.58, 1), (0.85, 0.66, 0.46, 1), (0.94, 0.9, 0.84, 1)
+    for k, (x, z, ends) in enumerate(((-0.088, 0.0, ((0.02, 0.026, white, 20), (-0.07, 0.03, pink, -35))), (-0.044, -0.004, ((-0.01, 0.024, tan, 70), (-0.115, 0.028, white, 10))),
+                                      (0.002, 0.002, ((0.03, 0.026, pink, -15), (-0.05, 0.026, white, 50), (-0.145, 0.033, tan, 0))), (0.046, 0.0, ((-0.022, 0.026, white, -60), (-0.105, 0.027, pink, 25))),
+                                      (0.09, -0.004, ((0.015, 0.024, tan, 35), (-0.075, 0.029, white, -20))))):
+        wire(mb, [(x, 0.105, z), (x, ends[-1][0], z)], 0.0016, cord, segs=5)
+        for y, r, c, turn in ends:
+            _seashell(mb, (x, y, z), r, c, turn)
+
+
+def bottle(mb):
+    """A brown long-neck, the label mostly picked off."""
+    glass, label = (0.4, 0.2, 0.07, 1), (0.9, 0.85, 0.7, 1)
+    turned(mb, [(0.0, -0.1), (0.04, -0.1), (0.045, -0.094), (0.0455, -0.05), (0.0455, 0.028), (0.043, 0.045), (0.035, 0.062), (0.024, 0.078), (0.0185, 0.095), (0.016, 0.128)], glass, segs=24)
+    turned(mb, [(0.016, 0.128), (0.0185, 0.13), (0.0185, 0.137), (0.0165, 0.139), (0.0165, 0.146), (0.0125, 0.147), (0.0115, 0.13), (0.0, 0.129)],
+           [_dim(glass, 1.25)] * 5 + [_dim(glass, 0.4)] * 2, segs=20)
+    v, n, t = [], [], []
+    torn = (0.018, 0.014, 0.019, 0.01, 0.016, 0.004, 0.009, -0.004, 0.001, -0.012, -0.02)
+    for i, top in enumerate(torn):                      # the label, torn along the top
+        a = -1.25 + 2.5 * i / (len(torn) - 1)
+        for y in (-0.064, top):
+            v.append((math.sin(a) * 0.0462, y, math.cos(a) * 0.0462))
+            n.append((math.sin(a), 0, math.cos(a)))
+    for i in range(len(torn) - 1):
+        t += [(2 * i, 2 * i + 2, 2 * i + 3), (2 * i, 2 * i + 3, 2 * i + 1)]
+    _push(mb, v, n, label, t)
+    for y, half, h in ((-0.052, 0.95, 0.006), (-0.026, 0.62, 0.019)):
+        m = [(math.sin(a) * 0.0465, y, math.cos(a) * 0.0465) for a in np.linspace(-half, half, 12)]
+        wire(mb, m, 1.0, (0.62, 0.14, 0.1, 1), square=(0.0012, h))
+    turned(mb, [(0.0245, 0.0775), (0.0205, 0.0885)], (0.9, 0.85, 0.7, 1), segs=22)
+
+
+def fuse(mb):
+    """The cartridge kind."""
+    turned(mb, [(0.0265, -0.036), (0.0265, 0.036)], (0.93, 0.9, 0.82, 1), segs=22)
+    turned(mb, [(0.027, -0.012), (0.027, 0.012)], (0.72, 0.15, 0.1, 1), segs=22)
+    for s in (1, -1):
+        turned(mb, [(0.0265, s * 0.034), (0.03, s * 0.036), (0.03, s * 0.058), (0.0275, s * 0.0625), (0.0, s * 0.063)], BRASS, segs=22)
+        turned(mb, [(0.03, s * 0.043), (0.0312, s * 0.0445), (0.03, s * 0.046)], _dim(BRASS, 0.8), segs=22)
+        turned(mb, [(0.0095, s * 0.0625), (0.0085, s * 0.073), (0.0, s * 0.074)], _dim(BRASS, 1.1), segs=14)
+
+
+def wrench(mb):
+    steel = (0.66, 0.68, 0.72, 1)
+    jaw = [(-0.0095, -0.075), (0.0095, -0.075), (0.008, 0.062), (0.021, 0.075), (0.0265, 0.094), (0.021, 0.119), (0.0115, 0.124), (0.0095, 0.1), (-0.0065, 0.0935), (-0.013, 0.108),
+           (-0.014, 0.125), (-0.0225, 0.113), (-0.0255, 0.093), (-0.02, 0.075), (-0.008, 0.062)]
+    cut(mb, jaw, 0.011, steel, bevel=0.002)
+    wire(mb, arc((0, 0, -0.092), 0.0175, 0, 360, 24), 1.0, steel, square=(0.012, 0.014))
+    for s in (1, -1):
+        box(mb, (0, s * 0.0055, -0.006), (0.0085, 0.0014, 0.1), _dim(steel, 0.7))
+
+
+def ammo_tin(mb):
+    """An army-green tin, with a lid that clamps."""
+    olive, dark, yellow = (0.31, 0.36, 0.19, 1), (0.22, 0.26, 0.13, 1), (0.92, 0.78, 0.24, 1)
+    box(mb, (0, -0.01, 0), (0.42, 0.24, 0.2), olive, r=0.012)
+    for y in (-0.1, 0.07):
+        box(mb, (0, y, 0), (0.428, 0.012, 0.208), dark, r=0.004)
+    box(mb, (0, 0.122, 0), (0.445, 0.036, 0.222), _dim(olive, 1.12), r=0.008)
+    wire(mb, curve([(-0.085, 0.138, 0), (-0.08, 0.176, 0), (-0.055, 0.186, 0), (0.055, 0.186, 0), (0.08, 0.176, 0), (0.085, 0.138, 0)], 3), 0.0085, dark, segs=9)
+    for s in (1, -1):
+        box(mb, (s * 0.085, 0.142, 0), (0.03, 0.008, 0.03), dark)
+        box(mb, (s * 0.218, 0.075, 0), (0.012, 0.09, 0.06), dark, r=0.003)
+        wire(mb, [(s * 0.226, 0.118, -0.022), (s * 0.23, 0.06, -0.022), (s * 0.23, 0.06, 0.022), (s * 0.226, 0.118, 0.022)], 0.0035, STEEL, segs=6)
+        for x in (-0.1, -0.06, -0.02):                  # three shells stencilled on
+            box(mb, (s * x, 0.006, s * 0.1012), (0.022, 0.056, 0.002), yellow)
+            box(mb, (s * x, -0.034, s * 0.1012), (0.028, 0.014, 0.002), yellow)
+        for y, w in ((0.018, 0.12), (-0.014, 0.09)):
+            box(mb, (s * (0.02 + w / 2), y, s * 0.1012), (w, 0.014, 0.002), yellow)
+
+
+def clover(mb):
+    """Three leaves: a Moo-dal's as lucky as it needs to be."""
+    gold, vein = (0.98, 0.79, 0.16, 1), (0.82, 0.58, 0.08, 1)
+    for k in range(3):
+        a = k / 3 * math.tau + 0.5
+        R = rot_matrix(0, math.degrees(a), 0)
+        heart = [(0.0, 0.004), (0.026, 0.024), (0.05, 0.056), (0.058, 0.084), (0.05, 0.108), (0.031, 0.119), (0.012, 0.113), (0.0, 0.098),
+                 (-0.012, 0.113), (-0.031, 0.119), (-0.05, 0.108), (-0.058, 0.084), (-0.05, 0.056), (-0.026, 0.024)]
+        cut(mb, heart, 0.016, gold, pos=(0, 0.02, 0), rot=(-9, math.degrees(a), 0), bevel=0.005, edge=_dim(gold, 0.9))
+        for s in (1, -1):
+            pts = [np.array([0, 0.021 + s * 0.0085 + 0.0155 * z / 0.1, z]) @ R.T for z in (0.012, 0.05, 0.088)]
+            wire(mb, pts, 0.0026, vein, segs=6)
+    wire(mb, curve([(0, 0.018, 0), (-0.02, -0.01, -0.035), (-0.02, -0.05, -0.075), (0.0, -0.075, -0.11)], 5), 0.007, _dim(gold, 0.8), segs=8)
+
+
+email = page
+ITEMS = {f.__name__: f for f in (page, score, photo, pencil, rock, pliers, cowbell, radio, glasses, bucket, boot, rubber_chicken, house_key, tractor_key,
+                                 cabinet_key, key, jerrycan, egg, sparkplug, horseshoe, moustache, hat, coffee, tincan, shoes, shotgun, shells, plank, chimes,
+                                 bottle, fuse, wrench, ammo_tin, clover)}
+ITEMS["email"] = page
+
+
+# --------------------------------------------------------------------------
+# their pictures
+# --------------------------------------------------------------------------
+
+# which way round each is drawn (turn, tip, roll); the rest are seen from a bit above, turned a little
+_VIEW = {
+    "page": (12, -6, -6), "score": (12, -6, -6), "photo": (10, -6, -4), "glasses": (22, -14, 0), "moustache": (0, 0, 0), "chimes": (14, 0, 0),
+    "house_key": (0, -90, 45), "tractor_key": (0, -90, 45), "cabinet_key": (0, -90, 45), "key": (0, -90, 45), "pliers": (0, -90, 45),
+    "horseshoe": (0, -90, 180), "wrench": (0, -90, 45), "clover": (0, -80, 28), "pencil": (0, -90, 45), "plank": (28, -48, 0), "shotgun": (84, -10, 38), "shells": (150, -48, 0),
+    "hat": (30, -24, 0), "boot": (118, -14, 0), "rubber_chicken": (108, -12, 0), "shoes": (140, -34, 0), "jerrycan": (62, -18, 0), "coffee": (-28, -30, 0),
+    "tincan": (205, -26, 0), "bottle": (0, -8, 16), "fuse": (0, -14, 40), "sparkplug": (0, -14, 40), "egg": (0, -10, 14), "cowbell": (28, -16, 0),
+    "radio": (24, -14, 0), "ammo_tin": (28, -22, 0), "bucket": (24, -24, 0), "rock": (30, -24, 0),
+}
+
+
+def icon(name, size=128):
+    """The hotbar's picture of it: the same mesh, lit from the upper left, with a dark line round it."""
+    from PIL import Image, ImageFilter
+    mb = MeshBuilder()
+    ITEMS[name](mb)
+    v, n, c = np.concatenate(mb.v), np.concatenate(mb.n), np.concatenate(mb.c)
+    t = np.concatenate(mb.t).reshape(-1, 3)
+    turn, tip, roll = _VIEW.get(name, (30, -20, 0))
+    R = rot_matrix(0, 0, roll) @ rot_matrix(tip, 0, 0) @ rot_matrix(0, 180 + turn, 0)
+    v, n = v @ R.T, n @ R.T                             # looking along +z
+    S = size * 3
+    lo, hi = v[:, :2].min(0), v[:, :2].max(0)
+    k = S * 0.86 / max(hi - lo)
+    p = np.stack([(v[:, 0] - (lo[0] + hi[0]) / 2) * k + S / 2, S / 2 - (v[:, 1] - (lo[1] + hi[1]) / 2) * k], 1)
+    light = np.array([-0.45, 0.62, -0.64])
+    light /= np.linalg.norm(light)
+    # a z-buffer, a triangle at a time
+    rgb, depth = np.zeros((S, S, 3)), np.full((S, S), 1e9)
+    shade = np.clip(n @ light, 0, 1) * 0.72 + 0.42 + 0.1 * np.clip(n[:, 1], 0, 1)
+    glint = np.clip((n @ ((light + [0, 0, -1]) / np.linalg.norm(light + [0, 0, -1]))), 0, 1) ** 26 * 0.3
+    lit = np.clip(c[:, :3] * shade[:, None] + glint[:, None], 0, 1)
+    for a, b, d in t:
+        P = p[[a, b, d]]
+        x0, y0 = np.maximum(np.floor(P.min(0)).astype(int), 0)
+        x1, y1 = np.minimum(np.ceil(P.max(0)).astype(int) + 1, S)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        den = (P[1, 1] - P[2, 1]) * (P[0, 0] - P[2, 0]) + (P[2, 0] - P[1, 0]) * (P[0, 1] - P[2, 1])
+        if abs(den) < 1e-9:
+            continue
+        X, Y = np.meshgrid(np.arange(x0, x1) + 0.5, np.arange(y0, y1) + 0.5)
+        u = ((P[1, 1] - P[2, 1]) * (X - P[2, 0]) + (P[2, 0] - P[1, 0]) * (Y - P[2, 1])) / den
+        w = ((P[2, 1] - P[0, 1]) * (X - P[2, 0]) + (P[0, 0] - P[2, 0]) * (Y - P[2, 1])) / den
+        q = 1 - u - w
+        z = u * v[a, 2] + w * v[b, 2] + q * v[d, 2]
+        on = (u >= -1e-3) & (w >= -1e-3) & (q >= -1e-3) & (z < depth[y0:y1, x0:x1])
+        if on.any():
+            depth[y0:y1, x0:x1][on] = z[on]
+            rgb[y0:y1, x0:x1][on] = u[on, None] * lit[a] + w[on, None] * lit[b] + q[on, None] * lit[d]
+    solid = Image.fromarray(((depth < 1e8) * 255).astype("uint8"))
+    pic = Image.fromarray((rgb * 255).astype("uint8")).convert("RGBA")
+    pic.putalpha(solid)
+    line = solid.filter(ImageFilter.MaxFilter(13)).filter(ImageFilter.GaussianBlur(2))
+    out = Image.new("RGBA", (S, S), (26, 20, 16, 0))
+    out.putalpha(line)
+    out.alpha_composite(pic)
+    return out.resize((size, size), Image.LANCZOS)

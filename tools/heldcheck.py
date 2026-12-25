@@ -1,6 +1,6 @@
-"""What she's carrying, as she sees it. About a minute.
+"""What she's carrying, as she sees it. About a minute, or half that for either part of it.
 
-    python -B tools/heldcheck.py [folder for pictures]
+    python -B tools/heldcheck.py [items|levels] [folder for pictures]
 
 Everything there is to carry is whole (no bits floating loose of the rest), in the middle of her view, showing over the
 top of her nose, and not in the way of what she's looking at. And everything a co-op level puts out is hung from the
@@ -49,12 +49,15 @@ def pieces(tris):
     from scipy.spatial import cKDTree
     pts = []
     for a, b, c in tris:
-        n = max(1, int(np.ceil(max(np.linalg.norm(b - a), np.linalg.norm(c - a), np.linalg.norm(c - b)) / (TOUCHING * 0.8))))
-        i, j = np.mgrid[0:n + 1, 0:n + 1]
-        ok = i + j <= n
-        i, j = i[ok, None] / n, j[ok, None] / n
+        # (from the corner between its two shortest sides, so a long thin one isn't a million points)
+        a, b, c = min(((a, b, c), (b, c, a), (c, a, b)), key=lambda q: np.linalg.norm(q[1] - q[0]) * np.linalg.norm(q[2] - q[0]))
+        n, m = (max(1, int(np.ceil(np.linalg.norm(q - a) / (TOUCHING * 0.7)))) for q in (b, c))
+        i, j = np.mgrid[0:n + 1, 0:m + 1]
+        i, j = i.reshape(-1, 1) / n, j.reshape(-1, 1) / m
+        ok = (i + j <= 1 + 1e-9)[:, 0]
+        i, j = i[ok], j[ok]
         pts.append(a + (b - a) * i + (c - a) * j)
-    pts = np.unique(np.round(np.concatenate(pts), 4), axis=0)
+    pts = np.unique(np.round(np.concatenate(pts) / 0.0006), axis=0) * 0.0006
     near = cKDTree(pts).query_pairs(TOUCHING, output_type="ndarray")
     m = coo_matrix((np.ones(len(near)), (near[:, 0], near[:, 1])), shape=(len(pts), len(pts)))
     return connected_components(m, directed=False)[0]
@@ -62,7 +65,9 @@ def pieces(tris):
 
 def main():
     import harness
-    out = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
+    args = sys.argv[1:]
+    part = args.pop(0) if args and args[0] in ("items", "levels") else ""
+    out = Path(args[0]).resolve() if args else None
     app, g = harness.boot(size=(960, 600) if out else (320, 200), fps=30)
     from ursina import camera
     from breakowt import coop, models
@@ -93,7 +98,7 @@ def main():
     p.frozen = True
     p.teleport(-30, 0, 10, 40)
     steps(5)
-    for name in ITEMS:
+    for name in ITEMS if part != "levels" else ():
         e = models.item_model(name)
         n = pieces(triangles(e))
         p.hold(name)
@@ -117,8 +122,9 @@ def main():
     p.frozen = False
     g.story.to_title()
     steps(10)
-    coop.begin(g, "solo", level=coop.ORDER[0])
-    for lv in coop.ORDER:
+    if part != "items":
+        coop.begin(g, "solo", level=coop.ORDER[0])
+    for lv in coop.ORDER if part != "items" else ():
         for _ in range(900):
             if g.coop is not None and g.coop.gs and g.coop.level == lv and g.coop.gs.get("ph") in ("intro", "play") and g.coop.ents:
                 break
