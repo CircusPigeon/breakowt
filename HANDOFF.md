@@ -87,6 +87,16 @@ shit like what Ive told you today." So every place, prop and story scene was pho
     workflow checks its own fonts.
 - `v1.3` is out (Dec 25, on Ethan's yes), built from `891a074`, with all four Mac jobs passed on that commit. It can't play with 1.2 (PROTOCOL 4).
 
+### Filming 1.3, Dec 25 (branch `trailer-1.3`, NOT merged to main yet: ask him)
+- **The trailer and the page's pictures filmed again on 1.3**: same shots, cuts and music. Looking at every shot full size turned up two faults in
+  the game itself, both fixed here and so not in 1.3's downloads:
+  - Grass came up through level 2's trough: `world.tall_grass` keeps it short along the trough's path (`World.TROUGH_RUN`; groundcheck looks).
+  - Moogenes' lantern floated loose under his jaw. It's `models.make_lantern` now, the same one he gives you on level 6, lit, on a cord round his
+    neck (heldcheck looks that it's all joined on).
+- For the camera only: the hens keep out from behind the rooster's text box, and in the boss shot Chuck always throws the radio and she doesn't run out
+  of health. `trailer_scenes.FLIES_PAST` names the frames where the radio comes at the camera, which `film.blinks` would take for a flicker.
+- `shots/plant.jpg` is filmed by siteclips.py as well now (`siteclips.py OUT plant`), like the rest.
+
 ### Round of Dec 23 (branch `coop-moodals-pad`, merged to main: "Push and merge everything when you are done"): two new co-op levels, a controller, Mac fonts
 Ethan: "Add the coop moo-dals to the same moodals page including best times ... and you can add controller support. Also,
 we had reports of a font issue on mac. Once all that is done you can add whatever new levels you want!" Then: was the car model ever
@@ -344,7 +354,7 @@ Round of Dec 21, night (branch trailer-real-fonts, merged to main Dec 21 on his 
   (his ask in October, lost since: shots `tractor` and `gate`, a stand-in on the seat); Moogenes and his lamp instead
   of the drop bar; the plant's door from inside, under the EXIT sign; co-op nights under the real night sky. Cut points
   of the story half are unchanged, so tools/trailer_audio.m4a still fits.
-- tools/siteclips.py makes the page's clips, stills and posters from the trailer's own shots (shots/plant.jpg aside).
+- tools/siteclips.py makes the page's clips, stills and posters from the trailer's own shots.
 - Recording it showed four things wrong in the game, all fixed:
   - Each day's card had an empty box in it on Windows: Cooper Black has no "·". ui.drawable swaps any character the
     font hasn't got (STAND_INS). tools/test_text.py goes through every character in the source.
