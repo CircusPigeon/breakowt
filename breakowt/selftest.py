@@ -179,7 +179,17 @@ def _steps(out, say):
     g.story.to_title()
     frames(10)
     coop.begin(g, "solo", level=0)
-    frames(240)
+    until(lambda: g.coop is not None and g.coop.opening.on, 20, "the level to open")
+    frames(30)
+    picture("coop_opening")
+    from .coopintro import SHOTS
+    for shots in SHOTS.values():
+        for n, s in enumerate(shots):
+            g.coop.opening._say(s["say"], n)
+            words_fit(s["say"])
+    g.coop.input("space")
+    until(lambda: g.coop.gs.get("ph") == "play", 5, "the opening to be skipped")
+    frames(75)
     picture("coop")
     # the screens with the most words on, and the biggest
     g.input("tab")
