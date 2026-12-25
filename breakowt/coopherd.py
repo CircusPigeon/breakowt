@@ -19,7 +19,7 @@ from .cooplevel import BY_OAK, OwnLevel
 from .engine.meshbuilder import MeshBuilder
 from .models import WHITE, cord
 from .player import at_the_lips
-from .world import COWSHED, GATE_PASTURE, PASTURE, in_pond, terrain_y
+from .world import COWSHED, FARM, GATE_PASTURE, PASTURE, in_pond, terrain_y
 
 NIGHT = 720.0               # how long till the truck
 # doors a headbutt opens (and shuts): (the door, where it is)
@@ -27,10 +27,17 @@ BUTT_DOORS = [("pasture_gate", (GATE_PASTURE[0], (GATE_PASTURE[1] + GATE_PASTURE
               ("shed_door", (-4.0, -22.0), 3.2)]
 BUTT_REACH, BUTT_WIDE = 2.6, 65.0       # how far in front of her a headbutt lands, and how far to the side
 # the ways off the farm: (what it's called, the middle of the gap, which way is out, half the gap's width)
-WAYS = [("the hole in the south fence", (10.0, -78.0), (0.0, -1.0), 1.1)]
-SOUTH = 0
+WAYS = [("the hole in the south fence", (10.0, -78.0), (0.0, -1.0), 1.1),
+        ("the steps over the east fence", (80.0, 6.0), (1.0, 0.0), 1.4)]
+SOUTH, EAST = 0, 1
+MEND_FROM = [(9.0, -75.6), (76.0, 8.6)]         # where Chuck stands to mend each of them
 SNIPS = 4                   # strands of wire
-TAKE_CUTTERS, SNIP = 1, 2   # what a cow can ask for
+# what's lying about to be picked up: st["things"] is [x, z, who has it, which way it lies] for each
+CUTTERS, BALES = 0, (1, 2, 3, 4)
+LYING, LAID = -1, -3        # (who has it: nobody, or it's one of the steps)
+HAY_BY = (39.0, -4.0)       # the bales are about here, behind the barn
+SNIP, LAY, TAKE = 1, 2, 10  # what a cow can ask for (TAKE + which)
+MEND_AFTER, MEND_CALM, MEND_SECS = 6, 9.0, 7.0          # he mends it once this many are out by it, and it's gone quiet
 GONE = 34.0                 # this far off the farm, she's out of sight
 PEN = (-27.0, -35.0)        # where he walks you back to, if he catches you
 ROPE_LEN, ROPE_BITS = 2.4, 7
@@ -42,17 +49,58 @@ ROUTE = [(3.0, -40.0), (24.0, -58.0), (48.0, -60.0), (48.0, -28.0), (30.0, -20.0
 class Ground:
     """The farm, as far as a cow in the herd's concerned (herdmind.Herd's w)."""
 
-    def __init__(self, g):
+    def __init__(self, g, ways=lambda: 0):
         self.ph, self.w = g.phys, g.world
+        self.ways = ways                # which ways out are open, a bit each
+
+    def up(self, x, z):
+        """How high she'd be standing there: on the hay, if it's there (nothing else on the farm's for climbing)."""
+        if abs(x - 79.0) > 4.0 or abs(z - 6.0) > 4.0:
+            return 0.0
+        if 79.8 <= x < 81.0 and abs(z - 6.0) < 1.4 and self.ways() >> EAST & 1:
+            return 1.8                  # (over the fence: she's in the air till she's past it)
+        return self.ph.ground(x, z, 2.0, 0.0)[0]
 
     def move(self, x, z, dx, dz):
-        return self.ph.move(x, z, dx, dz, 0.6, 0.0, 1.5, include_dynamic=False, swept=False)
+        return self.ph.move(x, z, dx, dz, 0.6, self.up(x, z), 1.5, include_dynamic=False, climb=1.0, swept=False)
 
     def clear(self, ax, az, bx, bz):
-        return self.w._segment_clear((ax, 0, az), (bx, 0, bz), 0.6)
+        if max(ax, bx) < 74.0 or min(abs(az - 6.0), abs(bz - 6.0)) > 9.0:
+            return self.w._segment_clear((ax, 0, az), (bx, 0, bz), 0.6)
+        n = max(1, int(math.hypot(bx - ax, bz - az) / 0.4))
+        for k in range(n + 1):
+            x, z = ax + (bx - ax) * k / n, az + (bz - az) * k / n
+            if self.ph.blocked_at(x, z, 0.6, max(self.up(x - 0.8, z), self.up(x, z), self.up(x + 0.8, z)) + 0.1, 1.7):
+                return False
+        return True
 
     def path(self, ax, az, bx, bz):
+        if off_farm(ax, az) == off_farm(bx, bz):
+            return self._round(ax, az, bx, bz)
+        # from one side of the fence to the other, there's only the ways out that are open: the shortest way by one of them
+        best = None
+        for i, (_, (x, z), (ox, oz), _) in enumerate(WAYS):
+            if not self.ways() >> i & 1:
+                continue
+            thro = [(x - ox * 3.4, z - oz * 3.4), (x + ox * 3.0, z + oz * 3.0)]
+            if off_farm(ax, az):
+                thro.reverse()
+            to = self._round(ax, az, *thro[0]) or ([thro[0]] if self.clear(ax, az, *thro[0]) else [])
+            if not to:
+                continue
+            on = [(bx, bz)] if self.clear(*thro[1], bx, bz) else self._round(*thro[1], bx, bz) or [(bx, bz)]
+            way = to + ([thro[0]] if math.dist(to[-1], thro[0]) > 0.5 else []) + [thro[1]] + on
+            far = sum(math.dist(p, q) for p, q in zip([(ax, az)] + way, way))
+            if best is None or far < best[0]:
+                best = far, way
+        return best[1] if best else []
+
+    def _round(self, ax, az, bx, bz):
         return [(q[0], q[2]) for q in self.w.find_path((ax, 0, az), (bx, 0, bz), check_legs=True)]
+
+
+def off_farm(x, z):
+    return not (FARM[0] < x < FARM[1] and FARM[2] < z < FARM[3])
 
 
 def in_front(x, z, yaw, tx, tz, reach=BUTT_REACH, wide=BUTT_WIDE):
@@ -95,8 +143,9 @@ class HerdLevel(OwnLevel):
         key="herd", name="The Whole Herd", sub="They follow whoever's mooing",
         sky="night", spawn=(-31.0, -37.0, 90.0), friend=BY_OAK,
         plan="Everybody's in the pasture and the truck comes at dawn. The herd follows whoever's mooing. Find ways off the farm, "
-             "and get as many of them out as you can.",
-        places=[(-18.0, -35.0, "Pasture gate"), (-8.0, -22.0, "Tool shed"), (10.0, -78.0, "South fence")],
+             "and get as many of them out as you can. Chuck will mend whatever you used last.",
+        places=[(-18.0, -35.0, "Pasture gate"), (-8.0, -22.0, "Tool shed"), (10.0, -78.0, "South fence"),
+                (39.0, -4.0, "Hay"), (79.0, 6.0, "Broken fence")],
         line=["The truck's coming at dawn, and this time it's for all of us. So I think all of us should go.",
               "Moo, and they'll follow you. They won't ask where. I've always found that worrying, but tonight it's handy.",
               "The gate's only latched. Put your head to it."],
@@ -104,7 +153,9 @@ class HerdLevel(OwnLevel):
              "Now say I'm one of the two."],
         hints=[["The pasture gate's only latched. Put your head down and butt it (left click).",
                 "Then moo (M), and whoever hears you comes along."],
-               ["The south fence is only wire. Chuck's cutters are in the tool shed, and the door's no stronger than the gate."],
+               ["The south fence is only wire. Chuck's cutters are in the tool shed, and the door's no stronger than the gate.",
+                "Or there's the broken bit of the east fence. It's too high to step over, but it isn't three bales of hay high. "
+                "The hay's behind the barn."],
                "They're following whoever mooed last. Lead them out, then come back for the rest."])
     MUSIC = "music_night"
     RUN_REACH = 18.0
@@ -117,7 +168,9 @@ class HerdLevel(OwnLevel):
              "rope_3": "Don't look at me like that. You did this.",
              "rope_4": "Forty years I've been doin' this, and never once did a cow say sorry.",
              "rope_home": "There. And that gate STAYS shut.",
-             "rope_lost": "Hey! That's my good rope!"}
+             "rope_lost": "Hey! That's my good rope!",
+             "mend_go": "How'd they get out THERE?",
+             "mend_done": "That'll hold. That'll hold till mornin', anyway."}
     ROPE = True
 
     def __init__(self, c, lv):
@@ -129,17 +182,19 @@ class HerdLevel(OwnLevel):
         self.cutters = self.cutters_fp = None
         self.was = {}
         self.moan_t, self.moans = 0.0, 0            # (the host's) when he next grumbles, and what about
-        self.noose = None
+        self.ground = Ground(self.g, self._ways)
+        self.noose, self.bales, self.bale_fp = None, [], None
+        self.gaps, self.steps = {}, 0               # each way out that's open on this screen, and how many steps are up
         self.bits, self.tow, self.towed = [], [], -1            # the rope as it's drawn, and the way he's walked her
 
     # ---------------------------------------------------------------- the host's rules
     def host_start(self):
         c, st = self.c, self.c.st
-        from .coop import L1_CUTTERS
         st["doors"], st["ways"] = 0, 0
-        st["tool"] = [L1_CUTTERS[0], L1_CUTTERS[1], -1]         # the cutters: x, z, who has them
-        st["snip"], st["left"] = 0, NIGHT
-        self.herd = hm.Herd(self.herd_spots(), Ground(self.g))
+        st["things"] = self._at_first()
+        st["snip"], st["laid"], st["left"] = 0, [], NIGHT       # (laid: which bales, in order)
+        st["by"], st["last"], st["quiet"], st["mend"], st["mend_t"] = [0] * len(WAYS), -1, 0.0, -1, 0.0
+        self.herd = hm.Herd(self.herd_spots(), self.ground)
         self.moos, self.who, self.shoo_t = {}, None, 0.0
         st["rope"], st["shut"] = -1, 0      # who he's got; and whether he means to shut the gate when he's out of the pen
         c.chuck.start_patrol(ROUTE, night=True, torch=True)
@@ -163,6 +218,32 @@ class HerdLevel(OwnLevel):
             spots.append((x, z, rnd.uniform(0, 360), rnd.random() < 0.3))
         return spots
 
+    def _at_first(self):
+        """Where everything is to start with."""
+        from .coop import L1_CUTTERS
+        for s in self.c.bale_cols:              # (last time's, if it's being started over)
+            if s is not None:
+                s.enabled = False
+        out = [[L1_CUTTERS[0], L1_CUTTERS[1], LYING, 0.0]]
+        for _ in BALES:
+            out.append(self._hay_spot(out))
+        return out
+
+    def _ways(self):
+        return self.c.st.get("ways", 0) if self.c.host and self.c.st else self.was["wy"]
+
+    def _hay_spot(self, others):
+        """Somewhere behind the barn for a bale to lie, clear of the others."""
+        rnd, best = random.Random(77 + len(others)), None
+        for _ in range(400):
+            x, z = HAY_BY[0] + rnd.uniform(-5.0, 5.0), HAY_BY[1] + rnd.uniform(-6.0, 6.0)
+            room = min(math.hypot(x - t[0], z - t[1]) for t in others)
+            if not self.g.phys.blocked_at(x, z, 1.5) and (best is None or room > best[0]):
+                best = room, [round(x, 2), round(z, 2), LYING, round(rnd.uniform(0, 180), 1)]
+                if room > 3.0:
+                    break
+        return best[1]
+
     def _hear_moos(self, players):
         """Anyone who's mooed since the last frame: the herd comes to her."""
         c = self.c
@@ -178,12 +259,13 @@ class HerdLevel(OwnLevel):
     def host(self, dt, players, n, need):
         c, st, h = self.c, self.c.st, self.herd
         play = c.phase == "play"
-        if st["tool"][2] >= 0:
-            p = players.get(st["tool"][2])
-            if p is None:
-                st["tool"][2] = -1
-            else:
-                st["tool"][0], st["tool"][1] = p["x"], p["z"]
+        for t in st["things"]:
+            if t[2] >= 0:
+                p = players.get(t[2])
+                if p is None:
+                    t[2] = LYING
+                else:
+                    t[0], t[1] = p["x"], p["z"]
         if play:
             st["left"] = max(0.0, st["left"] - dt)
             self._hear_moos(players)
@@ -191,11 +273,12 @@ class HerdLevel(OwnLevel):
             self._leaving()
             self._rope(dt, players)
             self._chuck_and_them(dt)
+            self._mend(dt)
         c.core.set_herd(hm.pack(h.cows), netproto.ms(c.t))
         out, left = h.out(), int(st["left"])
-        cut = bool(st["ways"] >> SOUTH & 1)
-        steps = [("Butt the pasture gate open", bool(st["doors"] & 1)),
-                 ("Cut a way through the south fence: the wire cutters are in the tool shed", cut),
+        steps = [("Butt the pasture gate open", bool(st["doors"] & 1) or out > 0),
+                 ("Find a way off the farm: cut the south fence (the cutters are in the tool shed), or stack three bales at the "
+                  "broken fence in the east", bool(st["ways"])),
                  (f"Moo, and lead them out ({out}/{len(h.cows)})", False)]
         ob = c._objective("Get everyone out", steps, info=[f"{left // 60}:{left % 60:02d} till the truck comes"])
         return ob, out == len(h.cows) or st["left"] <= 0
@@ -212,6 +295,42 @@ class HerdLevel(OwnLevel):
                     a = (cow.i % 9 - 4) * 0.09              # (fanning out over the hill, not in a line)
                     ux, uz = ox * math.cos(a) - oz * math.sin(a), ox * math.sin(a) + oz * math.cos(a)
                     self.herd.send_out(cow, [(cow.x + ux * GONE * 1.3, cow.z + uz * GONE * 1.3)])
+                    st = self.c.st
+                    st["by"][i], st["last"], st["quiet"] = st["by"][i] + 1, i, 0.0
+
+    def _mend(self, dt):
+        """He finds the way the last lot went, and he mends it: so you've to find another, or keep him off it."""
+        c, st, ch = self.c, self.c.st, self.c.chuck
+        st["quiet"] += dt
+        i = st["mend"]
+        if i < 0:
+            i = st["last"]
+            if i >= 0 and st["ways"] >> i & 1 and st["by"][i] >= MEND_AFTER and st["quiet"] > MEND_CALM and \
+                    ch.mode in ("patrol", "return"):
+                st["mend"], st["mend_t"] = i, 0.0
+                ch.errand((MEND_FROM[i][0], 0.0, MEND_FROM[i][1]), 3.0)
+                c._chuck_line("mend_go", (ch.x, 0.0, ch.z))
+            return
+        if ch.mode != "errand":
+            st["mend"], st["quiet"] = -1, 0.0           # (he's seen somebody, or he's flat on his face)
+            return
+        if ch.path:
+            return
+        x, z = WAYS[i][1]
+        ch.yaw = math.degrees(math.atan2(x - ch.x, z - ch.z))
+        st["mend_t"] += dt
+        if st["mend_t"] < MEND_SECS:
+            return
+        st["ways"] &= ~(1 << i)
+        st["mend"], st["by"][i], st["last"] = -1, 0, -1
+        if i == SOUTH:
+            st["snip"] = 0
+        else:
+            for k in st["laid"]:                        # he's taken his hay back
+                st["things"][k] = self._hay_spot([t for i, t in enumerate(st["things"]) if i != k])
+            st["laid"] = []
+        c._chuck_line("mend_done", (ch.x, 0.0, ch.z))
+        ch.end_errand()
 
     def _chuck_and_them(self, dt):
         """Any of them he finds out in the yard, he turns round; and nobody stays put when he comes running through."""
@@ -233,8 +352,9 @@ class HerdLevel(OwnLevel):
     # ---- caught
     def caught(self, pid, p):
         c, st = self.c, self.c.st
-        if st["tool"][2] == pid:
-            st["tool"][2] = -1                  # (she drops them there)
+        for t in st["things"]:
+            if t[2] == pid:
+                t[2] = LYING                    # (she drops it there)
         st["rope"], st["shut"] = pid, 0
         self.moan_t, self.moans = 5.0, 0
         c.chuck.lead(pid, PEN)
@@ -305,27 +425,57 @@ class HerdLevel(OwnLevel):
 
     def asked(self, pid, code, p):
         st = self.c.st
-        tool = st["tool"]
-        if code == TAKE_CUTTERS and tool[2] < 0 and math.hypot(p["x"] - tool[0], p["z"] - tool[1]) < 3.4:
-            tool[2] = pid
-        elif code == SNIP and tool[2] == pid and st["snip"] < SNIPS:
+        things = st["things"]
+        mine = next((k for k, t in enumerate(things) if t[2] == pid), None)
+        k = code - TAKE
+        if mine is None and 0 <= k < len(things):
+            if things[k][2] == LYING and math.hypot(p["x"] - things[k][0], p["z"] - things[k][1]) < 3.6:
+                things[k][2] = pid
+        elif code == LAY and mine in BALES:
+            self._lay(mine, p["x"], p["z"])
+        elif code == SNIP and mine == CUTTERS and st["snip"] < SNIPS:
             x, z = WAYS[SOUTH][1]
             if math.hypot(p["x"] - x, p["z"] - z) < 4.8:
                 st["snip"] += 1
                 if st["snip"] == SNIPS:
                     st["ways"] |= 1 << SOUTH
 
+    def _lay(self, k, x, z):
+        """Bale k, onto the steps, if that's where she is and they want another."""
+        from .coop import L2_STAIR, L2_STEPS
+        st = self.c.st
+        if len(st["laid"]) >= len(L2_STEPS) or math.hypot(x - L2_STAIR[0], z - L2_STAIR[1]) > 4.8:
+            return False
+        st["things"][k] = [*L2_STAIR, LAID, 0.0]
+        st["laid"].append(k)
+        if len(st["laid"]) == len(L2_STEPS):
+            st["ways"] |= 1 << EAST
+        return True
+
     def carries(self, pid, gs):
-        return (gs.get("tl") or [0, 0, -1])[2] == pid
+        return self._mine(pid, gs) is not None
+
+    @staticmethod
+    def _things(gs):
+        th = gs.get("th")
+        return th if isinstance(th, list) and all(isinstance(t, list) and len(t) == 4 for t in th) else []
+
+    def _mine(self, pid, gs):
+        """Which of the things she's carrying, or None."""
+        return next((k for k, t in enumerate(self._things(gs)) if t[2] == pid), None)
+
+    def slow(self, gs):
+        return self._mine(self.c.my_id(), gs) in BALES
 
     def put_down(self, pid, x, z):
-        if self.c.st["tool"][2] == pid:
-            self.c.st["tool"][:] = [x, z, -1]
+        for k, t in enumerate(self.c.st["things"]):
+            if t[2] == pid and not (k in BALES and self._lay(k, x, z)):
+                t[:] = [x, z, LYING, t[3]]
 
     def block(self):
         st = self.c.st
-        return {"db": st["doors"], "wy": st["ways"], "tl": [round(st["tool"][0], 1), round(st["tool"][1], 1), st["tool"][2]],
-                "sp": st["snip"], "rp": st["rope"], "ho": self.herd.out() if self.herd else 0}
+        return {"db": st["doors"], "wy": st["ways"], "th": [[round(t[0], 1), round(t[1], 1), t[2], t[3]] for t in st["things"]],
+                "ld": len(st["laid"]), "sp": st["snip"], "rp": st["rope"], "ho": self.herd.out() if self.herd else 0}
 
     # ---------------------------------------------------------------- everyone
     def build(self):
@@ -334,11 +484,16 @@ class HerdLevel(OwnLevel):
         at_the_lips(self.cutters_fp, (10, 16, 78), 0.62, 0.2)
         self.cutters_fp.enabled = False
         self.bits, self.noose = [_bit_of_rope() for _ in range(ROPE_BITS)], _noose()
-        self.c.ents += [self.cutters, self.cutters_fp, self.noose] + self.bits
+        self.bales, self.bale_fp = [coop.make_bale() for _ in BALES], coop.make_bale()
+        at_the_lips(self.bale_fp, (6, 90, 0), 0.4, 0.12)
+        self.bale_fp.enabled = False
+        self.gaps, self.steps = {}, 0
+        self.c.bale_cols = [None] * len(BALES)
+        self.c.ents += [self.cutters, self.cutters_fp, self.noose, self.bale_fp] + self.bits + self.bales
         self.tow, self.towed = [], -1
         self.raw, self.rows = None, []
         self.glides = [netproto.Glide(angles=(2,)) for _ in self.g.herd]
-        self.was = {"db": 0, "wy": 0, "sp": 0}
+        self.was = {"db": 0, "wy": 0, "sp": 0, "who": [LYING] * (1 + len(BALES))}
 
     def clear(self):
         super().clear()
@@ -351,7 +506,7 @@ class HerdLevel(OwnLevel):
             h.y, h.col.r = 0.0, 0.85
         self.c.core.set_herd(None)
         self.cutters = self.cutters_fp = None       # (not the herd: a restart's made the new one before this clears up)
-        self.bits, self.noose = [], None
+        self.bits, self.noose, self.bales, self.bale_fp, self.gaps = [], None, [], None, {}
 
     def herd_draw(self, dt):
         """All of them, where the host has them."""
@@ -371,7 +526,7 @@ class HerdLevel(OwnLevel):
             h.col.enabled = on and not away
             h.col.r = 0.6                   # (you can squeeze between them)
             h.x, h.z, h.yaw = x, z, yaw
-            h.y = terrain_y(x, z) if off > 0 else 0.0
+            h.y += (max(terrain_y(x, z) if off > 0 else 0.0, self.ground.up(x, z)) - h.y) * min(1.0, dt * 9.0)
             h._apply()
             if not on:
                 continue
@@ -465,22 +620,38 @@ class HerdLevel(OwnLevel):
     def action(self, gs):
         if gs.get("ph") != "play":
             return None
+        from .coop import ACT_R, BALE_REACH, L2_STAIR, L2_STEPS, bale_dist
         me, p = self.c.my_id(), self.g.player
-        tl = gs.get("tl") or [0, 0, -1]
-        if tl[2] < 0 and math.hypot(p.x - tl[0], p.z - tl[1]) < 2.2:
-            return TAKE_CUTTERS, "[E] Take the wire cutters"
+        mine = self._mine(me, gs)
+        if mine is None:
+            # (from the nearest side of a bale: it's longer than it's wide)
+            near = [(bale_dist([t[0], t[1], 0.0, t[3]], p.x, p.z) - BALE_REACH - 0.5 if k in BALES else
+                     math.hypot(p.x - t[0], p.z - t[1]) - ACT_R["cutters"] - 0.5, k)
+                    for k, t in enumerate(self._things(gs)) if t[2] == LYING]
+            d, k = min(near, default=(99.0, 0))
+            if d < 0.0 and p.y < 0.6:
+                return TAKE + k, "[E] Take the wire cutters" if k == CUTTERS else "[E] Pick up the hay bale"
+            return None
         x, z = WAYS[SOUTH][1]
-        if tl[2] == me and gs.get("sp", 0) < SNIPS and math.hypot(p.x - x, p.z - z) < 3.4:
+        if mine == CUTTERS and gs.get("sp", 0) < SNIPS and math.hypot(p.x - x, p.z - z) < 3.4:
             return SNIP, "[E] Snip the wire"
+        if mine in BALES and gs.get("ld", 0) < len(L2_STEPS) and math.hypot(p.x - L2_STAIR[0], p.z - L2_STAIR[1]) < 3.8:
+            return LAY, "[E] Put the bale on the steps"
         return None
 
     def spots(self, gs):
         if not gs.get("db", 0) & 1:
             return [(-20.5, 0, -35.0, 1.0, "Gate")]
-        if not gs.get("wy", 0) & 1:
-            tl = gs.get("tl") or [0, 0, -1]
-            return [(-2.0, 0, -22.0, 1.0, "Tool shed")] if tl[2] < 0 else [(10.0, 0, -75.8, 1.0, "Fence")]
-        return [(10.0, 0, -75.8, 1.2, "Way out")]
+        if not gs.get("wy", 0):
+            mine = self._mine(self.c.my_id(), gs)
+            if mine == CUTTERS:
+                return [(10.0, 0, -75.8, 1.0, "Fence")]
+            if mine in BALES:
+                return [(76.6, 0, 6.0, 1.0, "Broken fence")]
+            hay = [(t[0], 0, t[1], 1.0, "Hay") for k, t in enumerate(self._things(gs)) if k in BALES and t[2] == LYING][:1]
+            return [(-2.0, 0, -22.0, 1.0, "Tool shed")] + hay
+        return [(x - ox * 2.4, 0, z - oz * 2.4, 1.2, "Way out") for i, (_, (x, z), (ox, oz), _) in enumerate(WAYS)
+                if gs["wy"] >> i & 1]
 
     def show(self, dt, gs):
         self._carry_hint(gs)
@@ -495,18 +666,91 @@ class HerdLevel(OwnLevel):
                 g.audio.play("metal_clang" if i == 0 else "door_creak", vol=0.8, pos=(x, 1.2, z), rng=50)
         if sp > self.was["sp"]:
             g.audio.play("chain", vol=0.55, pitch=1.6 + 0.2 * (sp % 3), pos=(10.0, 1.0, -78.0), rng=40)
-        if wy & 1 and not c.gap_open:
-            c._open_gap("south", 8.9, 11.1, 0.0)
+        laid = gs.get("ld", 0)
+        if laid < self.steps:
+            self._shut(EAST)                    # he's had his hay back
+            self.steps = 0
+        for k in range(self.steps, laid):
+            self._added(EAST, lambda k=k: c._lay_step(k))
+            g.audio.play("bonk", vol=0.7, pos=(79.0, 0.5, 6.0), rng=40)
+        self.steps = laid
+        if wy & 1 and SOUTH not in self.gaps:
+            self._added(SOUTH, lambda: c._open_gap("south", 8.9, 11.1, 0.0))
             w.set_wire_patch(True)
             g.audio.play("metal_clang", vol=0.8, pos=(10.0, 1.0, -78.0), rng=50)
+        elif not wy & 1 and SOUTH in self.gaps:
+            self._shut(SOUTH)
+            w.set_wire_patch(False)
+            g.audio.play("metal_clang", vol=0.8, pitch=0.8, pos=(10.0, 1.0, -78.0), rng=50)
+        for i, (name, _, _, _) in enumerate(WAYS):
+            if self.was["wy"] >> i & 1 and not wy >> i & 1:
+                g.ui.toast(f"Chuck's mended {name}.")
         self.was.update(db=db, wy=wy, sp=sp)
-        self._show_cutters(gs)
+        self._show_things(gs)
         self._show_rope(gs)
 
-    def _show_cutters(self, gs):
+    def _added(self, i, how):
+        """Open way i, remembering what that put in and took out, so it can be shut again."""
+        c = self.c
+        cols, floors, hidden = len(c.cols), len(c.floors), len(c.hidden)
+        c.gap_open = False                      # (co-op's own levels only ever have the one)
+        how()
+        got = self.gaps.setdefault(i, ([], [], []))
+        for have, new in zip(got, (c.cols[cols:], c.floors[floors:], c.hidden[hidden:])):
+            have.extend(new)
+
+    def _shut(self, i):
+        c, ph = self.c, self.g.phys
+        cols, floors, hidden = self.gaps.pop(i, ([], [], []))
+        for s in cols:
+            ph.remove(s)
+            c.cols.remove(s)
+        for f in floors:
+            if f in ph.floors:
+                ph.floors.remove(f)
+            c.floors.remove(f)
+        for s in hidden:
+            s.enabled = True
+            c.hidden.remove(s)
+
+    def _show_things(self, gs):
+        from .coop import L2_STEPS
+        c, me = self.c, self.c.my_id()
+        things = self._things(gs)
+        if len(things) != 1 + len(self.bales):
+            return
+        self._show_cutters(things[CUTTERS])
+        step = 0
+        self.bale_fp.enabled = self._mine(me, gs) in BALES and not self.g.cam_free
+        for i, (e, k) in enumerate(zip(self.bales, BALES)):
+            x, z, who, yaw = things[k]
+            e.enabled = not (who == me and self.bale_fp.enabled)
+            e.scale = 1.0
+            solid = None
+            if who == LAID:
+                sx, sz, y0 = L2_STEPS[min(step, len(L2_STEPS) - 1)]
+                step += 1
+                e.position, e.rotation_y = (sx, y0, sz), 0
+            elif who == LYING:
+                e.position, e.rotation_y = (x, 0.0, z), yaw
+                solid = (x, z, 0.0)
+            else:
+                at = c._mouth_of(who)           # (by its string, crosswise)
+                if at is not None:
+                    r = math.radians(at[3])
+                    e.scale, e.rotation_y = 0.6, at[3] + 90
+                    e.position = (at[0] + math.sin(r) * 0.16, at[1] - 0.6, at[2] + math.cos(r) * 0.16)
+            c._bale_solid(i, solid, yaw)
+        for k, t in enumerate(things):
+            if t[2] != self.was["who"][k]:
+                if t[2] == me:
+                    self.g.audio.play("ding" if k == CUTTERS else "bonk", vol=0.5)
+                self.was["who"][k] = t[2]
+
+    def _show_cutters(self, thing):
         from .coop import L1_CUTTERS, L1_CUTTERS_WALL
         c = self.c
-        x, z, who = gs.get("tl") or [0, 0, -1]
+        x, z, who, _ = thing
         self.cutters_fp.enabled = who == c.my_id() and not self.g.cam_free
         self.cutters.enabled = not self.cutters_fp.enabled
         at = c._mouth_of(who) if who >= 0 else None

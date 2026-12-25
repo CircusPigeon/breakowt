@@ -4,9 +4,10 @@ butt the pasture gate open, butt the tool shed's door, fetch the cutters, cut th
 out through the hole. It checks that each headbutt does what it should, that most of the herd comes along and gets out, that
 none of them walks through a wall or stands inside another, and what a frame of it costs.
 
-    python -B tools/herdcheck.py [ways|lead|rope] [folder for pictures]
+    python -B tools/herdcheck.py [ways|hay|lead|rope] [folder for pictures]
 
-ways: the gate, the shed, the cutters and the fence. lead: the herd, with all that done already.
+ways: the gate, the shed, the cutters and the fence. hay: three bales to the broken fence, a dozen of them over it, and Chuck taking his hay back.
+lead: the herd, with all that done already.
 rope: Chuck catches her and walks her home, and every way of getting her off him. Two at a time, side by side.
 It stops at the first step that doesn't work, since the rest needs it. Exit status 1 on any failure."""
 import math
@@ -40,6 +41,80 @@ def check(ok, what, needed=False):
 def finish():
     print("PASS" if not FAILS else f"{len(FAILS)} FAILED: {FAILS}", flush=True)
     os._exit(1 if FAILS else 0)
+
+
+def hay(c, g, own, run, go, walk, shot):
+    from breakowt import coopherd, herdmind as hm
+    p, st, ch = g.player, c.st, c.chuck
+    at = [t[:2] for t in st["things"][1:]]
+    check(len(at) == 4, f"four bales behind the barn: {at}", True)
+    p.teleport(44.0, 0.0, -4.0, 270.0)
+    run(0.2)
+    shot("hay_1")
+    for n in range(3):
+        k = min((i for i in coopherd.BALES if st["things"][i][2] == -1),
+                key=lambda i: math.hypot(st["things"][i][0] - p.x, st["things"][i][1] - p.z))
+        x, z = st["things"][k][:2]
+        d = math.hypot(x - p.x, z - p.z)
+        go(x + (p.x - x) / d * 1.5, z + (p.z - z) / d * 1.5)
+        c.input("e")
+        run(0.2)
+        check(st["things"][k][2] == c.my_id(), f"she picks up bale {n + 1} (from {p.x:.1f}, {p.z:.1f}; it's at {x}, {z})", True)
+        if n == 2:              # put down on the way, and picked up again
+            c.input("g")
+            run(0.3)
+            check(st["things"][k][2] == -1, "G puts it down anywhere")
+            c.input("e")
+            run(0.2)
+            check(st["things"][k][2] == c.my_id(), "and E has it back", True)
+        p.teleport(70.0, 0.0, 6.0, 90.0)
+        check(walk(75.6, 6.0), "over to the broken fence")
+        c.input("e")
+        run(0.3)
+        check(len(st["laid"]) == n + 1, f"and on the steps ({len(st['laid'])})", True)
+        if n < 2:
+            p.teleport(44.0, 0.0, -4.0, 270.0)
+    check(bool(st["ways"] & 2), "three of them make a way over")
+    for i, cow in enumerate(own.herd.cows[:12]):
+        cow.x, cow.z, cow.way, cow.lie = 60.0 + i % 4 * 2.2, 3.0 + i // 4 * 2.4, [], False
+    p.teleport(72.0, 0.0, 6.0, 90.0)
+    c.input("m")
+    run(1.5)
+    n = own.herd.following(c.my_id())
+    check(n >= 10, f"{n} of them come")
+    held = __import__("ursina").held_keys
+    for k in range(240):
+        p.yaw, held["w"] = 90.0, 1
+        if k % 10 == 0 and p.x < 80.5:
+            c.input("space")
+        run(1 / 30)
+        if p.x > 86.0:
+            break
+    held["w"] = 0
+    check(p.x > 85.0, f"she hops up the hay and over ({p.x:.1f}, {p.z:.1f})", True)
+    c.input("m")
+    p.yaw = 270.0
+    run(1.5)
+    shot("hay_2_over")
+    high = 0.0
+    for _ in range(18):
+        run(1.0)
+        high = max(high, max(h.y for h in g.herd if 77.0 < h.x < 80.5) if any(77.0 < h.x < 80.5 for h in g.herd) else 0.0)
+        if own.herd.out() >= n:
+            break
+    check(own.herd.out() >= n - 1, f"{own.herd.out()} of the {n} got over behind her")
+    check(high > 1.4, f"up on top of the hay, not through it ({high:.2f} m)")
+    ch.start_patrol(coopherd.ROUTE, night=True, torch=True)
+    ch.place(62.0, -4.0, 0.0)
+    p.teleport(-60.0, 0.0, -60.0, 0.0)
+    st["quiet"] = 99.0
+    for _ in range(26):
+        run(1.0)
+        if not st["ways"] & 2:
+            break
+    check(not st["ways"] & 2 and all(t[2] == -1 for t in st["things"]), "Chuck comes and takes his hay back")
+    run(0.2)
+    check(g.phys.blocked_at(80.0, 6.0, 0.5) and not g.phys.blocked_at(78.0, 6.0, 0.5), "so there's a fence there again, and no steps")
 
 
 def rope(c, g, own, run, shot):
@@ -204,7 +279,7 @@ def main():
         check(go(-6.5, -22.0) and go(coop.L1_CUTTERS[0] + 0.8, coop.L1_CUTTERS[1]), "in to the cutters", True)
         c.input("e")
         run(0.3)
-        check(c.st["tool"][2] == c.my_id(), "E takes them", True)
+        check(c.st["things"][0][2] == c.my_id(), "E takes them", True)
         check(go(-6.5, -22.0) and go(-1.7, -22.0) and go(10.0, -75.8), "to the south fence with them", True)
         for _ in range(coopherd.SNIPS):
             c.input("e")
@@ -214,6 +289,9 @@ def main():
         run(0.5)
         shot("2_cut")
         check(walk(10.0, -82.0), "and there's a way through")
+        finish()
+    if PART == "hay":
+        hay(c, g, own, run, go, walk, shot)
         finish()
     if PART == "rope":
         rope(c, g, own, run, shot)
