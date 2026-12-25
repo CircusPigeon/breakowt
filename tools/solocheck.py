@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+os.environ["BREAKOWT_SAVE_DIR"] = tempfile.mkdtemp(prefix="solo_save_")       # (before the game's imported: it's settled then)
 import coopcheck  # noqa: E402
 from plantline import Solo  # noqa: E402
 
@@ -25,7 +26,6 @@ def main():
     shots = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="solo_")
     parts = (sys.argv[2] if len(sys.argv) > 2 else "1,2,3,4").split(",")
     Path(shots).mkdir(parents=True, exist_ok=True)
-    os.environ["BREAKOWT_SAVE_DIR"] = tempfile.mkdtemp(prefix="solo_save_")
     import harness
     from breakowt import coop
     from ursina import held_keys
