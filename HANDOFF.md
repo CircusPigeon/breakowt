@@ -87,7 +87,7 @@ shit like what Ive told you today." So every place, prop and story scene was pho
     workflow checks its own fonts.
 - `v1.3` is out (Dec 25, on Ethan's yes), built from `891a074`, with all four Mac jobs passed on that commit. It can't play with 1.2 (PROTOCOL 4).
 
-### Filming 1.3, Dec 25 (branch `trailer-1.3`, NOT merged to main yet: ask him)
+### Filming 1.3, Dec 25 (branch `trailer-1.3`, merged to main on his yes; the page is live)
 - **The trailer and the page's pictures filmed again on 1.3**: same shots, cuts and music. Looking at every shot full size turned up two faults in
   the game itself, both fixed here and so not in 1.3's downloads:
   - Grass came up through level 2's trough: `world.tall_grass` keeps it short along the trough's path (`World.TROUGH_RUN`; groundcheck looks).
