@@ -55,7 +55,9 @@ class OwnLevel:
     RUN_REACH = 22.0            # how far a running cow's bell carries at its loudest (coop.RUN_REACH)
     CLOVERS: list = []          # coop.COOP_CLOVERS
     TALK: dict = {}             # coop.COOP_TALK
-    HERD = "graze"              # the herd's scenery: "graze" in the pasture, "stalls" for the night, or None
+    # the herd's scenery: "graze" in the pasture, "stalls" for the night, or None. "whole": they're the level's own
+    # (coopherd.py: herd_spots, herd_draw)
+    HERD = "graze"
     LINES: dict = {}            # Chuck's lines on it (coop.CHUCK_LINES)
     BOOST = None                # where a leg up is given (coop.BOOST_SPOTS)
 
@@ -80,6 +82,13 @@ class OwnLevel:
 
     def asked(self, pid, code, p):
         """Cow pid pressed E (or Space) on something the host decides: the code from `action` or `ask`."""
+
+    def butted(self, pid, x, z, yaw, charge):
+        """Host: she's butted whatever's in front of her. True if it was something of the level's."""
+        return False
+
+    def noise(self, x, z, kind):
+        """Host: a bang there (netproto.NOISE_KINDS)."""
 
     def block(self):
         """What everyone's sent, on top of what every level sends."""

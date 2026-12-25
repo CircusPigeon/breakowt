@@ -516,7 +516,7 @@ class Player:
 
     def headbutt(self):
         if self.headbutt_cd > 0 or self.frozen:
-            return
+            return False
         self.headbutt_cd = 0.75
         self.lunge = 1.0
         charge = self.galloping and self.speed > 5.5
@@ -526,6 +526,7 @@ class Player:
             self.shake = 0.3
         else:
             self.g.audio.play("whoosh", vol=0.25, pitch=0.8)
+        return hit
 
     def kick(self):
         if self.kick_cd > 0 or self.frozen:

@@ -729,6 +729,8 @@ class Game(Entity):
     # ------------------------------------------------------------------
     def on_headbutt(self, eye, fwd, charge):
         self.last_charge = charge
+        if self.coop is not None:
+            return self.coop.headbutt(eye, fwd)
         hit = False
         for e in list(self.enemies):
             if e.alive and e.in_front(eye, fwd, 2.4):

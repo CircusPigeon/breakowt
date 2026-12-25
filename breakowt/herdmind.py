@@ -21,12 +21,14 @@ import numpy as np
 
 GRAZE, FOLLOW, BOLT, HOME, OUT = range(5)
 
-HEARD = 17.0            # how far off a cow hears a moo and comes
-KEPT = 34.0             # ... and one who's already coming hears the next from further back
+HEARD = 24.0            # how far off a cow hears a moo and comes
+KEPT = 40.0             # ... and one who's already coming hears the next from further back
 LOYAL = 24.0            # seconds she keeps coming after your last moo
 WALK, HURRY, RUN = 4.3, 6.2, 7.6
 ROOM = 1.9              # cows nearer than this, middle to middle, shove each other over
 BODY = 1.4              # ... and nearer than this they'd be standing in each other, so they're moved apart
+MAKE_WAY = 2.1          # ... and how near you can come before one gives you some room
+LANE, AHEAD = 1.5, 6.0  # you're walking at them: they clear this much either side of you, this far in front
 CATCHING = 3.2          # how near a bolting cow has to be to set you off as well
 KEEP = 220              # how much of the way a leader went is remembered (metres, near enough)
 
@@ -59,7 +61,7 @@ class Trail:
 
 class Cow:
     __slots__ = ("i", "x", "z", "yaw", "vx", "vz", "state", "who", "t", "k", "way", "lie", "look_t", "sees", "slow_t", "ring",
-                 "dir", "speed", "spread", "pace", "calm")
+                 "dir", "speed", "spread", "pace", "calm", "aside", "pressed", "tight")
 
     def __init__(self, i, x, z, yaw, lie=False):
         self.i, self.x, self.z, self.yaw = i, x, z, yaw
@@ -76,6 +78,9 @@ class Cow:
         self.speed = 0.0        # how fast she's really going
         self.spread = 0
         self.calm = 0.0         # just been frightened: not again for a moment
+        self.aside = 0.0        # getting out of somebody's way, for this much longer
+        self.pressed = 0.0      # somebody's waiting behind her, and was a moment ago
+        self.tight = False      # she's in a gateway or a hole: nowhere to stop
 
 
 class Herd:
@@ -86,6 +91,7 @@ class Herd:
         for c in self.cows:
             c.t = self.rnd.uniform(2.0, 20.0)
         self.trails = {}
+        self.at, self.heading = {}, {}          # where each of you was a moment ago, and which way you were going
         self.moo_at = {}        # whose moo -> when the last was
         self.now = 0.0
         self.asks = 0           # ways round worked out this frame (they take a moment each)
@@ -154,14 +160,20 @@ class Herd:
         self.asks = 0
         for pid, (x, z) in players.items():
             self.trails.setdefault(pid, Trail()).add(x, z)
-        push = self._elbows(players)
+        push = self._elbows()
+        self._make_way(dt, players, push)
         was = [(c.x, c.z) for c in self.cows]
         tried, going = [], []
         for c in self.cows:
             c.t -= dt
             c.calm = max(0.0, c.calm - dt)
+            c.pressed = max(0.0, c.pressed - dt)
             tx, tz, spd = (self._graze, self._follow, self._bolt, self._home, self._out)[c.state](c, dt, players)
             px, pz = push[c.i]
+            if c.aside > 0:
+                c.aside -= dt
+                if c.state in (GRAZE, FOLLOW):
+                    spd, c.lie = 0.0, False
             still = spd < 0.05
             if still and math.hypot(px, pz) < 0.45:
                 px = pz = 0.0               # standing about, only just touching: nobody minds
@@ -188,11 +200,43 @@ class Herd:
                 want = math.degrees(math.atan2(c.vx, c.vz))
                 c.yaw = (c.yaw + max(-260.0 * dt, min(260.0 * dt, turn(want, c.yaw)))) % 360.0
 
-    def _elbows(self, players):
-        """How hard each one's being shoved over by whoever's too close: (x, z) each."""
+    def _make_way(self, dt, players, push):
+        """You're walking at them: whoever's in front of you steps aside, and so does whoever she steps into."""
+        for pid, (x, z) in players.items():
+            ox, oz = self.at.get(pid, (x, z))
+            self.at[pid] = x, z
+            vx, vz = (x - ox) / dt, (z - oz) / dt
+            v = math.hypot(vx, vz)
+            # (leaning on one that won't budge isn't getting you anywhere, so the way you were going counts for a bit longer)
+            if v > 0.8:
+                self.heading[pid] = vx / v, vz / v, self.now
+            wx, wz, when = self.heading.get(pid, (0.0, 0.0, -9.0))
+            going = self.now - when < 1.5
+            for c in self.cows:
+                dx, dz = c.x - x, c.z - z
+                r = math.hypot(dx, dz)
+                if r > AHEAD or r < 1e-4 or c.state == OUT:
+                    continue
+                on, off = dx * wx + dz * wz, dx * wz - dz * wx          # how far ahead of you, and to your right
+                if going and on > 0 and abs(off) < LANE:
+                    # she stops coming, and gets over to the side she's on; or if there's no side to get to, she backs off
+                    c.aside = 0.5
+                    side = 1.0 if off >= 0 else -1.0
+                    k = 1.7 * (1.0 - on / AHEAD)
+                    if not self.w.clear(c.x, c.z, c.x + wz * side * 1.2, c.z - wx * side * 1.2):
+                        side *= 0.3
+                    push[c.i][0] += (wz * side + wx * 0.8) * k
+                    push[c.i][1] += (-wx * side + wz * 0.8) * k
+                elif r < MAKE_WAY:
+                    k = (MAKE_WAY - r) / MAKE_WAY * 2.0
+                    push[c.i][0] += dx / r * k
+                    push[c.i][1] += dz / r * k
+
+    def _elbows(self):
+        """How hard each one's being shoved over by the others being too close: [x, z] each."""
         n = len(self.cows)
-        at = np.array([(c.x, c.z) for c in self.cows] + [p[:2] for p in players.values()], float).reshape(-1, 2)
-        d = at[:n, None, :] - at[None, :, :]
+        at = np.array([(c.x, c.z) for c in self.cows], float).reshape(-1, 2)
+        d = at[:, None, :] - at[None, :, :]
         r = np.hypot(d[..., 0], d[..., 1])
         r[np.arange(n), np.arange(n)] = 99.0
         near = np.clip((ROOM - r) / ROOM, 0.0, 1.0)
@@ -211,8 +255,8 @@ class Herd:
 
     def _queue(self, going):
         """Nobody walks into the back of the cow in front: she waits, or goes at her pace."""
-        pairs = self._near(BODY + 0.9)
-        for _ in range(3):
+        pairs, cows, turn_ = self._near(BODY + 0.9), self.cows, self._turns()
+        for _ in range(4):
             for i, j, far, (nx, nz) in pairs:
                 a, b = going[i], going[j]
                 an, bn = a[0] * nx + a[1] * nz, b[0] * nx + b[1] * nz
@@ -222,13 +266,37 @@ class Herd:
                 # whoever's walking at the other one gives way: both, if they're walking at each other
                 wa, wb = max(0.0, an), max(0.0, -bn)
                 k = wa / (wa + wb) if wa + wb > 1e-6 else 0.5
+                # ... unless one of them's getting out of your way: then whoever she backs into makes room for her
+                ya, yb = cows[i].aside, cows[j].aside
+                if ya > yb + 0.02 and wa > 0:
+                    k, cows[j].aside = 0.0, max(yb, ya - 0.05)
+                elif yb > ya + 0.02 and wb > 0:
+                    k, cows[i].aside = 1.0, max(ya, yb - 0.05)
+                elif turn_[i] is not None and turn_[j] is not None:
+                    k = 1.0 if turn_[i] < turn_[j] else 0.0
+                (cows[j] if k > 0.5 else cows[i]).pressed = 0.7
                 a[0] -= nx * over * k
                 a[1] -= nz * over * k
                 b[0] += nx * over * (1 - k)
                 b[1] += nz * over * (1 - k)
 
+    def _turns(self):
+        """Whose turn it is where there's only room for one: whoever's further along goes first, and the rest let her. (They
+        all gave way to each other, and a dozen of them stood wedged in a hole in the fence for good.)"""
+        out = []
+        for c in self.cows:
+            if c.state == FOLLOW and c.who in self.trails:
+                x, z = self.trails[c.who][c.k]
+                out.append(c.k - math.hypot(x - c.x, z - c.z))
+            elif c.way:
+                out.append(-sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip([(c.x, c.z)] + c.way, c.way)))
+            else:
+                out.append(None)
+        return out
+
     def _apart(self, dt):
         """Whatever they were after, no two of them end up in the same place."""
+        turn_ = self._turns()
         for i, j, _, _ in self._near(BODY):
             a, b = self.cows[i], self.cows[j]
             dx, dz = a.x - b.x, a.z - b.z
@@ -237,9 +305,11 @@ class Herd:
                 continue                    # (one of them's been moved already)
             if r < 1e-3:
                 dx, dz, r = 1.0, 0.0, 1.0
-            by = min((BODY - r) * 0.5, 3.0 * dt) / r
-            a.x, a.z = self.w.move(a.x, a.z, dx * by, dz * by)
-            b.x, b.z = self.w.move(b.x, b.z, -dx * by, -dz * by)
+            by, k = min(BODY - r, 6.0 * dt) / r, 0.5
+            if turn_[i] is not None and turn_[j] is not None:
+                k = 0.9 if turn_[i] < turn_[j] else 0.1
+            a.x, a.z = self.w.move(a.x, a.z, dx * by * k, dz * by * k)
+            b.x, b.z = self.w.move(b.x, b.z, -dx * by * (1 - k), -dz * by * (1 - k))
 
     def _graze(self, c, dt, players):
         if c.way:
@@ -274,14 +344,17 @@ class Herd:
         if c.look_t <= 0:
             c.look_t = self.rnd.uniform(0.35, 0.6)
             c.sees = d < 20.0 and self.w.clear(c.x, c.z, lx, lz)
+            c.tight = d < c.ring + 1.0 and self._tight(c, lx - c.x, lz - c.z)
             if not c.sees and not c.way and c.k + 4 < tr.end and self.w.clear(c.x, c.z, *tr[c.k + 4]):
                 c.k += 4                    # cutting a corner
         pace = (WALK if d < 9.0 else HURRY if d < 20.0 else RUN) * c.pace
         if c.sees:
             c.k, c.way = tr.end - 1, []
-            if d < c.ring:
+            # (as near as she likes to come; or right up to you, if she's standing in everybody's way)
+            ring = c.ring if c.pressed <= 0 and not c.tight else 2.0
+            if d < ring:
                 return c.x, c.z, 0.0
-            return lx, lz, pace * min(1.0, 0.25 + (d - c.ring) / 1.6)
+            return lx, lz, pace * min(1.0, 0.25 + (d - ring) / 1.6)
         if c.slow_t > 1.4 or (not c.way and c.k <= tr.base and tr.base > 0) or self._lost(c, tr):
             if self.asks < 2:
                 self.asks += 1
@@ -298,6 +371,18 @@ class Herd:
         while c.k < tr.end - 1 and math.hypot(tr[c.k][0] - c.x, tr[c.k][1] - c.z) < 1.5:
             c.k += 1
         return (*tr[c.k], pace)
+
+    def _tight(self, c, dx, dz):
+        """Whether there's something close on both sides of her, facing that way."""
+        d = math.hypot(dx, dz)
+        if d < 1e-3:
+            return False
+        sx, sz = dz / d * 1.6, -dx / d * 1.6
+        for on in (-0.9, 0.0, 0.9):         # (just in front of it and just past it are no better)
+            x, z = c.x + dx / d * on, c.z + dz / d * on
+            if not self.w.clear(x, z, x + sx, z + sz) and not self.w.clear(x, z, x - sx, z - sz):
+                return True
+        return False
 
     def _lost(self, c, tr):
         """She can't even see where you went from here (you mooed at her over a fence)."""

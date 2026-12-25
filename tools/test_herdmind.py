@@ -98,6 +98,36 @@ class HerdTests(unittest.TestCase):
             self.assertGreater(near, 0.8, f"seed {seed}: two of them walked through each other")
             self.assertGreater(closest(h), 1.1, f"seed {seed}: two of them are standing in each other")
 
+    def test_out_through_a_hole_with_room_for_one(self):
+        hole = ((-0.2, 0.2, -60.0, -1.1), (-0.2, 0.2, 1.1, 60.0))
+        for seed in range(3):
+            h, x, t = self.herd(bunch(24), Farm(hole, GATE), seed), -3.0, 0.0
+            while t < 30.0 and h.out() < 24:
+                if round(t / DT) % 150 == 0:
+                    h.moo(0, x, 0.0)
+                x = min(6.0, x + 4.0 * DT)
+                h.step(DT, {0: (x, 0.0)})
+                for c in h.cows:
+                    if c.x > 1.4 and c.state != hm.OUT:
+                        h.send_out(c, [(c.x + 40.0, c.z + (c.i % 9 - 4) * 3.0)])
+                t += DT
+            self.assertEqual(h.out(), 24, f"seed {seed}: still wedged in it after {t:.0f} s")
+
+    def test_you_can_walk_back_through_them(self):
+        # they've bunched up behind her at the gate, and she's forgotten something: against forty of them, coming her way
+        for seed in range(3):
+            h, x, z, t = self.herd(bunch(), Farm(FENCE, GATE), seed), 3.0, 0.0, 0.0
+            h.moo(0, x, z)
+            for _ in range(int(4 / DT)):
+                h.step(DT, {0: (x, z)})
+            while x > -14.0 and t < 20.0:
+                nx = x - 4.0 * DT                   # (stopped by any of them that's in the way, as the player is)
+                if all(math.hypot(c.x - nx, c.z - z) > 1.15 or abs(c.x - nx) > abs(c.x - x) for c in h.cows):
+                    x = nx
+                h.step(DT, {0: (x, z)})
+                t += DT
+            self.assertLess(t, 10.0, f"seed {seed}: still at x = {x:.1f}")
+
     def test_round_a_corner_they_go_the_way_you_went(self):
         # out of the gate, then back along the far side of the fence, where they can't see you
         h, farm = self.herd(bunch(14), Farm(FENCE, GATE)), None

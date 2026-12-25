@@ -28,7 +28,7 @@ MAX_PACKET = 1400
 
 # what each player's state carries; anything else in a packet is ignored
 STATE_KEYS = ("x", "y", "z", "yaw", "spd", "crouch", "gallop", "bell", "disguise", "day", "name", "moo", "nz", "kn", "bq", "tc",
-              "cl", "at", "pt", "iq")
+              "cl", "at", "pt", "iq", "hb")
 NOISE_KINDS = ("thrown", "crash", "hen", "splat", "glass", "pickup", "bell", "squeak")    # co-op: noises a cow made that the host's Chuck should hear
 MAX_NOISE = 200.0      # metres: right across the farm (at 100 a guest's rubber chicken was cut short)
 MAX_GAME_BYTES = 900   # the host's co-op block has to fit in one packet next to the positions
@@ -156,6 +156,10 @@ def clean_state(d):
     if isinstance(q, list) and len(q) == 2 and all(isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 1 << 30
                                                    for v in q):
         out["cl"] = list(q)
+    # her last headbutt: [how many she's given, x, z, facing, whether she was at a gallop]
+    q = d.get("hb")
+    if isinstance(q, list) and len(q) == 5 and _numbers(q, 1e6) and isinstance(q[0], int) and q[0] > 0:
+        out["hb"] = [q[0], float(q[1]), float(q[2]), float(q[3]), int(bool(q[4]))]
     # the last few noises this cow made (a rock landing, a can knocked over, a hen hit): [seq, x, z, reach, kind]
     if isinstance(d.get("nz"), list):
         nz = []
