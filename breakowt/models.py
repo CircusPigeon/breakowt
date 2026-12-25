@@ -892,7 +892,7 @@ class FarmerModel(Entity):
         self.head.rotation_x = 0
         # knees and elbows: how far each is bent, left and right (a knee bends back, an elbow forward)
         kn, eb = (4.0, 4.0), (12.0, 0.0 if self.tool_name else 12.0)
-        if p in ("walk", "run") or speed > 0.1:
+        if p in ("walk", "run", "lead") or speed > 0.1:
             rate = 5.5 if speed < 3 else 9.0
             self.phase += dt * rate * max(0.6, speed / 2.2)
             a = min(1.0, speed / 2.0) * (30 if speed < 3 else 45)
@@ -900,7 +900,9 @@ class FarmerModel(Entity):
             L.rotation_x = s * a
             R.rotation_x = -s * a
             AL.rotation_x = -s * a * 0.8
-            if self.tool_name in ("flashlight", "pitchfork", "clipboard", "rope", "knife", "salad"):
+            if p == "lead":
+                AR.rotation_x = 42 + s * a * 0.15       # (there's a cow on the end of it, some way behind him)
+            elif self.tool_name in ("flashlight", "pitchfork", "clipboard", "rope", "knife", "salad"):
                 AR.rotation_x = -70 if self.tool_name == "flashlight" else -50
             else:
                 AR.rotation_x = s * a * 0.8

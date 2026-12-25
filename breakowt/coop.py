@@ -376,7 +376,7 @@ def susp_rate(d):
 
 
 class CoopChuck(Walker):
-    POSES = ("idle", "walk", "run", "look")
+    POSES = ("idle", "walk", "run", "look", "lead", "fallen")
 
     def __init__(self, g):
         super().__init__(g, 0.0, 0.0, 0.0, 0.42)
@@ -417,6 +417,9 @@ class CoopChuck(Walker):
         self.cone = make_view_cone()
         self.glide = netproto.Glide(angles=(2,))    # (on a guest's screen: where the host says he is, smoothly)
         self.home = None            # (x0, x1, z0, z1): where a cow's allowed to be, so he pays her no mind
+        self.lead_to = None         # he's got a cow on a rope, and this is where he's taking her
+        self.down_t = 0.0           # a cow's knocked him flat: how long till he's up
+        self.steady = 0.0           # ... and how long till another could
         self.set_on(False)
 
     def sight(self):
@@ -528,7 +531,7 @@ class CoopChuck(Walker):
         """A noise at pos that carries radius metres in the open (MUFFLE of that through a wall or a building, unless it's
         piercing). react: what he does when he gets there (Coop._chuck_arrives), e.g. sweep up glass or take a boot home.
         cow: a noise a cow makes just by being one, a moo or her hooves."""
-        if self.mode in ("off", "chase", "errand"):
+        if self.mode in ("off", "chase", "errand", "down") or (cow and self.mode == "lead"):
             return False
         h = self.home
         penned = bool(h) and h[0] <= pos[0] <= h[1] and h[2] <= pos[2] <= h[3]
@@ -563,6 +566,46 @@ class CoopChuck(Walker):
     def end_errand(self):
         self._go_home()
 
+    def lead(self, pid, to):
+        """He's got her on a rope, and he's walking her back there. (Coop._catch; the level says what comes of it.)"""
+        self.mode, self.marker, self.target, self.lead_to = "lead", "", pid, to
+        self.notice_pid = self.react = None
+        self.repath_t = 0.0
+        self.goto((to[0], 0.0, to[1]), speed=2.3)
+
+    def knock_down(self, secs):
+        """A cow's head in the small of the back. False if he's off, down already, or has only just got up."""
+        if self.mode in ("off", "down") or self.steady > 0:
+            return False
+        self.mode, self.marker, self.pose = "down", "", "fallen"
+        self.down_t, self.steady = secs, secs + 6.0
+        self.path, self.cur_speed = [], 0.0
+        self.target = self.notice_pid = self.react = None
+        self.susp.clear()
+        return True
+
+    def _tied_up(self, dt):
+        """Flat on his face, or walking a cow home: either way he's got his hands full, and isn't looking for anyone."""
+        self.steady = max(0.0, self.steady - dt)
+        if self.mode == "down":
+            self.down_t -= dt
+            self.pose, self.cur_speed = "fallen", 0.0
+            if self.down_t <= 0:
+                self.mode, self.look_t, self.marker, self.pose = "look", 2.0, "?", "look"
+            self._apply()
+            return
+        self.repath_t -= dt
+        if not self.path and self.repath_t <= 0 and \
+                math.hypot(self.lead_to[0] - self.x, self.lead_to[1] - self.z) > 1.0:
+            self.repath_t = 1.0
+            self.goto((self.lead_to[0], 0.0, self.lead_to[1]), speed=2.3)
+        if self.path:
+            self._step(dt, self.col)
+        else:
+            self.cur_speed = 0.0
+        self.pose = "lead"
+        self._apply()
+
     def splat(self):
         """An egg in the face: he stops dead and wipes his eyes for a few seconds, seeing nothing."""
         if self.mode == "off":
@@ -578,6 +621,10 @@ class CoopChuck(Walker):
             return
         self.t += dt
         self.wipe = max(0.0, self.wipe - dt)
+        if self.mode in ("down", "lead"):
+            self._tied_up(dt)
+            return
+        self.steady = max(0.0, self.steady - dt)
         best, best_pid = 0.0, None
         sees_now = {}
         for pid, p in players.items():
@@ -636,7 +683,8 @@ class CoopChuck(Walker):
                 if d < 1.5:
                     on_catch(self.target)
                     self.susp[self.target] = 0.0
-                    self._go_home()
+                    if self.mode != "lead":
+                        self._go_home()
                     self.marker = ""
                 elif self.lost_t > 2.5 or d > SIGHT_DAY + 5 or p.get("y", 0.0) > 2.2 or not self.path \
                         or not on_farm(p["x"], p["z"]):
@@ -742,7 +790,8 @@ class CoopChuck(Walker):
         if self.night and self.torch:
             rng = SIGHT_NIGHT       # the cone shows what he sees all round; the torch beam shows itself
         return [round(self.x, 2), round(self.z, 2), round(self.yaw % 360, 1), round(self.cur_speed, 1),
-                self.POSES.index(self.pose) if self.pose in self.POSES else 0, self.marker, int(self.torch),
+                self.POSES.index(self.pose) if self.pose in self.POSES else 0, self.marker,
+                int(self.torch and self.mode not in ("lead", "down")),
                 self.target if self.mode == "chase" and self.target is not None else -1, rng, fov]
 
     # ---- both sides: draw from the block ----------------------------------------------------------
@@ -764,10 +813,14 @@ class CoopChuck(Walker):
             self._apply()
         pose = self.POSES[pose_i] if 0 <= pose_i < len(self.POSES) else "idle"
         self.pose = pose
-        if bool(torch) != (self.model.tool_name == "flashlight"):
+        if pose == "lead":
+            if self.model.tool_name != "rope":
+                self.model.set_tool("rope")
+        elif bool(torch) != (self.model.tool_name == "flashlight") or self.model.tool_name == "rope":
             self.model.set_tool("flashlight" if torch else None)
-        self.torch = bool(torch)
-        self.model.animate(dt, spd if pose in ("walk", "run") else 0.0, pose if pose != "run" else "walk")
+        if not host:
+            self.torch = bool(torch)
+        self.model.animate(dt, spd if pose in ("walk", "run", "lead") else 0.0, pose if pose != "run" else "walk")
         c = self.cone
         c.position = (self.x, 0.07, self.z)
         c.rotation_y = self.yaw
@@ -1052,6 +1105,7 @@ RUN_TO_NOISE = 35.0         # further off than this, he runs to see
 ITEM_REACT = {"bottle": "glass", "boot": "pickup", "shoes": "pickup", "rubber_chicken": "squeak", "cowbell": "bell"}
 PIERCING = ("squeak",)      # goes through walls as if they weren't there
 CHUCK_LINES = {
+    "butted": "Oof! Who puts a cow THERE?",
     "glass_go": "Was that glass?",
     "glass_at": "Who's smashing bottles? Now I gotta sweep all this up.",
     "pickup_go": "What's that doing out here?",
@@ -3566,8 +3620,18 @@ class Coop:
 
     def _butted(self, pid, x, z, yaw, charge):
         """Host: that cow's butted whatever's in front of her."""
-        own = self._own(self.gs_level)
-        return self.phase == "play" and own is not None and own.butted(pid, x, z, yaw, charge)
+        own, ch = self._own(self.gs_level), self.chuck
+        if self.phase != "play":
+            return False
+        rope = self.st.get("rope", -1)
+        held = self._last_players.get(rope) if rope != pid else None        # (he's got a friend of hers: whoever's nearer)
+        him = coopherd.in_front(x, z, yaw, ch.x, ch.z) and rope != pid and not (
+            held is not None and coopherd.in_front(x, z, yaw, held["x"], held["z"]) and
+            math.hypot(held["x"] - x, held["z"] - z) < math.hypot(ch.x - x, ch.z - z))
+        if him and ch.knock_down(4.0 if charge else 2.8):
+            self._chuck_line("butted", (ch.x, 0.0, ch.z))
+            return True
+        return own is not None and own.butted(pid, x, z, yaw, charge)
 
     def _butts(self, peers):
         """Everyone: the other cows' headbutts. Yours to feel, if you're what's in front of her."""
@@ -4034,8 +4098,10 @@ class Coop:
         # used to add up "the catches of whichever cow you're not in", so swapping with Tab after a catch read as a
         # fresh catch and sent the cow you'd just left (on the shed switch, say) back to the start.
         if self._new_catches(gs, oid):
-            back = True
-            self.g.ui.toast("Chuck caught your other cow! It's back at the start.")
+            roped = self._own(lv) is not None and self._own(lv).ROPE
+            back = back or not roped
+            self.g.ui.toast("Chuck's got your other cow on a rope! Butt him, or butt her loose." if roped else
+                            "Chuck caught your other cow! It's back at the start.")
         if back:
             # slot 2: beside you, never on top of you (you're in slot 0 or 1, whichever cow you're in; slot oid + 1
             # put both cows in the same spot after an odd number of Tabs, and you started the next level inside her)
@@ -5033,16 +5099,20 @@ class Coop:
                     self._set_knocked(k, k["key"] in kd)
         # caught: back to the start of the level
         if self._new_catches(gs, me):
-            g.player.teleport(*self._spawn(lv, me or 0))
             g.audio.play("dun_dun", vol=0.6)
-            g.ui.toast("Chuck caught you! Back to the start.")
+            if own is not None and own.ROPE:
+                g.ui.toast("Chuck's got you on a rope! " + ("[X] to be your other cow, and go and butt him." if self.solo else
+                                                            "Somebody has to butt him."))
+            else:
+                g.player.teleport(*self._spawn(lv, me or 0))
+                g.ui.toast("Chuck caught you! Back to the start.")
         # Chuck
         if self.ending:
             if getattr(self, "stand_text", None) is not None:
                 self.stand_bg.enabled = self.stand_text.enabled = False
             return
         self.chuck.show(dt, gs.get("ch", []), self.host)
-        if self.chuck.model.enabled and self.chuck.torch and g.env.is_dark:
+        if self.chuck.model.enabled and self.chuck.model.tool_name == "flashlight" and g.env.is_dark:
             f = math.radians(self.chuck.yaw)
             c = self.chuck
             g.env.flash = ((c.x + math.sin(f) * 0.4, 1.3, c.z + math.cos(f) * 0.4),

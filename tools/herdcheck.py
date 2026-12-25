@@ -4,9 +4,10 @@ butt the pasture gate open, butt the tool shed's door, fetch the cutters, cut th
 out through the hole. It checks that each headbutt does what it should, that most of the herd comes along and gets out, that
 none of them walks through a wall or stands inside another, and what a frame of it costs.
 
-    python -B tools/herdcheck.py [ways|lead] [folder for pictures]
+    python -B tools/herdcheck.py [ways|lead|rope] [folder for pictures]
 
-ways: the gate, the shed, the cutters and the fence. lead: the herd, with all that done already. Run the two side by side.
+ways: the gate, the shed, the cutters and the fence. lead: the herd, with all that done already.
+rope: Chuck catches her and walks her home, and every way of getting her off him. Two at a time, side by side.
 It stops at the first step that doesn't work, since the rest needs it. Exit status 1 on any failure."""
 import math
 import os
@@ -41,6 +42,86 @@ def finish():
     os._exit(1 if FAILS else 0)
 
 
+def rope(c, g, own, run, shot):
+    p, ch, st = g.player, c.chuck, c.st
+
+    def caught(x=0.0, z=-36.0):
+        """The cow you're in, out in the yard with Chuck right there and after her."""
+        from breakowt import coopherd
+        st["doors"], st["shut"] = 1, 0
+        c.invuln.clear()
+        c.follow = False
+        ch.start_patrol(coopherd.ROUTE, night=True, torch=True)
+        ch.steady = 0.0
+        ch.place(x + 5.0, z, 270.0)
+        p.teleport(x, 0.0, z, 90.0)
+        c.core.other.update(x=x - 1.0, y=0.0, z=z - 14.0, yaw=0.0)
+        c.invuln[1 - c.active] = 3.0
+        ch.susp[c.my_id()] = 1.0
+        for _ in range(90):
+            run(1 / 30)
+            if st["rope"] >= 0:
+                return True
+        return False
+
+    def beside(what, side):
+        """Into the other cow, who's standing at that side of him (or her), with her head down."""
+        me = c.my_id()
+        c.input("x")
+        run(0.1)
+        x, z = what()
+        p.teleport(x + side[0], 0.0, z + side[1], math.degrees(math.atan2(-side[0], -side[1])))
+        check(c.my_id() != me and st["rope"] == me, "into the other cow, and it's still the first one he's got")
+        c.input("left mouse down")
+        run(0.15)
+
+    check(caught(), "he catches her", True)
+    run(0.1)
+    check(math.hypot(p.x, p.z + 36.0) < 4.0, f"she's not whisked off anywhere ({p.x:.1f}, {p.z:.1f})")
+    x0, z0 = ch.x, ch.z
+    run(3.0)
+    gone, near = math.hypot(ch.x - x0, ch.z - z0), math.hypot(ch.x - p.x, ch.z - p.z)
+    check(gone > 4.0 and near < 3.6, f"he walks her home: {gone:.1f} m on, and she's {near:.1f} m behind him")
+    check(ch.model.tool_name == "rope" and own.bits[0].enabled, "with a rope")
+    p.yaw = math.degrees(math.atan2(ch.x - p.x, ch.z - p.z))
+    shot("rope_1_hers")
+    c.input("x")
+    p.teleport(ch.x + 1.0, 0.0, ch.z - 7.0, 350.0)
+    run(0.2)
+    shot("rope_2_theirs")
+    c.input("x")
+    run(0.1)
+    beside(lambda: (ch.x, ch.z), (0.0, -1.8))
+    check(ch.mode == "down" and st["rope"] < 0, "a headbutt puts him on his face, and she's loose")
+    run(0.7)
+    p.teleport(ch.x, 0.0, ch.z - 5.0, 0.0)
+    run(0.1)
+    shot("rope_3_down")
+    run(3.0)
+    check(ch.mode != "down" and ch.model.tool_name == "flashlight", f"he gets up again, torch in hand ({ch.mode})")
+
+    check(caught(), "caught again", True)
+    held = c.my_id()
+    beside(lambda: (c.core.other["x"], c.core.other["z"]), (0.0, -1.8))
+    check(st["rope"] < 0 and ch.mode != "down", "butt her instead, and she's off the rope")
+    check(caught(), "caught again", True)
+    c._distract((ch.x + 12.0, 0.0, ch.z - 6.0), 60.0, "crash")
+    run(0.2)
+    check(st["rope"] < 0 and ch.mode == "investigate", "a crash, and he drops the rope to go and look")
+
+    check(caught(-9.0, -35.0), "caught again", True)
+    for _ in range(20):
+        run(1.0)
+        if st["rope"] < 0:
+            break
+    check(-40.0 < p.x < -20.0, f"nobody helps, so she ends up in the pasture ({p.x:.1f}, {p.z:.1f})")
+    for _ in range(12):
+        run(1.0)
+        if not st["doors"] & 1:
+            break
+    check(not st["doors"] & 1 and ch.x > -17.0 and p.x < -18.5, f"and he shuts the gate behind him ({ch.x:.1f}, {ch.z:.1f})")
+
+
 def main():
     app, g = harness.boot(size=(960, 540) if OUT else (320, 180), fps=30)
     from ursina import held_keys
@@ -56,6 +137,12 @@ def main():
     c, p, w = g.coop, g.player, g.world
     own = c._own()
     check(c.level == lv and len(own.herd.cows) == len(g.herd), f"The Whole Herd starts, with {len(own.herd.cows)} of them")
+    c._host_level(lv)               # (Restart level: everything's rebuilt under the herd)
+    for _ in range(4000):
+        app.step()
+        if c.phase == "play" and g.ui.card_alpha < 0.01:
+            break
+    check(len(own.herd.cows) == len(g.herd) and c.phase == "play", "and starts over", True)
     c.chuck.set_on(False)
     seen = {"wall": 0, "near": 9.0, "ms": []}
     moo_t = [None]
@@ -127,6 +214,9 @@ def main():
         run(0.5)
         shot("2_cut")
         check(walk(10.0, -82.0), "and there's a way through")
+        finish()
+    if PART == "rope":
+        rope(c, g, own, run, shot)
         finish()
     c.st["doors"], c.st["ways"] = 1, 1
     p.teleport(-50.0, 0.0, -24.0, 180.0)

@@ -59,6 +59,7 @@ class OwnLevel:
     # (coopherd.py: herd_spots, herd_draw)
     HERD = "graze"
     LINES: dict = {}            # Chuck's lines on it (coop.CHUCK_LINES)
+    ROPE = False                # caught, you're walked home on a rope (st["rope"] is who), not put back at the start
     BOOST = None                # where a leg up is given (coop.BOOST_SPOTS)
 
     def __init__(self, c, lv):
