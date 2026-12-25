@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import math
-import re
 import weakref
 
 from PIL import Image, ImageDraw
@@ -349,27 +348,12 @@ def checklist(lines):
 
 
 def in_short(lines):
-    """The same for the corner of the screen: only the last thing done, what's to do now, and one note. A step there is what
-    and where; how to do it comes after the colon, and that's on Tab's page and in H's hint, with the plan (Ethan, of the
-    whole lot in the corner: "you went too far the other direction and added too much text ... move some of it to when you
-    press tab")."""
-    rows = checklist([(t if t.startswith(" ") else t.split(": ")[0], d) for t, d in lines])
-    done = [r for r in rows if r[0].startswith(TICKED)]
-    todo = [r for r in rows if r[0].startswith(UNTICKED)]
-    notes = [r for r in rows if r not in done and r not in todo]
-    # (nor where it was, once it's done)
-    return [(re.sub(r" \(\d+/\d+s?\)$", "", t.split(", ")[0]), c) for t, c in done[-1:]] + todo + notes[-1:]
-
-
-def hanging(text, width, scale):
-    """Wrapped, and with a tick box the lines after the first start under the words, not under the box."""
-    box = next((b for b in (TICKED, UNTICKED) if text.startswith(b)), None)
-    if box is None:
-        return wrap_to(text, width, scale)
-    pad = " " * round(text_width(UNTICKED, scale) / text_width(" ", scale))
-    room = width - text_width(UNTICKED, scale)
-    kind = type(text)
-    return kind(box + ("\n" + pad).join(wrap_to(kind(text[len(box):]), room, scale).split("\n")))
+    """The same for the corner of the screen, as much as the story has there (Ethan: "story and coop should have similar
+    corner text amount"): what's to do now, a short line each, and one note. The rest of a step comes after the colon, and
+    that's on Tab's page and in H's hint, with the plan and what's been done."""
+    todo = sum(1 for t, d in lines if d is False and not t.startswith(" "))
+    rows = to_do([(t if t.startswith(" ") else t.split(": ")[0], d) for t, d in lines])
+    return rows[:todo] + rows[todo:][-1:]
 
 
 def fit(t, scale, room, font=None):
@@ -628,20 +612,15 @@ class UI:
             self.hud_shade.scale_y = max(0.2, 0.5 - self.obj_box[1] + 0.06)
 
     def set_objectives(self, lines, coop=False):
-        """Top left. In the story: what there is to do now, one plain line each (the whole list's in the journal).
-        In co-op: the last thing done, ticked, and what's to do now (the plan and how to do it are on Tab's page).
-        One font and two colours, cream for what's still to do and grey for the rest (Ethan: "the [X] for done tasks was
-        fine and different grey text was fine, I just didnt like TOO many different fonts / formats")."""
+        """Top left, the same in the story and in co-op: what there is to do now, one plain line each. The whole list's on
+        Tab's page, and in co-op that has the plan and how to do it as well."""
         self.obj_lines, self.obj_coop = lines, coop
         y, right = 0.38, self.L
-        rows = in_short(lines) if coop else [(t, CREAM) for t in to_do(lines)]
+        rows = in_short(lines) if coop else to_do(lines)
         for i, t in enumerate(self.obj_texts):
             t._wrap_chars = None
             if i < len(rows) and y > -0.05:
-                text, col = rows[i]
-                body = hanging(say(text), self.OBJ_W, 0.95)
-                if t.color != col:
-                    t.color = col
+                body = wrap_to(say(rows[i]), self.OBJ_W, 0.95)
                 t.text = body
                 t.y = y
                 y -= 0.031 * (body.count("\n") + 1) + 0.008      # (a gap between two things, none inside one)

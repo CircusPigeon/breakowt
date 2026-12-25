@@ -341,12 +341,12 @@ class HayRun(OwnLevel):
         outn = sum(1 for pid in players if pid in st["hay_out"])
         up = any(r >= 0 for r in st["ride"])
         north = t[1] > 66.0 or st["gate"]
-        steps = [("Start the tractor, in the barn, northeast across the yard: one of you takes the wheel and the other shoves from "
+        steps = [("Start the tractor, in the barn, northeast: across the yard. One of you takes the wheel and the other shoves from "
                   "behind till it catches", bool(st["on"])),
                  ("Drive it out through the barn doors: they're straight ahead, and they'll give", bool(st["bdoor"])),
-                 ("Get somebody up on top of the hay (E): whoever's driving can't see over it, so she stamps which way to go",
+                 ("Get somebody up on the hay (E): whoever's driving can't see over it, so she stamps which way to go",
                   up or bool(north)),
-                 ("Up the drive to the main gate, in the north: in and out of the milk churns, and lie flat (C) when Chuck looks round",
+                 ("Drive up to the main gate, north: in and out of the milk churns, and lie flat (C) when Chuck looks round",
                   bool(north)),
                  ("Go through the main gate at a run: the chain won't give for less. Heads down for the sign", bool(st["gate"])),
                  (f"Everyone out through the main gate ({outn}/{n})", False)]

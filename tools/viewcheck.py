@@ -63,17 +63,14 @@ def main():
           "Level 6: out the main gate before the truck", f"as it starts: the name and the goal ({ui.day_sub.text})")
 
     def tidy(what):
-        """What's done and what's to do, each with its box: one font, one edge, cream for what's still to do and grey for
-        the rest, and not a lot of it (the plan's on Tab's page)."""
+        """What's to do now, a line each: one font, one edge, one colour, as much as the story has there (the plan's on
+        Tab's page)."""
         ts = [t for t in ui.obj_texts if t.enabled and t.text]
-        check(sum(t.text.count("\n") + 1 for t in ts) <= 5, f"{what}: it's short {[t.text for t in ts]}")
-        todo = [t for t in ts if t.text.startswith("[ ] ")]
-        done = [t for t in ts if t.text.startswith("[x] ")]
-        check(todo and len(done) <= 1, f"{what}: what's to do, and only the last thing done ({len(todo)}, {len(done)})")
+        check(ts and sum(t.text.count("\n") + 1 for t in ts) <= 3, f"{what}: it's short {[t.text for t in ts]}")
+        check(not any(t.text.startswith("[") for t in ts), f"{what}: no boxes, and nothing that's done")
         check(len({round(t.x, 4) for t in ts}) == 1 and len({str(t.font) for t in ts}) == 1 and
               len({round(t.scale_x, 3) for t in ts}) == 1, f"{what}: one font, one size, one edge")
-        check(len({str(t.color) for t in ts}) <= 2 and len({str(t.color) for t in todo}) == 1,
-              f"{what}: cream for what's to do, grey for the rest")
+        check(len({str(t.color) for t in ts}) == 1, f"{what}: one colour")
         check(ui.obj_box[0] < ui.L + 0.03 + ui.OBJ_W + 0.02 and ui.obj_box[1] > -0.12, f"{what}: it keeps to its corner {ui.obj_box}")
     tidy("as it starts")
     wide = max(t.width * t.scale_x for t in (ui.day_text, ui.day_sub))
@@ -119,7 +116,7 @@ def main():
     check(not r.thin.on, "and she's drawn the ordinary way again afterwards")
     c.leave()
     steps(40)
-    check(not ui.hud.enabled or not any(t.startswith(("[ ] ", "[x] ")) for t in shown()), "leaving co-op, its list isn't left up")
+    check(not ui.hud.enabled or not any(t.text for t in ui.obj_texts if t.enabled), "leaving co-op, its list isn't left up")
     shop = lambda: sum("Epicowrus sells" in t for t in told)        # noqa: E731
     first = shop()
     coop.begin(g, "solo", level=0)

@@ -4180,14 +4180,15 @@ class Coop:
         out = sum(1 for p in players.values() if p["z"] < L1_OUT_Z)
         got = st["got"]
         st["plate"] = st["plate"] + [int(on_brk)]
-        # (what, and where: that's all the corner of the screen has. Then how, after the colon, for Tab's page: ui.in_short)
+        # (before the colon, one short line for the corner of the screen, as the story's are; after it, exactly where and how,
+        # for Tab's page: ui.in_short)
         steps = [("Open the cowshed doors: one of you lifts the bar while the other slides the bolt", bool(st["cs"])),
-                 ("Open the pasture gate, on the east side: it's got a hook at each end, so one cow leans on each", bool(st["gate"])),
-                 ("Get the wire cutters from the little tool shed, just northeast of the gate: one of you holds its door open and "
-                  "the other goes in", bool(got)),
-                 (f"Cut through the south fence at the red ribbon ({int(st['cut'])}/{int(L1_CUT_SECS)}s): one of you stands on "
+                 ("Open the pasture gate, east side: it's got a hook at each end, so one cow leans on each", bool(st["gate"])),
+                 ("Get the wire cutters from the tool shed: the little one, just northeast of the gate. One of you holds its door "
+                  "open and the other goes in", bool(got)),
+                 (f"Cut the south fence at the red ribbon ({int(st['cut'])}/{int(L1_CUT_SECS)}s): one of you stands on "
                   "the breaker in the middle of the yard while the other cuts", bool(st["cut_done"])),
-                 (f"Everyone out through the hole in the south fence ({out}/{n})", False)]
+                 (f"Everyone out through the hole ({out}/{n})", False)]
         notes, stage = {}, None
         if got and not st["cut_done"]:
             notes[3] = ["The power's off. Stay on the breaker" if not st["live"] else "The power's on"]
@@ -4197,7 +4198,7 @@ class Coop:
         shut_in = st["gate"] and st["shut"] and any(PASTURE[0] < p["x"] < PASTURE[1] and PASTURE[2] < p["z"] < PASTURE[3]
                                                     for p in players.values())
         if shut_in and st["cs"]:
-            steps.insert(2, ("Chuck's shut the pasture gate again: lean on it and it opens. One cow's enough now", False))
+            steps.insert(2, ("Open the pasture gate again: Chuck's shut it. Lean on it, and one cow's enough now", False))
             notes = {k + 1 if k >= 2 else k: v for k, v in notes.items()}
             stage = 1
         ob = self._objective("out through the south fence", steps, notes, stage=stage)
@@ -4277,16 +4278,16 @@ class Coop:
         out = sum(1 for p in players.values() if p["x"] > L2_OUT_X)
         usable = sum(1 for c in bl if c not in (-1, -4))
         about = any(c >= 0 or c == -2 for c in bl)          # one being carried, or lying about to be picked up
-        steps = [("Shove the old trough out of the gap in the pasture's southeast corner: it takes both of you",
+        steps = [("Shove the trough out of the southeast gap: that's in the corner of the pasture, and it takes both of you",
                   st["tr"] >= L2_TROUGH_OUT),
-                 ("Get up into the barn's hayloft, northeast across the yard: one of you braces under it and the other goes "
+                 ("Get up into the barn's loft, northeast: across the yard. One of you braces under it and the other goes "
                   "up on her back", bool(st["lift"])),
                  (f"Push the bales off the loft ({min(usable, L2_NEED)}/{L2_NEED}): walk into them from behind, where the railing's "
                   "missing. There are four, so there's one to spare", usable >= L2_NEED or laid >= L2_NEED),
-                 (f"Carry the bales to the broken fence, due east past the silo ({laid}/{L2_NEED}): " +
-                  ("the last one goes on top, so one of you gets up there and the other hands it to her" if laid == L2_NEED - 1 and need > 1
+                 (f"Carry the bales to the broken fence, east ({laid}/{L2_NEED}): straight on past the silo. " +
+                  ("The last one goes on top, so one of you gets up there and the other hands it to her" if laid == L2_NEED - 1 and need > 1
                    else "Chuck takes away any he finds lying about"), laid >= L2_NEED),
-                 (f"Everyone up the bales and over the east fence ({out}/{n})", False)]
+                 (f"Everyone over the broken fence ({out}/{n}): up the bales", False)]
         notes = {}
         if st["lost"] and laid < L2_NEED:          # (once the steps are built, the warning is old news)
             notes[3] = ["Chuck's taken one. If he gets another you'll have to start again"]
@@ -4548,15 +4549,15 @@ class Coop:
                     st["out"].append(pid)
         outn = sum(1 for pid in players if pid in st["out"])
         gate_ok = bool(st["gate"]) or outn >= n
-        lever = (f"Open the main gate with the lever by the yard light ({min(int(st['lever_t']), int(L3_LEVER_SECS))}/{int(L3_LEVER_SECS)}s): "
-                 "that's just east of the gate. Keep hold of it. It shuts itself again, so have somebody ready")
+        lever = (f"Open the main gate with the lever ({min(int(st['lever_t']), int(L3_LEVER_SECS))}/{int(L3_LEVER_SECS)}s): "
+                 "it's by the yard light, just east of the gate. Keep hold of it. It shuts itself again, so have somebody ready")
         over = len(players) - len(inside)
-        steps = [("Get one of you over the pasture's east fence, by the water butt: the other braces against it and she goes up "
-                  "on her back", bool(st["boost"]) or bool(st["bar"]) or over > 0),
-                 ("Let the other one out of the pasture gate: the bar lifts off it from the yard side (E)", bool(out_of_pen)),
-                 ("Lay the plank over the cattle grid at the main gate, up north: it's by the hay stack, west of the gate, and it "
-                  "takes two to carry", bool(st["laid"])),
-                 ("Put the yard light out, at the fuse box on the farmhouse's west wall: that's up in the northeast. Hold it down, "
+        steps = [("Get one of you over the east fence: the pasture's, by the water butt. The other braces against it and she "
+                  "goes up on her back", bool(st["boost"]) or bool(st["bar"]) or over > 0),
+                 ("Let the other out of the pasture gate: the bar lifts off it from the yard side (E)", bool(out_of_pen)),
+                 ("Lay the plank over the cattle grid, north: that's at the main gate. The plank's by the hay stack, west of the "
+                  "gate, and it takes two to carry", bool(st["laid"])),
+                 ("Put the yard light out, at the fuse box: it's on the farmhouse's west wall, up in the northeast. Hold it down, "
                   "and he'll hear it go", not st["flood"]),
                  (lever, gate_ok),
                  (f"Everyone out through the main gate ({outn}/{n})", False)]

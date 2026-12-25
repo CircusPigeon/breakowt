@@ -257,6 +257,7 @@ def player(role, lv, tmp, shots, size):
     # the objective list: the guest's is the host's, every row whole (long rows used to be cut at 80 characters)
     if role == "host":
         put(tmp / f"ob_L{no(lv)}.json", json.dumps(gs_of(c).get("ob") or []))
+        wait_file(tmp / f"ob_seen_L{no(lv)}", 40, app)      # (rouse() takes the coat, and that's a row of the list)
     elif wait_file(tmp / f"ob_L{no(lv)}.json", 30, app):
         want_ob = json.loads((tmp / f"ob_L{no(lv)}.json").read_text())
         for _ in range(90):
@@ -269,6 +270,8 @@ def player(role, lv, tmp, shots, size):
               f"{max(len(r[0]) for r in mine)} characters")
     else:
         check("the host's objective list, whole", False, "the host's list never came")
+    if role == "join":
+        put(tmp / f"ob_seen_L{no(lv)}", "1")
     mus = g.audio.music_name
     wanted = coop.LEVEL_MUSIC.get(L["key"], "music_pasture")
     have_file = any((ROOT / "assets").rglob(f"{wanted}.*")) if (ROOT / "assets").exists() else True

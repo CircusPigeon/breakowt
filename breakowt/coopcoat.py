@@ -459,14 +459,15 @@ class CoatLevel(OwnLevel):
         dressed = self._dressed(st) and len(st["pile"]) == n
         away = dressed and not in_house(players[st["pile"][0]]["x"], players[st["pile"][0]]["z"])
         opened = st["dale"] == 2
-        steps = [("Get Chuck's boots, in his house, in the northeast: in by the back door, on the east side, and they're outside the "
+        steps = [("Get Chuck's boots from his house, northeast: in by the back door, on the east side, and they're outside the "
                   "bathroom. Walk while he sings, and stop when he stops", bool(st["boots"]) or opened),
-                 ("Get his coat and hat off the high peg by the front door: one of you gets on the other's back (E)",
+                 ("Get his coat and hat off the high peg: it's by the front door. One of you gets on the other's back (E)",
                   bool(st["coat"]) or opened),
-                 ("Everyone into the coat, and out of the front door: the one underneath walks, and the one on top stamps which way",
+                 ("Everyone into the coat, and out the front: the one underneath walks, and the one on top stamps which way",
                   away or opened),
-                 ("Go and see Dale at the main gate, west to the drive and then north: nobody's ever seen Chuck hurry", st["dale"] > 0),
-                 (f"Answer Dale's questions off the note in the coat ({st['qi']}/{ASKED}): only the top one can hear him, and only the others can read", opened),
+                 ("Go and see Dale at the main gate, north: west to the drive and then up it. Nobody's ever seen Chuck hurry", st["dale"] > 0),
+                 (f"Answer Dale's questions ({st['qi']}/{ASKED}): the answers are on the note in the coat. Only the top one can hear him, and only "
+                  "the others can read", opened),
                  (f"Everyone out through the main gate ({outn}/{n})", False)]
         return c._objective("out the main gate, as Chuck", steps), opened and outn == n
 

@@ -42,6 +42,8 @@ def main():
     # (a block that's too big isn't sent at all, so the guest's game would freeze) and no text may be cut short
     wire = {"max": 0, "at": "", "big": 0, "cut": set(), "tmax": 0, "tbig": 0}
 
+    corner = set()          # every line there's been in the corner of the screen
+
     def strings(v):
         if isinstance(v, str):
             yield v
@@ -54,6 +56,7 @@ def main():
 
     def measure(self, d, at=None):
         self.game = d
+        corner.update(t.text for t in g.ui.obj_texts if t.enabled and t.text)
         n = len(netproto.encode(netproto.clean_game(d)))
         if n > wire["max"]:
             wire["max"], wire["at"] = n, f"level {d.get('lv', 0) + 1}, step {d.get('sg')}"
@@ -738,6 +741,8 @@ def main():
     check(unasked["rings"] == 0, f"no green ring without H ({unasked['rings']} frames with one)")
     print(f"  (largest game block: {wire['max']} bytes, at {wire['at']}; the limit is {netproto.MAX_GAME_BYTES})")
     print(f"  (largest text block: {wire['tmax']} bytes; the limit is {netproto.MAX_TEXT_BYTES})")
+    check(corner and not any("\n" in t for t in corner), f"the corner of the screen: a step's one line, as the story's are "
+          f"(longest: {max(corner, key=len)!r})" + "".join(f"\n         two lines: {t!r}" for t in corner if "\n" in t))
     check(wire["big"] == 0, f"every game block fits in its packet ({wire['big']} too big)")
     check(wire["tbig"] == 0, f"every text block fits in its packet ({wire['tbig']} too big)")
     check(not wire["cut"], "no text in the game block is cut short on the way to a guest" +
