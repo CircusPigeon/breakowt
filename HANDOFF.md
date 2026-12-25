@@ -38,6 +38,24 @@ rounds below, newest first). This file tracks what the game is now.
 - [x] Ending + epilogue cards (the player asked for no credits roll)
 - [x] Automated walkthrough test: every day passes (`tools/walkthrough.py`)
 
+### Round of Dec 25, evening (branch `open-farm`, NOT merged to main): Everybody Out
+Ethan: "I agree we need to lean into coop harder. How can it be better? More intuitive? Less scripted?" and then, to the plan he was given,
+"Do all your ideas". The plan: rules that work everywhere, getting caught being funny, and one open level with one line of instructions, to be
+the main co-op mode if it's any good. The six levels stay as they are. **COOP.md, "Everybody Out", says what's in it.**
+- What's worth knowing: `herdmind.py` has no engine in it (test_herdmind runs a night in seconds). Ways out are `WAYS`/`THROUGH` and the ground
+  the herd may walk on is `Ground`, which knows which of them are open; the farm's nav map doesn't. What one opens goes through `_added`/`_shut`,
+  so that Chuck can mend it. Things that can be carried are `st["things"]`, by number: cutters, bales, hens.
+- Who's on whose back is worked out by the one on top and sent as `on`; every screen puts her on that cow wherever it's drawing her. The herd
+  don't step aside for anyone who's off the ground, or there'd be nobody to land on.
+- PROTOCOL is 5 (everyone in a game needs this version). The herd's own best isn't a time: `times["herd_out"]`. `run6` is the six levels in one go (`cooptally.numbered`).
+- **Hint circles are yellow**, like the markers ("Btw could we make the hint circles yellow to match the indicators?"), and **H's moo** is as loud as
+  if Moocrates were beside you ("when moocrates gives a hint we should hear a moo!"): it was playing, at half of that, under the herd's own. Both are
+  commits of their own, so they can go to main without the rest.
+- **Every co-op level opens with a look at the farm** (`coopintro.py`): "should we add some kind of cutscene to the beginning of each coop level to explain the
+  setup of roughly how we intend to escape (without boringly laying it out step by step)?" The goal and the catch, in what Moocrates used to say
+  once you were in, over the real places. To change one, change its `SHOTS`, run introcheck with a folder and look at the pictures.
+- Not tried: playing it with somebody. It's only had bots and one person's two cows.
+
 ### Round of Dec 25 (branch `items-and-words`, merged to main: "merge it into main once the checks pass"): items, words, co-op's list, and a sweep
 Ethan sent about thirty notes while playing with a friend (one of them on an M1 Mac), and then: "Honestly I just need you to sweep the entire game for
 shit like what Ive told you today." So every place, prop and story scene was photographed and gone through.

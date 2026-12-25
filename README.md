@@ -69,7 +69,8 @@ textures, with a progress bar. It also checks once what your graphics card can h
 may flash for a second while it does. After that it starts in a few seconds.
 
 On the title screen pick **Story**, then **New game**. **Resume** appears there once you've made some progress, and
-**Chapter select** jumps straight to any day of the week. Esc pauses (settings, restart from the
+**Chapter select** jumps straight to any day of the week. **Co-op** is for two to four of you: Everybody Out, where you've one night to get
+the whole herd off the farm, and six levels ([COOP.md](COOP.md)). Esc pauses (settings, restart from the
 last checkpoint, quit). Press **H** any time you're stuck for a hint.
 
 ## Controls
@@ -80,7 +81,7 @@ last checkpoint, quit). Press **H** any time you're stuck for a hint.
 | Mouse | right stick | look |
 | Shift | click the left stick | gallop (uses stamina) |
 | C or hold Ctrl | B | sneak |
-| Space | A | hop (onto a crate, if you mean it) |
+| Space | A | hop (onto a crate, if you mean it; in Everybody Out, onto another cow) |
 | E | X | interact / talk |
 | Left click | RT | headbutt (also nudges crates along) |
 | Right click | LT | back-kick (hits what's behind you) |
@@ -96,6 +97,8 @@ last checkpoint, quit). Press **H** any time you're stuck for a hint.
 | Esc | Menu | pause |
 | F11 |  | fullscreen on/off |
 | F12 |  | screenshot |
+
+In co-op a headbutt works on your friends as well, and on Chuck.
 
 In the tractor: W/S throttle, A/D steer (controller: RT forward, LT back, left stick steers).
 

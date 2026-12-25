@@ -6,7 +6,8 @@ unless you pick **Co-op** on the title screen (or start with `--coop-host` / `--
 
 ## Starting
 
-Title screen → Co-op → **New game** (level 1) or **Level select** (any level), then how to play it:
+Title screen → Co-op → **Everybody Out** (the whole farm, one night), **The six levels** (from level 1) or **Level select** (any of
+them), then how to play it:
 
 - **Host a game:** a join code shows on screen while you wait: four letters for somebody on the same Wi-Fi (`K7QM`), seven for
   anybody else (`7K2-Q9XM`).
@@ -37,7 +38,7 @@ you, the way game consoles do: UPnP first, then NAT-PMP/PCP. Nothing goes throug
 
 `python main.py --coop-solo --windowed` (or title screen → Co-op → pick the level → Single player) plays the co-op levels on
 one computer with two cows, both yours. Add `--coop-level 3` to start on a later level from
-the terminal; the host's choice is where everyone starts:
+the terminal, or `--coop-level 0` for Everybody Out; the host's choice is where everyone starts:
 
 - **X** swaps which cow you're in. The other one stays exactly where it is, so it keeps holding a plate,
   the breaker or the lever, and stays up in the loft or on the lookout.
@@ -46,6 +47,37 @@ the terminal; the host's choice is where everyone starts:
 - **N** makes the other cow moo where it stands (to lure Chuck from there).
 
 Chuck sees and catches the other cow too, so leave it somewhere safe.
+
+## Everybody Out
+
+The whole farm, one night, and all forty-two of the herd in the pasture. The truck comes in twelve minutes, and how many of them are out by
+then is the score (your most is kept, for co-op and for practising alone). There's no order to do anything in, and nobody says what to do
+beyond that. If all of you walk off and stay off for ten seconds, the night's over there and then. Afterwards it's another night, with
+the tools and Chuck's round somewhere else (`NIGHTS`).
+
+- **The herd follows whoever's mooing** (`herdmind.py`): everyone in earshot of a moo comes along behind her, the way she went, for about
+  twenty-five seconds after her last one. They keep out of each other, step aside for a cow walking at them, and bolt from a headbutt, a crash, the
+  tractor, or Chuck at a run. One he finds out in the yard he sends home.
+- **Three ways off the farm**, and any of them will do: cut the south fence (four snips, with the cutters), lay three bales by the broken fence
+  in the east, or go out of the main gate. That needs two bales on the cattle grid, and a cow on the lever; or somebody drives the tractor through
+  it. There are four bales. The tractor goes out through the barn doors, open or not.
+- **Chuck mends whatever they last went out by**, when it's been quiet for a bit.
+- **Caught**, you're not put back at the start: he ropes you and walks you home, telling you about it. Until he gets there anyone can butt him off his
+  feet, butt you loose, or make a noise he has to go and look at.
+- **A headbutt** (left click) works on the pasture gate, the shed door, the barn's side door, the herd, hens, buckets, Chuck and each other.
+- **Space beside a cow** gets you up on her back, a friend's or one of the herd's, and you go where she goes (`coopride.py`). Hop from up there
+  and you clear a fence, or land on the next one. A doorway has you off. If you're out and on your own, the loading ramp by the main gate goes up
+  and over the fence and back in.
+- **Hens**: E picks one up, Q throws her, and Chuck can't leave a squawking hen alone. Thrown at him, she sits on his hat till he gets her off.
+
+Everything about it is in `coopherd.py`, with the tractor in `cooptractor.py`. The host runs the herd and sends where they all are in a packet of
+its own (six bytes a cow, `herdmind.pack`).
+
+## How a level opens
+
+After its title, a few shots of the farm (`coopintro.py`), ten to eighteen seconds of them: where the way out is and what's in the way of it,
+with Moocrates talking. What to do first he tells you once you're standing there. Space, Enter or Esc skips it, for everybody. You get it once a
+game: restarting the level goes straight in.
 
 ## The levels
 
@@ -225,6 +257,9 @@ from where those two are on your screen, not from the host's block.
   played in; a level keeps its place in `LEVELS` for good, since best times and the tools go by it.
 - `breakowt/cooplevel.py`: what a level with a file of its own can answer (`OwnLevel`), and stamping. `coophay.py` and
   `coopcoat.py` are levels 3 and 4. To add one: write the class, put it in the `OWN` loop in coop.py and its number in `ORDER`.
+- `breakowt/coopherd.py`: Everybody Out (above); `herdmind.py` is how a herd thinks and has no game code in it, `coopride.py` is standing on each
+  other, and `cooptractor.py` the tractor, which level 3 uses too. It's in `LEVELS`, but not in `ORDER`.
+- `breakowt/coopintro.py`: how each level opens. The words are the first boxes of the level's own `line`, so nothing's said twice (`SAID` is how many).
 - `breakowt/cooptally.py`: the co-op Moo-dals and best times, counted by each copy for its own player.
 - `breakowt/netproto.py`: the UDP protocol (no game code; tested in `tools/test_net.py`).
 - `breakowt/net.py`: draws the other players' cows. `breakowt/coopshare.py`: pointing, and putting things down for each other.
@@ -232,6 +267,10 @@ from where those two are on your screen, not from the host's block.
 - `tools/coopcheck.py`: two real copies of the game, a host and a guest, play every level with bots
   and take screenshots: `xvfb-run -a python tools/coopcheck.py SHOT_DIR`. `COOPCHECK_LEVEL` starts at a level and
   `COOPCHECK_UNTIL` stops when another begins (both by place in `LEVELS`, not the number a player sees).
+- `tools/herdcheck.py PART`: Everybody Out with the keys, a part at a time (each way out, the rope, the ending, standing on each other, the hens).
+  `tools/herdnet.py [herd|things|opening]`: the same between two real copies, and a level's opening. `tools/test_herdmind.py`: the herd by itself.
+- `tools/introcheck.py [DIR] [LEVELS]`: the openings, with a picture of every shot. The other checks go without them (`BREAKOWT_OPENINGS=0`, set in
+  `harness.boot`).
 - `tools/haycheck.py`, `tools/coatcheck.py`: levels 3 and 4 rule by rule, about a minute each.
 - `breakowt/netfind.py`: join codes and asking the router to forward the port (tested against a fake router
   in `tools/test_netfind.py`).
