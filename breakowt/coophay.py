@@ -57,9 +57,14 @@ WHEEL, UP, DOWN, CLUTCH = 1, 2, 3, 4        # what a cow can ask for
 HAY_LEVEL = dict(
     key="tractor", name="The Hay Run", sub="The one at the wheel can't see. The one who can see can't steer",
     sky="overcast", spawn=(-31.0, -37.0, 90.0), friend=BY_OAK,
-    line=["He's left our gate open. He's had his mind on that tractor: he's been piling hay on it for Dale, up in the "
-          "barn.",
-          "The barn's side door's open too, and the battery's flat. One of you gets in, and the other one shoves."],
+    plan="Chuck's piled hay on the tractor for Dale, so high you can't see who's driving. Get it out of the barn, up the drive "
+         "and through the main gate, in the north. He'll think you're Dale.",
+    places=[(22.0, 2.0, "Tractor"), (0.0, 78.0, "Main gate")],
+    line=["Chuck's been piling hay on the tractor for Dale, up in the barn. It's higher than the cab now. Nobody could tell you "
+          "who was driving it.",
+          "So one of you could. Up the drive to the main gate, in the north, and don't stop when you get there.",
+          "The battery's flat, so one of you gets in and the other one shoves. He's left our gate open, and the barn's side "
+          "door."],
     ask=["One of you has the wheel and one of you has the eyes. So which of you is driving?",
          "Take your time. If you hit something, I'll ask again, and I expect you'll both change your answer."],
     hints=[["It's in the barn. Go in by the side door, on the west. One of you takes the wheel (E), and the other gets "
@@ -345,12 +350,15 @@ class HayRun(OwnLevel):
         outn = sum(1 for pid in players if pid in st["hay_out"])
         up = any(r >= 0 for r in st["ride"])
         north = t[1] > 66.0 or st["gate"]
-        steps = [("Start the tractor in the barn: one at the wheel, one shoving", bool(st["on"])),
-                 ("Out through the barn doors", bool(st["bdoor"])),
-                 ("Someone up on the hay to see for the driver", up or bool(north)),
-                 ("Up the drive, round the churns", bool(north)),
-                 ("Through the gate at a run, heads down", bool(st["gate"])),
-                 (f"Everyone out ({outn}/{n})", False)]
+        steps = [("Start the tractor, in the barn, northeast across the yard: one of you takes the wheel and the other shoves from "
+                  "behind till it catches", bool(st["on"])),
+                 ("Drive it out through the barn doors: they're straight ahead, and they'll give", bool(st["bdoor"])),
+                 ("Get somebody up on top of the hay (E): whoever's driving can't see over it, so she stamps which way to go",
+                  up or bool(north)),
+                 ("Up the drive to the main gate, in the north, in and out of the milk churns: lie flat (C) when Chuck looks round",
+                  bool(north)),
+                 ("Go through the main gate at a run: the chain won't give for less. Heads down for the sign", bool(st["gate"])),
+                 (f"Everyone out through the main gate ({outn}/{n})", False)]
         info = [f"Things hit: {st['nhit']}"] if st["nhit"] else []
         return c._objective("out the main gate, by tractor", steps, info=info), bool(st["gate"]) and outn == n
 

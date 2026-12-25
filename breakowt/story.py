@@ -12,6 +12,7 @@ import random
 import uuid
 
 from ursina import BoxCollider, Button, Entity, Quad, Text, Vec3, application, camera, color, destroy, mouse
+from ursina import time as clock
 
 from .days import BRUSH_OFF, DayScripts, DAYS
 from .farmer import HEARING, OWN_DOORS, SIGHT_DAY
@@ -170,6 +171,41 @@ HERD_SAYS = {
     "Demeter": "Moo. (I'm named after the goddess of the harvest. Nobody's ever told me whether I'm the one "
                "harvesting or the harvest.)",
 }
+
+
+class CodeText(Entity):
+    """What's typed into the join box, big and in the middle of it, with a bar where the next letter goes. (The box's own
+    text starts at the left, a little low.)"""
+
+    def __init__(self, field, parent, font):
+        super().__init__(parent=parent)
+        self.field, self.shown, self.t = field, None, 0.0
+        self.size = field.scale_x * 0.92
+        self.label = Text("", parent=self, position=(field.x, field.y, -0.05), origin=(0, 0), color=CREAM, use_tags=False)
+        if font:
+            self.label.font = font
+        self.bar = Entity(parent=self, model="quad", color=BRASS, scale=(0.0028, 0.042), position=(field.x, field.y, -0.05))
+        f = field.text_field
+        f.text_entity.enabled = f.cursor.enabled = False
+        self.update()
+
+    def update(self):
+        f = self.field.text_field
+        if f.cursor.enabled or f.text_entity.enabled:
+            f.text_entity.enabled = f.cursor.enabled = False
+        now = f.text, int(f.cursor.x)
+        self.t += clock.dt
+        if now != self.shown:
+            self.shown, self.t = now, 0.0
+            s = f.text.upper()
+            self.label.scale = 1.0
+            self.label.text = s
+            wide = self.label.width if s else 0.0
+            self.label.scale = k = min(1.75, self.size / wide if wide else 1.75)
+            # (every letter's as wide as the next in this font, so the bar's place is a matter of counting)
+            each = wide * k / len(s) if s else 0.0
+            self.bar.x = self.field.x + (now[1] - len(s) / 2) * each + (0.004 if s else 0.0)
+        self.bar.visible = self.t % 1.0 < 0.6
 
 
 class Story(DayScripts):
@@ -361,7 +397,7 @@ class Story(DayScripts):
         g.cutscene_start(letterbox=False)
         g.ui.show_hud(False)
         yield 0.3
-        yield from g.card(info["card"], info["card_sub"], dur=3.2)
+        yield from g.card(info["card"], info["card_sub"] + "\n" + info["sub"], dur=3.2)
         g.cutscene_end_now()
         g.ui.show_hud(True)
         # the day's own music, now: its opening cutscene starts this same frame, and Game._music_logic waits out
@@ -565,23 +601,23 @@ class Story(DayScripts):
             opts.append(("Back", (lambda back=self.coop_back: self.open_title(back))))
         elif mode == "coop_join":
             from ursina import InputField
-            Text("The host's join code (it's on their screen), or their address:", parent=r, x=-A / 2 + 0.09, y=0.17, scale=0.9,
+            Text("Type the join code on the host's screen.", parent=r, x=-A / 2 + 0.09, y=0.185, scale=0.9,
                  color=CREAM, origin=(-0.5, 0))
             self.title_field = InputField(default_value=getattr(self, "coop_addr", ""), parent=r, x=-A / 2 + 0.3,
-                                          y=0.1, scale=(0.46, 0.054), limit_content_to="0123456789.:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ- ")
+                                          y=0.1, scale=(0.46, 0.084), limit_content_to="0123456789.:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ- ")
             self.title_field.active = True
-            txt(r, "Type it, then press Enter.", -A / 2 + 0.09, 0.062, 0.8, DIM)
+            CodeText(self.title_field, r, self.g.fonts.get("mono"))
             opts.append(("Join", self._coop_join))
             opts.append(("Back", lambda: self.open_title("coop_how")))
         else:
             for d in range(1, 8):
-                opts.append((f"{DAYS[d]['name']}  ·  {DAYS[d]['card_sub'].split('·')[0].strip()}",
+                opts.append((f"{DAYS[d]['name']}: {DAYS[d]['card_sub']}",
                              (lambda d=d: self._new_game_checked(d, save, "chapters"))))
             opts.append(("Back", lambda: self.open_title("story")))
         self.title_buttons = []
         gap = 0.075 if len(opts) <= 7 else 0.064
         bh = 0.054
-        top = 0.1 - (gap + 0.035 if mode == "coop_join" else 0.0)
+        top = 0.1 - (gap + 0.02 if mode == "coop_join" else 0.0)
         for i, (label, cb) in enumerate(opts):
             b = Button(parent=r, text=label, x=-A / 2 + 0.3, y=top - i * gap, scale=(0.46, bh),
                        color=PANEL_LIGHT, radius=0.25, text_origin=(-0.5, 0))
@@ -806,7 +842,9 @@ class Story(DayScripts):
         return self.hooks.get(name) or self.day_hooks.get(name)
 
     def mark(self, *pts):
-        """pts: (x, z, label) ... replaces the map markers (None: nothing to mark there any more)."""
+        """pts: (x, z, label) ... replaces the map markers (None: nothing to mark there any more). They're on the journal's map,
+        and the nearest is what the yellow marker on the screen takes you to. A fourth thing, the key of the goal it's for:
+        it goes when that's done; and a fifth, a function: it's there only while that says so."""
         self.marks = [p for p in pts if p is not None]
 
     def objectives(self, *objs):
@@ -933,7 +971,14 @@ class Story(DayScripts):
         return h or "Nothing to do right now but chew. Talk to the others, or explore."
 
     def markers(self):
-        return list(self.marks)
+        """The places that still want you, (x, z, label) each."""
+        g = self.g
+        return [m[:3] for m in self.marks if (len(m) < 4 or not g.is_done(m[3])) and (len(m) < 5 or m[4]())]
+
+    def where(self, key, else_=(0.0, 0.0)):
+        """(x, z) of something you can look at or pick up."""
+        ia = self.g.ia.get(key)
+        return (ia.pos[0], ia.pos[2]) if ia is not None else else_
 
     # ------------------------------------------------------------------
     # debug

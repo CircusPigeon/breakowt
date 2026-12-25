@@ -1,6 +1,7 @@
 """The game: owns every system and exposes the scripting API used by the story."""
 from __future__ import annotations
 
+import contextlib
 import math
 import random
 import sys
@@ -20,12 +21,13 @@ from .engine.meshbuilder import MeshBuilder
 from .interact import Handler, InteractionSystem, Interactable
 from .items import ITEMS, SLOT_KEYS, Inventory
 from .npc import FRIENDS, HerdCow, Hen, NPCCow
-from .pad import JOIN, MENU, PLAY, TALK, WHEEL, Devices, Pad, spin
+from .pad import JOIN, MENU, PLAY, PLAY_COOP, PLAY_SOLO, TALK, WHEEL, Devices, Pad, spin
 from .farmer import Farmer
 from .player import Player, REUSABLE, THROWABLE
 from .ui import UI, C, CREAM, BRASS, DIM
 from .world import World, PASTURE, in_pond, coop_at
-from . import models
+from . import models, npc
+from .marker import YELLOW, StepMarker
 
 # what the crew moo back at you: just moos, each in their own way
 MOO_BUBBLES = {
@@ -137,6 +139,7 @@ class Game(Entity):
         self.target = None
         self.cam_free = False
         self.enemies: list = []
+        self.step_marker = None         # where to go next (marker.py): made the first time it's wanted
         self.knockables: list = []
         self.vehicle = None
         self.hint_text = ""
@@ -541,7 +544,40 @@ class Game(Entity):
     def inventory_lines(self):
         return [(k, ITEMS[k][0], self.inv.count(k), ITEMS[k][1]) for k in self.inv.order if k in ITEMS]
 
+    def _where_next(self, goals, others=()):
+        """The yellow marker, over the next place on the way to the nearest of these, and its pip on the compass. goals: (x, y, z,
+        name) each. others: more pips, (which way, colour) each."""
+        if self.step_marker is None:
+            self.step_marker = StepMarker(self)
+        on = self.controls_enabled() and not self.busy and not self.cutscene and not self.in_dialogue and self.vehicle is None \
+            and self.ui.modal is None
+        way = self.step_marker.update(goals if on else [])
+        self.ui.set_compass_heading(camera.world_rotation_y)       # the dial turns with the camera
+        self.ui.set_compass_pips(([(way, YELLOW)] if way is not None else []) + list(others))
+
+    @contextlib.contextmanager
+    def herd_clear(self, x, z, r):
+        """While this lasts the herd keeps out of a circle round here: whoever's in it is put somewhere else first."""
+        spot = (x, z, r)
+        npc.KEEP_CLEAR.append(spot)
+        try:
+            for c in self.herd:
+                if math.hypot(c.x - x, c.z - z) < r:
+                    a = math.atan2(c.x - x, c.z - z)
+                    for turn in range(12):
+                        w = a + (turn + 1) // 2 * (0.5 if turn % 2 else -0.5)
+                        nx, nz = x + math.sin(w) * (r + 2.0), z + math.cos(w) * (r + 2.0)
+                        if self.phys.in_zone("pasture", nx, nz) and not self.phys.blocked_at(nx, nz, 1.0):
+                            c.x, c.z, c.path = nx, nz, []
+                            c._apply()
+                            break
+            yield
+        finally:
+            npc.KEEP_CLEAR.remove(spot)
+
     def map_markers(self):
+        if self.coop is not None:
+            return self.coop.map_markers()
         out = list(self.story.markers())
         if self.flags.get("star_chart"):
             # Moothagoras, in his new glasses, charted every place a cow can hide
@@ -652,6 +688,9 @@ class Game(Entity):
         self.ui.toast(f"Rock ({self.inv.count('rock')}/{cap}) - [Q] to throw", "rock")
 
     def drop_item_at(self, kind, p):
+        if self.coop is not None:
+            self.coop.share.put(kind, p)        # on the ground for all of them
+            return
         key = f"dropped_{kind}"
         gh, _ = self.phys.ground(p[0], p[2], p[1] + 0.5)
         pos = (p[0], gh + 0.12, p[2])
@@ -905,9 +944,8 @@ class Game(Entity):
         yield 2.2
         yield from self.fade_out(0.8)
         self.audio.play("sad_trombone", vol=0.9)
-        self.ui.set_center_text("CAUGHT", 1.0, (0.95, 0.35, 0.3))
-        yield 2.4
-        self.ui.set_center_text("")
+        # on a card like the days', with what he did about it (it was CAUGHT in thin red letters, then a box afterwards)
+        yield from self.card("Caught", random.choice(CAUGHT_AFTER), dur=4.0, sting=False)
         self.story.after_caught()
         f.susp = 0.0
         f.set_marker("")
@@ -915,7 +953,6 @@ class Game(Entity):
         p.frozen = False
         self.cutscene = False
         yield from self.fade_in(0.8)
-        self.examine(random.choice(CAUGHT_AFTER) + f"  (Caught: {self.stats['caught']})")
 
     # ------------------------------------------------------------------
     # scripting API (generators)
@@ -1258,6 +1295,7 @@ class Game(Entity):
         self._update_knockables(dt)
         self.runner.update(dt)
         self.story.update(dt)
+        self._where_next([(x, 0.0, z, name) for x, z, name in self.story.markers()])
         if self.log:
             self.log.tick(dt)
         for sub in (self.life, self.moodals):
@@ -1345,7 +1383,7 @@ class Game(Entity):
         if self.in_dialogue:
             return TALK, bool(self.ui.choice_root.enabled)
         if self.controls_enabled() or self.vehicle is not None:
-            return PLAY, False
+            return (PLAY if self.coop is None else PLAY_SOLO if self.coop.solo else PLAY_COOP), False
         return TALK, False
 
     def _pad_update(self, dt):
@@ -1363,7 +1401,7 @@ class Game(Entity):
         going = pad.held_direction(dt)
         for b in pressed:
             keys, listed = self._pad_map()
-            if b == "l3" and keys is PLAY:
+            if b == "l3" and keys in (PLAY, PLAY_COOP, PLAY_SOLO):
                 pad.gallop = not pad.gallop
             elif b in ("up", "down", "left", "right") and listed:
                 continue                        # (held_direction has it)
@@ -1597,7 +1635,7 @@ class Game(Entity):
             ("Settings", lambda: self.ui.open_settings(self._back_to_pause)),
             ("Restart checkpoint", self._restart_checkpoint),
             ("Quit to title", self._quit_to_title),
-        ], subtitle=f"{self.day_title}  ·  {self.day_sub}", name="pause", controls=control_rows(CONTROLS))
+        ], subtitle=f"{self.day_title}, {self.day_sub}", name="pause", controls=control_rows(CONTROLS))
 
     def _back_to_pause(self):
         self.ui.close_modal()

@@ -369,6 +369,8 @@ class Farmer(Walker):
     def hear(self, pos, radius, source):
         if not self.visible or self.state in ("scripted", "catch", "boss", "disabled", "fallen"):
             return False
+        if not self.detect:
+            return False        # (he's no part of what's going on: the rooster fight)
         if self.sleeping:
             return self._hear_asleep(pos, radius, source)
         if source == "footfall":

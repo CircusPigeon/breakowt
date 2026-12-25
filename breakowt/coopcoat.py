@@ -67,9 +67,13 @@ CLIMB, OFF, COAT, BOOTS, KICK, SAY, STEPPED = 11, 12, 13, 14, 15, 16, 20    # wh
 COAT_LEVEL = dict(
     key="coat", name="Tall, Dark and Bovine", sub="One of you is the legs. The other one is Chuck",
     sky="sunset", spawn=(-31.0, -37.0, 90.0), friend=BY_OAK,
-    line=["Chuck's in the bath, and he's left our gate open and his back door. While he's singing he can't hear a thing. "
-          "When he stops, he can.",
-          "Dale's on the main gate, and he'd only open it for Chuck. So one of you had better be him."],
+    plan="Dale's minding the main gate, and he'd only open it for Chuck. Chuck's in the bath. So borrow his boots, his coat "
+         "and his hat, all get inside, and go and ask Dale to open it.",
+    places=[(69.5, 41.0, "Back door"), (56.0, 29.0, "Front door"), (0.0, 84.0, "Dale")],
+    line=["Dale's on the main gate, and he'd only open it for Chuck. So one of you had better be Chuck.",
+          "His boots, his coat and his good hat are all in the house, and he's in the bath. He's left the back door open, and our "
+          "gate.",
+          "While he's singing he can't hear a thing. When he stops, he can."],
     ask=["Dale knows Chuck by his hat, his coat, his boots and his answers. By the gate you'll have all four. So what "
          "will Chuck have that you haven't?",
          "If you work it out, don't tell him. He's only just got clean."],
@@ -455,12 +459,15 @@ class CoatLevel(OwnLevel):
         dressed = self._dressed(st) and len(st["pile"]) == n
         away = dressed and not in_house(players[st["pile"][0]]["x"], players[st["pile"][0]]["z"])
         opened = st["dale"] == 2
-        steps = [("In Chuck's house: his boots, outside the bathroom door", bool(st["boots"]) or opened),
-                 ("His coat and hat, off the high peg by the front door", bool(st["coat"]) or opened),
-                 ("Everyone into the coat, and out of the front door", away or opened),
-                 ("Up the drive to the main gate, as Chuck", st["dale"] > 0),
-                 (f"Tell Dale what Chuck would tell him ({st['qi']}/{ASKED})", opened),
-                 (f"Everyone out ({outn}/{n})", False)]
+        steps = [("Get Chuck's boots, in his house, in the northeast: in by the back door, on the east side, and they're outside the "
+                  "bathroom. Walk while he sings, and stop when he stops", bool(st["boots"]) or opened),
+                 ("Get his coat and hat off the high peg by the front door: one of you gets on the other's back (E)",
+                  bool(st["coat"]) or opened),
+                 ("Everyone into the coat, and out of the front door: the one underneath walks, and the one on top stamps which way",
+                  away or opened),
+                 ("Go and see Dale at the main gate, west to the drive and then north: nobody's ever seen Chuck hurry", st["dale"] > 0),
+                 (f"Answer Dale's questions ({st['qi']}/{ASKED}): the answers are all on the note inside the coat", opened),
+                 (f"Everyone out through the main gate ({outn}/{n})", False)]
         return c._objective("out the main gate, as Chuck", steps), opened and outn == n
 
     # ---- in the bath: he sings, and then he listens

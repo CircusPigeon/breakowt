@@ -323,6 +323,37 @@ def to_do(lines):
     return out + notes
 
 
+TICKED, UNTICKED = "[x] ", "[ ] "
+PLAN = C(0.87, 0.85, 0.79, 1)       # the plan: grey, but it's three lines over a bright sky, so not very
+
+
+def checklist(lines, plan):
+    """Co-op's list, (text, colour) each: the plan, the last thing that's been done, what's to do now, and any note about it
+    (how long till the truck comes). lines as for to_do, off Coop._objective."""
+    done = [t.strip() for t, d in lines if d is True and not t.startswith(" ")]
+    out = [(plan, PLAN)] if plan else []
+    out += [(TICKED + t, DIM) for t in done[-1:]]
+    out += [(UNTICKED + t.strip(), CREAM) for t, d in lines if d is False and not t.startswith(" ")]
+    return out + [(t.strip(), DIM) for t, d in lines if d is None and t.startswith(" ")]
+
+
+def hanging(text, width, scale):
+    """Wrapped, and with a tick box the lines after the first start under the words, not under the box."""
+    box = next((b for b in (TICKED, UNTICKED) if text.startswith(b)), None)
+    if box is None:
+        return wrap_to(text, width, scale)
+    pad = " " * round(text_width(UNTICKED, scale) / text_width(" ", scale))
+    room = width - text_width(UNTICKED, scale)
+    return box + ("\n" + pad).join(wrap_to(text[len(box):], room, scale).split("\n"))
+
+
+def fit(t, scale, room, font=None):
+    """This text at this scale, or as much smaller as it has to be to go in that much room: how wide a line comes out is up
+    to the font, and that's up to the computer (on a Mac "Level cleared!" went off both sides of the screen)."""
+    w = max((text_width(ln, scale, font) for ln in (t.text or "").split("\n")), default=0.0)
+    t.scale = scale * min(1.0, room / w) if w > 0 else scale
+
+
 class UI:
     def __init__(self, g, fonts):
         global YELLOW_FONT, PAD
@@ -354,8 +385,8 @@ class UI:
         # --- day header + objectives (top-left)
         self.day_text = txt(self.hud, "", self.L + 0.03, 0.47, 1.35, HEAD, font=fonts.get("title"), heading=True)
         self.day_sub = txt(self.hud, "", self.L + 0.03, 0.425, 0.85, CREAM, heading=True)   # (brass for the name, cream for the rest)
-        self.obj_root = Entity(parent=self.hud)     # (all of it moves up when the header over it goes: slim_header)
-        self.obj_lines, self.slim, self.slim_k = [], False, 0.0
+        self.obj_root = Entity(parent=self.hud)
+        self.obj_lines, self.obj_plan = [], None
         self.obj_texts = [txt(self.obj_root, "", self.L + 0.03, 0.38 - i * 0.034, 0.95, CREAM, heading=True)
                           for i in range(9)]
         self.mk = makeover_ui()
@@ -411,8 +442,8 @@ class UI:
         # (set_counter) uses the same element, so it sits under the co-op compass instead of on top of it
         self.clover_text = txt(self.hud, "", self.R - 0.03, 0.47, 0.95, HEAD_SUB, origin=(0.5, 0.5), heading=True)
 
-        # --- compass (top-right, co-op only): N E S W round a little dial, turning with the camera, so "the
-        # south fence" means something; the notch at the top is the way you're looking
+        # --- compass (top right): N E S W round a little dial, turning with the camera, so "the south fence" means
+        # something; the notch at the top is the way you're looking, and the yellow dot's the way you're going
         self.compass_on = False
         self.compass_heading = None
         self.compass = Entity(parent=self.hud, enabled=False)
@@ -428,7 +459,11 @@ class UI:
         for b, letter in ((0, "N"), (90, "E"), (180, "S"), (270, "W")):
             self.compass_letters[b] = txt(self.compass, letter, 0, 0, 0.72, C(1.0, 0.45, 0.35, 1) if b == 0 else CREAM,
                                           origin=(0, 0), font=fonts.get("ui"), z=-0.003, heading=True)
+        self.compass_pips = [Entity(parent=self.compass, model=Quad(radius=0.5), scale=0.0125, z=-0.006, enabled=False)
+                             for _ in range(5)]
+        self._pips = []
         self.set_compass_heading(0.0)
+        self.set_compass(True)
 
         # --- toasts (top-right, under the compass and the counter: see _tr_layout)
         self.toast_root = Entity(parent=self.hud)
@@ -475,7 +510,8 @@ class UI:
         self.fade_col = (0, 0, 0)
         self.card_big = txt(self.root, "", 0, 0.04, 4.0, CREAM, origin=(0, 0), font=fonts.get("title"), z=-0.9,
                             heading=True)
-        self.card_small = txt(self.root, "", 0, -0.06, 1.5, HEAD_SUB, origin=(0, 0), z=-0.9, heading=True)
+        self.card_rows = [txt(self.root, "", 0, -0.06, 1.5, HEAD_SUB, origin=(0, 0), z=-0.9, heading=True) for _ in range(4)]
+        self.card_small = self.card_rows[0]
         self.card_alpha = 0.0
         self.center_text = txt(self.root, "", 0, 0.0, 1.4, CREAM, origin=(0, 0), wrap=60, z=-0.95)
         self.hud_visible = True
@@ -491,7 +527,7 @@ class UI:
     TR_TOP = 0.5 - 0.022    # top edge of whatever sits highest in the top-right corner
 
     def set_compass(self, on):
-        """Show the compass (co-op) or hide it (single player)."""
+        """Show the compass, or hide it."""
         self.compass_on = bool(on)
         self.compass.enabled = self.compass_on
         self._tr_layout()
@@ -507,6 +543,16 @@ class UI:
         for b, t in self.compass_letters.items():
             a = math.radians(b - h)
             t.x, t.y = r * math.sin(a), r * math.cos(a)
+
+    def set_compass_pips(self, pips):
+        """Dots on the rim: (which way, degrees from north; colour) each. The yellow one's where you're wanted next."""
+        r = self.COMPASS_D / 2
+        for i, e in enumerate(self.compass_pips):
+            e.enabled = i < len(pips)
+            if e.enabled:
+                a = math.radians(pips[i][0] - (self.compass_heading or 0.0))
+                e.x, e.y = r * math.sin(a), r * math.cos(a)
+                e.color = C(*pips[i][1], 1)
 
     def compass_top_letter(self):
         """Which letter is nearest the top of the dial (for tests)."""
@@ -541,6 +587,7 @@ class UI:
         if self.day_text.text == title and self.day_sub.text == sub:
             return
         self.day_text.text, self.day_sub.text = title, sub
+        fit(self.day_text, 1.35, self.OBJ_W + 0.1, self.fonts.get("title"))
         self._fit_rule()
 
     def _fit_rule(self):
@@ -551,45 +598,32 @@ class UI:
 
     OBJ_W = 0.6         # how wide the objectives list on the HUD may get
 
-    SLIM_UP = 0.075     # how far the list moves up into the header's place
-
-    def slim_header(self, on):
-        """Co-op, once you know where you are: just what to do now, without the title and the clock over it."""
-        self.slim = bool(on)
-
-    def _update_slim(self, dt):
-        if self.slim_k == float(self.slim):
-            return
-        k = self.slim_k + (dt if self.slim else -dt) / 0.4
-        self.slim_k = max(0.0, min(1.0, k))
-        self.obj_root.y = self.SLIM_UP * self.slim_k
-        for e in (self.day_text, self.day_sub) + ((self.header_rule,) if self.mk else ()):
-            e.alpha = (0.45 if self.mk and e is self.header_rule else 1.0) * (1.0 - self.slim_k)
-            e.enabled = self.slim_k < 1.0
-        self._shade_header()
-
     def _shade_header(self):
         if getattr(self, "hud_shade", None) is not None:
-            up = self.obj_root.y
-            self.hud_shade.scale_y = max(0.2 - up, 0.5 - self.obj_box[1] + 0.06)
+            self.hud_shade.scale_y = max(0.2, 0.5 - self.obj_box[1] + 0.06)
 
-    def set_objectives(self, lines):
-        """Top left: what there is to do now, in plain words, and nothing else (Ethan: the ticks, dashes, indents and
-        three colours of the whole list were a muddle). The whole list's in the journal."""
-        self.obj_lines = lines
+    def set_objectives(self, lines, plan=None):
+        """Top left. In the story: what there is to do now, one plain line each (the whole list's in the journal).
+        In co-op, with a plan: what you're all up to, in grey, then the last thing done, ticked, and what's to do now.
+        One font and two colours, cream for what's still to do and grey for the rest (Ethan: "the [X] for done tasks was
+        fine and different grey text was fine, I just didnt like TOO many different fonts / formats")."""
+        self.obj_lines, self.obj_plan = lines, plan
         y, right = 0.38, self.L
-        todo = to_do(lines)
+        rows = [(t, CREAM) for t in to_do(lines)] if plan is None else checklist(lines, plan)
         for i, t in enumerate(self.obj_texts):
             t._wrap_chars = None
-            if i < len(todo) and y > -0.05:
-                body = wrap_to(todo[i], self.OBJ_W, 0.95)
+            if i < len(rows) and y > -0.05:
+                text, col = rows[i]
+                body = hanging(say(text), self.OBJ_W, 0.95)
+                if t.color != col:
+                    t.color = col
                 t.text = body
                 t.y = y
                 y -= 0.031 * (body.count("\n") + 1) + 0.008      # (a gap between two things, none inside one)
                 right = max(right, t.x + t.width * t.scale_x)
             else:
                 t.text = ""
-        self.obj_box = (right, y + self.obj_root.y)
+        self.obj_box = (right, y)
         self._shade_header()
         self._place_bark()
 
@@ -701,7 +735,7 @@ class UI:
         if self.mk:
             # the header's shade and brass rule stayed where the first window put them
             self.hud_shade.x, self.header_rule.x = self.L, self.L + 0.15
-        self.set_objectives(self.obj_lines)
+        self.set_objectives(self.obj_lines, self.obj_plan)
         self.stam_bg.x, self.stam.x = self.L + 0.13, self.L + 0.03
         self._tr_layout()
         for t in self.toasts:
@@ -830,11 +864,46 @@ class UI:
         self.fader.color = C(col[0], col[1], col[2], a)
 
     def title_card(self, big, small="", alpha=1.0):
-        self.card_big.text = big
-        self.card_small.text = small
+        if (big, small) != getattr(self, "_card", None):
+            self._card = (big, small)
+            self.card_big.text = big
+            fit(self.card_big, 4.0, self.aspect * 0.9, self.fonts.get("title"))
+            # a line of its own each, so that each of them's in the middle; a long one's wrapped, and a bit smaller
+            rows = small.split("\n")
+            size = 1.5 if max(text_width(r, 1.5) for r in rows) < self.aspect * 0.8 else 1.15
+            rows = [ln for r in rows for ln in wrap_to(r, min(1.0, self.aspect * 0.8), size).split("\n")]
+            for i, t in enumerate(self.card_rows):
+                t.text = rows[i] if i < len(rows) else ""
+                t.scale, t.y = size, -0.06 - i * 0.031 * size
         self.card_alpha = alpha
         self.card_big.color = C(CREAM[0], CREAM[1], CREAM[2], alpha)        # the card's title cream, its line brass
-        self.card_small.color = C(HEAD_SUB[0], HEAD_SUB[1], HEAD_SUB[2], alpha)
+        for t in self.card_rows:
+            t.color = C(HEAD_SUB[0], HEAD_SUB[1], HEAD_SUB[2], alpha)
+
+    def set_lobby(self, head="", codes=(), note=""):
+        """The host, waiting: what to read out to a friend, big enough to read off somebody's shoulder. codes: (the code,
+        who it's for) each. Nothing: put it away."""
+        want = (head, tuple(codes), note)
+        if want == getattr(self, "_lobby", ("", (), "")):
+            return
+        self._lobby = want
+        if getattr(self, "lobby", None) is not None:
+            destroy(self.lobby)
+        self.lobby = None
+        if not head:
+            return
+        r = self.lobby = Entity(parent=self.root, z=-0.55)
+        wide, tall = 0.74 if len(codes) > 1 else 0.6, 0.27 + (0.035 if note else 0.0)
+        panel(r, 0, 0, wide, tall, C(0.08, 0.07, 0.06, 0.88))
+        y = tall / 2 - 0.045
+        txt(r, head, 0, y, 1.05, CREAM, origin=(0, 0))
+        step = wide / len(codes)
+        for i, (code, who) in enumerate(codes):
+            x = (i - (len(codes) - 1) / 2) * step
+            txt(r, code, x, y - 0.085, 3.0 if len(codes) == 1 else 2.2, CREAM, origin=(0, 0), font=self.fonts.get("mono"))
+            txt(r, f"Join code {who}", x, y - 0.155, 0.85, DIM, origin=(0, 0))
+        if note:
+            txt(r, note, 0, y - 0.205, 0.75, DIM, origin=(0, 0))
 
     def set_center_text(self, s, alpha=1.0, col=(0.98, 0.95, 0.86)):
         self.center_text.text = s
@@ -1524,12 +1593,12 @@ class UI:
         Entity(parent=r, model="quad", color=C(0, 0, 0, 0.78), scale=(3, 2), z=0.1)
         md = g.moodals
         txt(r, "MOO-DALS", 0, 0.478, 1.9, HEAD, origin=(0, 0.5), font=self.fonts.get("title"), heading=True)
-        txt(r, f"{md.count_unlocked()} of {len(M.ALL_MOODALS)}  ·  rank: {md.rank()}  ·  they carry over between "
-            "playthroughs", 0, 0.41, 0.9, DIM, origin=(0, 0.5))
+        txt(r, f"{md.count_unlocked()} of {len(M.ALL_MOODALS)}. Rank: {md.rank()}. They carry over between "
+            "playthroughs.", 0, 0.41, 0.9, DIM, origin=(0, 0.5))
         gap, colw = self.MOODAL_GAP, self._moodal_w()
         w = 2 * colw + gap
-        self._tabs(r, [(f"The story  ·  {md.count_unlocked(M.MOODALS)} of {len(M.MOODALS)}", "story"),
-                       (f"Co-op  ·  {md.count_unlocked(M.COOP_MOODALS)} of {len(M.COOP_MOODALS)}", "coop")],
+        self._tabs(r, [(f"The story: {md.count_unlocked(M.MOODALS)} of {len(M.MOODALS)}", "story"),
+                       (f"Co-op: {md.count_unlocked(M.COOP_MOODALS)} of {len(M.COOP_MOODALS)}", "coop")],
                    tab, w, 0.348, lambda key: self.open_moodals(g, on_close, key))
         top = 0.3
         if tab == "coop":
@@ -1750,9 +1819,11 @@ class UI:
         colw = (W - mw - 2 * gap) / 2
         x1 = self.L + margin
         x2 = x1 + colw + gap
-        txt(r, "JOURNAL", x1, 0.47, 1.8, HEAD, font=self.fonts.get("title"), heading=True)
+        coop = g.coop
+        fit(txt(r, "JOURNAL" if coop is None else coop.level_title(), x1, 0.47, 1.8, HEAD, font=self.fonts.get("title"),
+                heading=True), 1.8, W * 0.62, self.fonts.get("title"))
         reading = self.reading_scale
-        subtitle = wrap_to(g.day_title + "  ·  " + g.day_sub, W, 0.95 * reading)
+        subtitle = wrap_to(f"{g.day_title}, {g.day_sub}" if coop is None else say(coop.plan()), W, 0.95 * reading)
         txt(r, subtitle, x1, 0.405, 0.95 * reading, DIM)
         top = 0.405 - (subtitle.count("\n") + 1) * 0.031 * 0.95 * reading - 0.025
         txt(r, "OBJECTIVES", x1, top, 0.95 * reading, HEAD, font=self.fonts.get("ui"), heading=True)
@@ -1788,8 +1859,9 @@ class UI:
                 y -= 0.009
             return groups
 
-        blocks = [(("[x] " if done else "- ") + text.strip(), 0.92, DIM if done else CREAM, None)
-                  for text, done in g.objective_lines()]
+        blocks = [((TICKED if done else "- ") + text.strip(), 0.92, DIM if done else CREAM, None)
+                  for text, done in g.objective_lines()] if coop is None else \
+                 [(text, 0.92, col, None) for text, col in checklist(g.objective_lines(), "")]
         side = g.side_quest_lines()
         if side:
             blocks.append(("FAVOURS", 0.95, HEAD, None))
@@ -1837,10 +1909,9 @@ class UI:
         map_bottom = my - mw * MAP_H / MAP_W / 2
         if g.flags.get("star_chart"):
             txt(r, "green: hiding spots", mx - mw / 2, map_bottom - 0.02, 0.72, hide_col)
-        px, py = to_map(g.player.x, g.player.z)
-        Entity(parent=r, model=Quad(radius=0.1), color=RED, scale=(0.012, 0.03), position=(px, py, -0.02),
-               rotation_z=g.player.yaw)
-        txt(r, "You", px + 0.012, py - 0.012, 0.7, RED)
+        # who's where. In co-op the game goes on behind the map, so they move about on it (update)
+        self._map_cows = (r, to_map, {})
+        self._map_who()
         # the paging keys only when there's more than one page to turn to
         more = st["count"] > 1
         txt(r, "[Tab] close" + ("    Left/Right or mouse wheel: next page" if more else ""), 0, -0.477, 0.8, DIM,
@@ -1849,10 +1920,27 @@ class UI:
         # "(pause menu)" that no longer pointed anywhere useful)
         from . import moodals as M
         stt = g.stats
-        stats = (f"Caught {stt.get('caught', 0)}   ·   Moos {stt.get('moos', 0)}   ·   "
-                 f"Moo-dals {g.moodals.count_unlocked()} of {len(M.ALL_MOODALS)}")
+        caught = stt.get("caught", 0) if coop is None else coop.times_caught()
+        stats = f"Caught {caught}     Moos {stt.get('moos', 0)}     Moo-dals {g.moodals.count_unlocked()} of {len(M.ALL_MOODALS)}"
         self.journal_stats = txt(r, stats, self.R - margin, 0.47 - 0.03, 0.85, HEAD_SUB, origin=(0.5, 0),
                                  heading=True)
+
+    def _map_who(self):
+        """The cows on the journal's map: you, and in co-op the others."""
+        g = self.g
+        r, to_map, dots = self._map_cows
+        who = [("You", g.player.x, g.player.z, g.player.yaw, RED)] + (g.coop.on_the_map() if g.coop is not None else [])
+        for k in [k for k in dots if k not in {w[0] for w in who}]:
+            for e in dots.pop(k):
+                destroy(e)
+        for name, x, z, yaw, col in who:
+            if name not in dots:
+                dots[name] = (Entity(parent=r, model=Quad(radius=0.1), color=col, scale=(0.012, 0.03)),
+                              txt(r, name, 0, 0, 0.7, col))
+            dot, label = dots[name]
+            px, py = to_map(x, z)
+            dot.position, dot.rotation_z = (px, py, -0.02), yaw
+            label.position = (px + 0.012, py - 0.012, label.z)
 
     def _journal_page(self, delta):
         st = self._modal_state
@@ -1875,7 +1963,8 @@ class UI:
     # ------------------------------------------------------------------
     def update(self, dt):
         self._update_banner(dt)
-        self._update_slim(dt)
+        if self.modal == "journal" and self.g.coop is not None:
+            self._map_who()
         if PAD.active and self.modal in self.RINGED and (self._ring is None or self._ring.is_empty()):
             self.ring_show()
         # the counter line can be switched on or off directly (clover_text.enabled): keep the toasts under it

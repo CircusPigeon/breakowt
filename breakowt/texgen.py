@@ -10,7 +10,7 @@ import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-TEX_VERSION = "30"
+TEX_VERSION = "31"
 _rng = np.random.default_rng(1987)
 
 FONT_DIRS = [r"C:\Windows\Fonts", "/usr/share/fonts/truetype/dejavu", "/Library/Fonts",
@@ -1027,18 +1027,88 @@ def tex_trophy_plaque():
     return img
 
 
+def tex_chicken_wire():
+    """Hexagonal wire netting, twisted where two wires meet, with nothing in the holes."""
+    n, k = 256, 4
+    img = Image.new("L", (n * k, n * k), 0)
+    d = ImageDraw.Draw(img)
+    cols, rows = 8, 4                   # (cells across and up; every other row's half a cell over, so rows of 2 repeat)
+    w, h = n * k / cols, n * k / rows / 2
+    for r in range(-1, rows * 2 + 1):
+        for c in range(-1, cols + 1):
+            x, y = (c + (r % 2) * 0.5) * w, r * h
+            pts = [(x, y + h * 0.18), (x, y + h * 0.82)]
+            d.line(pts, fill=255, width=int(2.4 * k))                                    # the twist
+            for sx in (-1, 1):
+                d.line([(x, y + h * 0.82), (x + sx * w / 2, y + h * 1.18)], fill=225, width=int(1.3 * k))
+    a = img.resize((n, n), Image.LANCZOS)
+    out = Image.new("RGBA", (n, n), (188, 190, 194, 0))
+    out.putalpha(a)
+    return out
+
+
+def _chuck_portrait(d, x, y, s, m=1.0):
+    """Chuck, head and shoulders, about his chin at (x, y), s across the head. m: the moustache's size (it's been bigger)."""
+    P = lambda *pts: [(x + a * s, y + b * s) for a, b in pts]           # noqa: E731
+    skin, shade, line = (232, 184, 150), (205, 150, 118), (60, 38, 28)
+    shirt, dark = (168, 44, 38), (128, 30, 28)
+    denim = (52, 84, 140)
+    # shoulders in the red shirt, and the overalls' bib and straps
+    d.polygon(P((-1.25, 1.35), (-1.12, 0.62), (-0.55, 0.36), (0.55, 0.36), (1.12, 0.62), (1.25, 1.35)), fill=shirt)
+    for sx in (-1, 1):
+        d.polygon(P((sx * 1.25, 1.35), (sx * 1.12, 0.62), (sx * 0.98, 0.62), (sx * 1.02, 1.35)), fill=dark)
+        d.polygon(P((sx * 0.62, 0.4), (sx * 0.36, 0.4), (sx * 0.44, 1.0), (sx * 0.7, 1.0)), fill=denim)
+    d.polygon(P((-0.72, 0.95), (0.72, 0.95), (0.78, 1.35), (-0.78, 1.35)), fill=denim)
+    for sx in (-1, 1):
+        d.ellipse(P((sx * 0.56 - 0.07, 0.94), (sx * 0.56 + 0.07, 1.08)), fill=(214, 178, 72))
+    # neck, ears, head
+    d.polygon(P((-0.28, 0.0), (0.28, 0.0), (0.34, 0.48), (0.0, 0.62), (-0.34, 0.48)), fill=shade)
+    for sx in (-1, 1):
+        d.ellipse(P((sx * 0.55 - 0.11, -0.62), (sx * 0.55 + 0.11, -0.3)), fill=shade)
+    d.rounded_rectangle(P((-0.52, -1.0), (0.52, 0.12)), radius=0.36 * s, fill=skin)
+    for sx in (-1, 1):
+        d.ellipse(P((sx * 0.33 - 0.13, -0.42), (sx * 0.33 + 0.13, -0.2)), fill=(226, 150, 124))       # he's been out in it
+    # eyes that have seen a lot of cows, and heavy brows
+    for sx in (-1, 1):
+        d.ellipse(P((sx * 0.22 - 0.1, -0.64), (sx * 0.22 + 0.1, -0.47)), fill=(250, 248, 240))
+        d.ellipse(P((sx * 0.22 - 0.045, -0.6), (sx * 0.22 + 0.045, -0.49)), fill=(44, 30, 24))
+        d.polygon(P((sx * 0.07, -0.7), (sx * 0.38, -0.76), (sx * 0.4, -0.67), (sx * 0.07, -0.62)), fill=(112, 74, 44))
+    d.polygon(P((-0.07, -0.5), (0.07, -0.5), (0.13, -0.27), (0.0, -0.21), (-0.13, -0.27)), fill=shade)
+    d.ellipse(P((-0.12, -0.36), (0.12, -0.2)), fill=(222, 160, 128))
+    # the moustache
+    for sx in (-1, 1):
+        d.polygon(P((0, -0.2), (sx * 0.2 * m, -0.24), (sx * 0.42 * m, -0.12), (sx * 0.5 * m, 0.03), (sx * 0.3 * m, -0.01), (0, -0.05)),
+                  fill=(120, 78, 44))
+    d.arc(P((-0.14, -0.1), (0.14, 0.06)), 20, 160, fill=line, width=max(1, int(0.03 * s)))
+    # the straw hat, band and all
+    straw, straw2 = (226, 190, 112), (196, 156, 82)
+    d.ellipse(P((-1.02, -1.16), (1.02, -0.74)), fill=straw2)
+    d.ellipse(P((-1.02, -1.2), (1.02, -0.8)), fill=straw)
+    d.polygon(P((-0.54, -0.98), (-0.44, -1.56), (0.44, -1.56), (0.54, -0.98)), fill=straw)
+    d.ellipse(P((-0.44, -1.68), (0.44, -1.44)), fill=(234, 202, 128))
+    d.polygon(P((-0.54, -0.98), (-0.515, -1.13), (0.515, -1.13), (0.54, -0.98)), fill=(150, 44, 36))
+
+
 def tex_poster_employee():
-    img, d = _fine((256, 360), (245, 245, 235), 4)
-    d.rectangle([4, 4, 251, 355], outline=(30, 60, 140), width=6)
-    centered(d, (10, 10, 246, 90), "EMPLOYEE\nOF THE MONTH", font(IMPACT, 38), (30, 60, 140), spacing=0)
-    # crude portrait of Chuck
-    d.ellipse([78, 110, 178, 220], fill=(235, 190, 160), outline=(40, 40, 40), width=3)
-    d.rectangle([70, 100, 186, 120], fill=(220, 190, 110))
-    d.ellipse([60, 108, 196, 126], fill=(220, 190, 110))
-    d.polygon([(95, 180), (128, 172), (161, 180), (150, 192), (106, 192)], fill=(110, 70, 40))
-    d.ellipse([103, 145, 113, 155], fill=(30, 30, 30))
-    d.ellipse([143, 145, 153, 155], fill=(30, 30, 30))
-    centered(d, (10, 235, 246, 350), "CHUCK\n(every month\nsince 1987)", font(BOLD, 20), (40, 40, 40))
+    """The certificate on the shed wall. He's filled it in himself."""
+    W, H = 256, 360
+    img, d = _fine((W, H), (247, 242, 226), 4)
+    blue, gold = (34, 58, 112), (196, 152, 58)
+    d.rectangle([6, 6, W - 7, H - 7], outline=blue, width=4)
+    d.rectangle([13, 13, W - 14, H - 14], outline=gold, width=2)
+    centered(d, (16, 20, W - 16, 52), "EMPLOYEE", font(PAINTED, 33), blue, spacing=0)
+    centered(d, (16, 52, W - 16, 78), "OF THE MONTH", font(PAINTED, 22), blue, spacing=0)
+    # his picture, in a mount
+    d.rectangle([54, 88, W - 55, 262], fill=(255, 253, 246), outline=(150, 140, 120), width=1)
+    d.rectangle([61, 95, W - 62, 255], fill=(176, 204, 218))
+    _chuck_portrait(d, W / 2, 193, 50.0)
+    d.rectangle([54, 256, W - 55, 262], fill=(255, 253, 246))
+    for a, b in (((54, 88), (61, 262)), ((W - 62, 88), (W - 55, 262))):
+        d.rectangle([a[0], a[1], b[0], b[1]], fill=(255, 253, 246))
+    # and the plate under it
+    centered(d, (16, 268, W - 16, 300), "CHUCK", font(PAINTED, 29), (120, 34, 28), spacing=0)
+    d.line([(70, 303), (W - 70, 303)], fill=gold, width=2)
+    centered(d, (16, 306, W - 16, 342), "Every month since 1987", font(HAND, 17), (60, 56, 52), spacing=0)
     return img
 
 
@@ -1282,7 +1352,7 @@ def tex_tv():
     centered(d, (0, 298, 512, 356), "BEEF TONIGHT!", font(IMPACT, 44), (255, 250, 230))
     d.ellipse([446, 16, 494, 64], fill=(250, 250, 250))
     centered(d, (446, 16, 494, 64), "4", font(IMPACT, 34), (180, 30, 30))
-    centered(d, (0, 356, 512, 384), "Cooking with Carl  ·  weeknights at 6", font(BOLD, 18), (240, 230, 210))
+    centered(d, (0, 356, 512, 384), "Cooking with Carl, weeknights at 6", font(BOLD, 18), (240, 230, 210))
     return _crt(img)
 
 
@@ -1909,7 +1979,7 @@ def all_textures():
         "label_shed": lambda: tex_tape("SHED LIGHT"),
         "sticky_fuses": lambda: tex_sticky("ELECTRICIAN SAYS\nEVERY LABEL ON\nHERE IS WRONG.\nNot paying $80\n"
                                            "to swap 3 stickers\n-C", (255, 240, 120), fsize=21),
-        "trophy_plaque": tex_trophy_plaque, "poster_employee": tex_poster_employee, "photo_earl": tex_photo_earl,
+        "trophy_plaque": tex_trophy_plaque, "poster_employee": tex_poster_employee, "chicken_wire": tex_chicken_wire, "photo_earl": tex_photo_earl,
         "tv": tex_tv, "monitor": tex_monitor_login, "monitor_inbox": tex_monitor_inbox, "calendar": tex_calendar,
         "cookbook": tex_cookbook, "wall_living": tex_wall_living, "wall_kitchen": tex_wall_kitchen,
         "wall_office": tex_wall_office, "wall_bedroom": tex_wall_bedroom, "tiles_kitchen": tex_tiles_kitchen,

@@ -214,7 +214,7 @@ def main():
 
     def tab_keeps(lv, label):
         a, b = (p.x, p.z), (o()["x"], o()["z"])
-        g.input("tab")
+        g.input("x")
         run(1.5)
         check(math.hypot(p.x - b[0], p.z - b[1]) < 0.6 and math.hypot(o()["x"] - a[0], o()["z"] - a[1]) < 0.6,
               f"L{lv + 1} {label}: Tab swapped cows and both stayed where they were")
@@ -276,11 +276,11 @@ def main():
     check(c.gs.get("sg") == 1 and any("shut the pasture gate" in t for t, d in steps() if not d),
           "L1 the shut gate shows as the step again")
     rings(lv, "gate_again", ["Lean on the gate"])
-    g.input("tab")
+    g.input("x")
     run(1.0)
     ok = walk_to(-20.6, -37.4, 15) and walk_to(-12.0, -37.0, 15)
     check(ok and p.x > -16.5, f"L1 sent-back cow got out alone, leaning on the gate off its middle (x {p.x:.1f})")
-    g.input("tab")
+    g.input("x")
     run(1.0)
     rings(lv, "shed", ["Hold the door", "E: take the cutters"])
     b = steps()
@@ -291,7 +291,7 @@ def main():
     place("me", coop.L1_SHED_PLATE[0] + 0.7, coop.L1_SHED_PLATE[1] + 0.5)
     run(1.0)
     place("other", coop.L1_CUTTERS[0] + 0.5, coop.L1_CUTTERS[1], yaw=-90.0)
-    g.input("tab")          # into the cow by the cutters; the one on the plate keeps the door open
+    g.input("x")          # into the cow by the cutters; the one on the plate keeps the door open
     run(1.5)
     check(st()["cut_by"] == -1, "L1 walking up to the cutters doesn't take them: E does")
     check(g.ui.prompt.text == "[E] Take the wire cutters", f"L1 the prompt says E takes them ({g.ui.prompt.text!r})")
@@ -302,7 +302,7 @@ def main():
     check(c.cutters_fp is not None and c.cutters_fp.enabled and not ce.enabled,
           "L1 the cow carrying the cutters sees them low in her view")
     shot("L1_cutters_carried")
-    g.input("tab")
+    g.input("x")
     run(0.5)
     oo = o()
     check(ce.enabled and not c.cutters_fp.enabled and math.hypot(ce.x - oo["x"], ce.z - oo["z"]) < 2.1 and ce.y > 0.6,
@@ -347,11 +347,11 @@ def main():
     # the sent-back cow: the gap stays open; she walks back out through it alone
     place("me", -12.0, -66.1)
     catch(1 - c.my_id(), lv, "other cow caught after the trough")
-    g.input("tab")
+    g.input("x")
     run(1.0)
     ok = walk_to(-20.5, -66.1, 20) and walk_to(-12.5, -66.1, 15)
     check(ok, f"L2 sent-back cow walked out through the trough's gap alone (at {p.x:.1f}, {p.z:.1f})")
-    g.input("tab")
+    g.input("x")
     run(1.0)
     rings(lv, "brace", ["Brace", "Walk into her"])
     b = steps()
@@ -402,7 +402,7 @@ def main():
     check(st()["bales"][i] == -2, "L2 the bale dropped where she was caught")
     catch(c.my_id(), lv, "caught twice")
     tab_keeps(lv, "after the catches")
-    g.input("tab")
+    g.input("x")
     run(1.0)
     laid_before = len(st()["order"])
     for k in range(3):
@@ -433,7 +433,7 @@ def main():
     check(p.x > coop.L2_OUT_X, f"L2 the cow you're in climbed over (x {p.x:.1f})")
     run(0.5)
     check(any("(1/2)" in t for t, d in steps()), "L2 one over: the climb step counts 1/2")
-    g.input("tab")
+    g.input("x")
     run(1.0)
     place("me", 75.0, coop.L2_STAIR[1] + 0.5, 0.0, 90.0)
     walk_to(84.0, coop.L2_STAIR[1] + 0.5, 12, hop=True)
@@ -458,7 +458,7 @@ def main():
     place("other", bx - 3.0, bz, yaw=90.0)
     run(0.5)
     check(not st()["boost"], "L3 nobody goes over without walking into the braced cow")
-    g.input("tab")                      # into the climber; the braced cow stays put
+    g.input("x")                      # into the climber; the braced cow stays put
     run(0.5)
     climber = c.my_id()
     walk_to(bx - 1.2, bz, 8)
@@ -487,7 +487,7 @@ def main():
     shot("L3_bar_lifted")
     step_done(b, "bar", lv, 2)
     # the braced cow walks out through the open gate (keys, not teleporting)
-    g.input("tab")
+    g.input("x")
     run(0.5)
     ok = walk_to(-22.0, -36.0, 25) and walk_to(-14.0, -35.0, 15)
     check(ok and p.x > coop.PASTURE[1], f"L3 the cow still in walked out through the gate ({p.x:.1f}, {p.z:.1f})")
@@ -583,7 +583,7 @@ def main():
     run(0.4)
     check(st()["lamps"][0][2] == c.my_id(), "L4 and she can pick it up again")
     place("me", T.STAND[0][0], T.STAND[0][1], yaw=0.0)
-    g.input("tab")
+    g.input("x")
     run(0.5)
     place("me", T.PORCH[0] - 1.2, T.PORCH[1], y=0.8)
     run(0.5)
@@ -605,14 +605,14 @@ def main():
     check(max(c.chuck.susp.values(), default=0.0) < 0.05, "L4 he can't make a cow out behind the lights")
     g.input("m")
     run(1.6)
-    g.input("g")
+    g.input("n")
     run(0.5)
     check(not c.gs["ea"], "L4 two moos a second and a half apart aren't a horn")
     run(1.0)
     b = steps()
     g.input("m")
     run(0.3)
-    g.input("g")
+    g.input("n")
     run(0.3)
     check(c.gs["ea"] == 1 and c.chuck.mode == "errand", "L4 together they are, and he comes to let the truck in")
     step_done(b, "the truck", lv, 4)
@@ -624,7 +624,7 @@ def main():
     b = steps()
     g.input("m")
     run(0.2)
-    g.input("g")
+    g.input("n")
     for _ in range(80):
         run(0.5)
         if c.gs["gt"]:

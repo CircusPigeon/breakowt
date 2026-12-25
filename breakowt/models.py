@@ -103,6 +103,11 @@ def talk_nod(left):
     return math.sin(left * 18) * 8 * min(1.0, left / 0.3)
 
 
+def _outward(r):
+    """This picture the right way round on the +x side of a box, which is the outside of an ear tag (it read 51, backwards)."""
+    return r[2], r[1], r[0], r[3]
+
+
 class CowModel(Entity):
     def __init__(self, hide="hide_bw", bull=False, horns=False, tag="tag_blank", acc=(), scale_=1.0,
                  bell=False, pupils=None, parent=None, **kw):
@@ -306,10 +311,10 @@ class CowModel(Entity):
         if self.tag and MK and self.ears:
             # on the ear's own pivot, so it moves with the ear instead of floating when the ear flicks
             tm_ = MeshBuilder()
-            tm_.box((0.19, -0.08, 0.04), (0.02, 0.14, 0.14), uv_rect=uvr(self.tag, 0.05), rot=(0, 0, 18))
+            tm_.box((0.19, -0.08, 0.04), (0.02, 0.14, 0.14), uv_rect=_outward(uvr(self.tag, 0.05)), rot=(0, 0, 18))
             part(self.ears[1], tm_)
         elif self.tag:
-            hm.box((0.44, 0.06, 0.24), (0.02, 0.14, 0.14), uv_rect=uvr(self.tag, 0.05), rot=(0, 0, 18))
+            hm.box((0.44, 0.06, 0.24), (0.02, 0.14, 0.14), uv_rect=_outward(uvr(self.tag, 0.05)), rot=(0, 0, 18))
         if "wig" in self.acc:
             W = (0.97, 0.96, 0.93, 1)
             for (x, y, z, r) in [(0, 0.36, 0.22, 0.2), (-0.16, 0.34, 0.1, 0.16), (0.16, 0.34, 0.1, 0.16),

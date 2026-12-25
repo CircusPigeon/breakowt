@@ -112,8 +112,12 @@ class TruckLevel(OwnLevel):
         key="truck", name="The Truck", sub="Five escapes in a day, so he's shut you in the plant. The truck comes at dawn",
         sky="night", spawn=(61.3, -41.0, 90.0), face=(70.5, RAIL_Z),        # (down the line of hooks)
         friend=BY_OAK,
+        plan="The main gate opens for nobody but the cattle truck. So get out of the plant, find two lanterns, and come up the "
+             "drive side by side in the dark, looking like one.",
+        places=[(61.4, 26.2, "Lantern"), (-46.0, 26.0, "Moogenes"), (0.0, 76.0, "Main gate")],
         line=["Five times today he's fetched you two back. So tonight you're in the plant, and the truck comes for you "
               "at dawn.",
+              "He opens the main gate for nobody but that truck. In the dark, though, all he ever sees of it is two lights.",
               "That back door only unlocks if there's an incident. I'd have one."],
         ask=["Say one of you gets out and one of you doesn't. Is that half an escape, or none?",
              "Chuck would say half. He counts cows. What do you count?"],
@@ -251,11 +255,13 @@ class TruckLevel(OwnLevel):
         have = sum(1 for lamp in st["lamps"] if lamp[2] >= 0)
         tr = max(0, int(st["truck"]))
         gate = bool(st["gate"])
-        steps = [("The back door only unlocks if there's an incident. Have one", bool(st["ki"])),
-                 ("Out the back door, before Chuck gets here", bool(st["away"])),
-                 (f"Two lanterns: Chuck's porch, and Moogenes ({have}/2)", have == 2 or gate),
-                 ("At the main gate: be the truck", st["early"] > 0 or gate),
-                 ("Keep still till he's opened it", gate),
+        steps = [("Get out of the plant by the back door: it only unlocks if there's an incident, so have one", bool(st["ki"])),
+                 ("Out of the back door and away from here: Chuck's coming to see what happened", bool(st["away"])),
+                 (f"Find two lanterns ({have}/2): one's on Chuck's porch, in the northeast, and Moogenes has the other, over in the "
+                  "northwest", have == 2 or gate),
+                 ("Be the truck, on the drive just inside the main gate: side by side with a lantern each, keep still, and moo "
+                  "together for the horn", st["early"] > 0 or gate),
+                 ("Keep the lights up and don't move till Chuck's opened the gate", gate),
                  (f"Everyone out through the main gate ({outn}/{n})", False)]
         ob = c._objective("out the main gate before the truck", steps,
                           info=[f"{tr // 60}:{tr % 60:02d} till the truck comes"])
@@ -406,6 +412,14 @@ class TruckLevel(OwnLevel):
                 return i + 1, "[E] Take the lantern"
         return None
 
+    def carries(self, pid, gs):
+        return any(lamp[2] == pid for lamp in self._lamps(gs))
+
+    def put_down(self, pid, x, z):
+        for lamp in self.c.st["lamps"]:
+            if lamp[2] == pid:
+                lamp[0], lamp[1], lamp[2] = x, z, -1
+
     def stands(self):
         return [(*PEDAL, PEDAL_R, "pedal", self.line.pedal_line, None, None)]
 
@@ -422,7 +436,7 @@ class TruckLevel(OwnLevel):
         if gs.get("ea") == 1:
             return "He's coming to open up. Don't move." if gs.get("ln") else "The lights! Side by side, and keep still."
         if gs.get("ln"):
-            return "That's the headlights. Now the horn: moo together " + ("(M), then the other cow (G)." if c.solo else "(M).")
+            return "That's the headlights. Now the horn: moo together " + ("(M), then the other cow (N)." if c.solo else "(M).")
         return "Headlights come in pairs: side by side, lanterns up, standing still."
 
     def spots(self, gs):
@@ -440,6 +454,7 @@ class TruckLevel(OwnLevel):
         return [(0.0, 0, GATE_Z - 2.5, 1.5, "Out through the gate")]
 
     def show(self, dt, gs):
+        self._carry_hint(gs)
         c, g, w = self.c, self.g, self.g.world
         if not self.lanterns:
             return

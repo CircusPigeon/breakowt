@@ -512,8 +512,8 @@ def main():
                 c.input(k)
                 after = co_state()
                 check(before != after, f"co-op [{label}] {action}: {k!r} does something")
-                if k == "tab":
-                    c.input("tab")      # back into the first cow
+                if k == "x":
+                    c.input("x")      # back into the first cow
     steps(30)
     # the Esc menu: single player's layout, co-op's keys, no Quit game
     c.input("escape")

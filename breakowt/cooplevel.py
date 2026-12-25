@@ -136,6 +136,13 @@ class OwnLevel:
         """Whether you've a load on that slows you down."""
         return False
 
+    def carries(self, pid, gs):
+        """Whether she's got something of the level's that she could put down (G)."""
+        return False
+
+    def put_down(self, pid, x, z):
+        """Host: she's put it down there."""
+
     def busy(self, pid, gs):
         """Practising alone: whether that cow is in the middle of something and can't come along behind you."""
         return False
@@ -163,12 +170,18 @@ class OwnLevel:
     def _hint(self, text):
         """The keys in the bottom corner, while you've something else to press them for (None: the usual ones)."""
         if text and self.c.solo:
-            text = "[Tab] swap cows    " + text
+            text = "[X] swap cows    " + text
         if text == self.hint:
             return
         self.hint = text
         from . import coop
         self.g.ui.set_keys_hint(text or (coop.SOLO_HINT if self.c.solo else coop.COOP_HINT))
+
+    def _carry_hint(self, gs):
+        """The usual keys, and G while she's carrying something."""
+        from . import coop
+        usual = coop.SOLO_HINT if self.c.solo else coop.COOP_HINT
+        self.g.ui.set_keys_hint(coop.CARRY_HINT + usual if self.carries(self.c.my_id(), gs) else usual)
 
     def ask(self, code):
         """Ask the host to do something: the same way E asks for a bale (coop.Coop.bq)."""

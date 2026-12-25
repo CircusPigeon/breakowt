@@ -5,11 +5,11 @@ import math
 import random
 import time
 
-from ursina import Entity, curve, destroy
+from ursina import Entity, color, curve, destroy
 
 from . import lorry, models, telephone
 from .dale import ARGUE_CHUCK, ARGUE_DALE, PARKED, SIDING, WAITING, WATCH, Argument, Dale, DaleTruck, Salad
-from .combat import CluckNorris, ChuckBoss, Feathers
+from .combat import CluckNorris, ChuckBoss, Drops, Feathers
 from .engine.assets import tex
 from .engine.meshbuilder import MeshBuilder
 from .engine.shading import FARM_SHADER
@@ -18,7 +18,7 @@ from .farmer import HEARING, OWN_DOORS
 from .npc import FRIENDS, ang_diff
 from .smoke import Chimney
 from .vehicle import Tractor
-from .world import BARN, COOP_RUN, DEER_STAND, GATE_PASTURE, HOUSE, HOUSE_Y, LOFT_Y, PASTURE, PLANT_BACK, PLANT_LAMPS, PROC, \
+from .world import BARN, COOP_RUN, DEER_STAND, GATE_PASTURE, HEN_SILL, HOUSE, HOUSE_Y, LOFT_Y, PASTURE, PLANT_BACK, TROUGH_WATER, PLANT_LAMPS, PROC, \
     RADIO_SPOT, SHED, TRACTOR_TOP, coop_at, in_pond
 
 Y = HOUSE_Y
@@ -33,12 +33,12 @@ COOP_ROOF = coop_at(37.7, -29.5)   # the near end of the hen house's ridge, wher
 COOP_RIDGE = 3.64                  # ... and how high its shingles are there
 
 DAYS = {
-    1: dict(name="Monday", sub="6 days until steak", card="MONDAY", card_sub="Moo-nday  ·  6 days until steak"),
-    2: dict(name="Tuesday", sub="5 days until steak", card="TUESDAY", card_sub="Chews-day  ·  5 days until steak"),
-    3: dict(name="Wednesday", sub="4 days until steak", card="WEDNESDAY", card_sub="Hump Day  ·  4 days until steak"),
-    4: dict(name="Thursday", sub="3 days until steak", card="THURSDAY", card_sub="The Truck  ·  3 days until steak"),
-    5: dict(name="Friday", sub="2 days until steak", card="FRIDAY", card_sub="Fry-day  ·  2 days until steak"),
-    6: dict(name="Saturday", sub="1 day until steak", card="SATURDAY", card_sub="Sharpen Stuff  ·  1 day until steak"),
+    1: dict(name="Monday", sub="6 days until steak", card="MONDAY", card_sub="Moo-nday"),
+    2: dict(name="Tuesday", sub="5 days until steak", card="TUESDAY", card_sub="Chews-day"),
+    3: dict(name="Wednesday", sub="4 days until steak", card="WEDNESDAY", card_sub="Hump Day"),
+    4: dict(name="Thursday", sub="3 days until steak", card="THURSDAY", card_sub="The Truck"),
+    5: dict(name="Friday", sub="2 days until steak", card="FRIDAY", card_sub="Fry-day"),
+    6: dict(name="Saturday", sub="1 day until steak", card="SATURDAY", card_sub="Sharpen Stuff"),
     7: dict(name="Sunday", sub="Steak day", card="SUNDAY", card_sub="Moo-ving Day"),
 }
 
@@ -323,8 +323,8 @@ class DayScripts:
         d = g.world.doors[key]
         opening = not d.is_open
         p = g.player
-        # swing away from the player
-        d.set_open(opening)
+        # swing away from the player (these two are on west walls, and open outwards by themselves)
+        d.set_open(opening, direction=-1 if key in ("barn_side", "coop_gate") and p.x < d.hinge[0] else 1)
         d.player_opened = opening
         g.audio.play("door_creak" if opening else "door_close", vol=0.7, pos=(p.x, 1, p.z), rng=25)
         if noise:
@@ -338,6 +338,20 @@ class DayScripts:
             return lambda gg: (f"Close the {what}" if gg.world.doors[key].is_open else f"Open the {what}")
         g.on("barn_side", door_prompt("barn_side", "side door"), lambda gg: self._toggle_door("barn_side"), scope="day")
         g.on("coop_gate", door_prompt("coop_gate", "gate"), lambda gg: self._toggle_door("coop_gate"), scope="day")
+
+        def hens(gg):
+            shut = not gg.world.doors["hen_door"].is_open
+            self._toggle_door("hen_door")
+            if shut:
+                x, z = gg.world.doors["hen_door"].center()
+                gg.audio.play("squawk", vol=0.8, pos=(x, 1, z), rng=30)
+                self.fx.append(Feathers((x + 0.2, 1.0, z), n=14))
+        g.on("hen_door", lambda gg: "Nudge the hen house shut" if gg.world.doors["hen_door"].is_open else
+             "Nudge the hen house open", hens, scope="day")
+        # a door's a thing you can put your head to
+        for key, fn in (("barn_side", lambda gg: self._toggle_door("barn_side")),
+                        ("coop_gate", lambda gg: self._toggle_door("coop_gate")), ("hen_door", hens)):
+            g.ia.get(key).on_headbutt = lambda gg, key=key, fn=fn: None if gg.world.doors[key].is_open else fn(gg)
 
         # pasture gate: the bolt is on the outside
         def outside_pasture(gg):
@@ -1625,6 +1639,7 @@ class DayScripts:
     def d2_shed(self):
         g = self.g
         self.objectives(("toolbox", "Open the toolbox"), ("radio", "Find Archimoodes a radio"))
+        self.mark((*self.where("toolbox"), "Toolbox", "toolbox"), (-8, -22, "Tool shed", "radio"))
         if g.inv.has("radio"):
             g.complete("radio", sound=False)
         opened = {"d": False}
@@ -1737,7 +1752,7 @@ class DayScripts:
             if st["given"]:
                 g.complete("radio_mz", sound=False)
         show()
-        self.mark((mz.x, mz.z, "Archimoodes"))
+        self.mark((mz.x, mz.z, "Archimoodes", "radio_mz"))          # (then it's up to you what's long and metal)
 
         def talk():
             if st["given"]:
@@ -1978,9 +1993,10 @@ class DayScripts:
             gg.inv.add("jerrycan")
             self.setf("jerrycan_taken")
             gg.complete("fuel_get")
-        jx, jz = coop_at(36.6, -29.6)
-        self.item("jerrycan", "jerrycan", (jx, 0.2, jz), "Jerry can", "Take the jerry can", take, rot=90,
-                  radius=0.4)
+        # in the hen house, just inside the hatch: you have to nudge that open first
+        jx, jz = coop_at(38.75, -29.5)
+        self.item("jerrycan", "jerrycan", (jx, HEN_SILL + 0.2, jz), "Jerry can", "Take the jerry can", take, rot=60,
+                  radius=0.45, reach=3.6, cond=lambda gg: gg.world.doors["hen_door"].is_open)
 
     def day3(self):
         yield from self.step("d3_lock", self.d3_lock)
@@ -2123,7 +2139,8 @@ class DayScripts:
         for k, fl in (("key", "tractor_key_taken"), ("fuel_get", "jerrycan_taken"), ("fuel", "tractor_fueled")):
             if self.done(fl):
                 g.complete(k, sound=False)
-        self.mark((22, 1, "Tractor"))
+        self.mark((22, 1, "Tractor", "fuel", lambda: g.inv.has("jerrycan")), (17, 11, "Hayloft", "key"),
+                  (*coop_at(38.75, -29.5), "Hen house", "fuel_get"))
 
         def fuel(gg):
             gg.inv.remove("jerrycan")
@@ -2153,6 +2170,18 @@ class DayScripts:
             g.runner.start(self.cluck_fight(), name="cluck", tag="day")
 
     def cluck_fight(self):
+        """Just the two of you: Chuck's got no part in it (he could walk up and catch you in the middle of it)."""
+        f = self.g.farmer
+        f.detect, f.susp = False, 0.0
+        f.set_marker("")
+        if f.state in ("alert", "investigate"):
+            f.resume_routine()
+        try:
+            yield from self._cluck_fight()
+        finally:
+            f.detect = True
+
+    def _cluck_fight(self):
         g = self.g
         p = g.player
         g.cutscene_start(letterbox=True)
@@ -2217,7 +2246,15 @@ class DayScripts:
         boss.model.rig.rotation_z = 0
         boss.active = False
         g.enemies.remove(boss)
-        g.cam_set((p.x + (boss.x - p.x) * 0.4, 1.5, p.z + (boss.z - p.z) * 0.4 - 0.2), (boss.x, 0.8, boss.z))
+        # from where you are, near enough to see his face and not so near that you're in it
+        dx, dz = p.x - boss.x, p.z - boss.z
+        d = math.hypot(dx, dz) or 1.0
+        out = max(2.3, min(3.4, d * 0.6))
+        t = g.phys.raycast((boss.x, 1.5, boss.z), (boss.x + dx / d * out, 1.5, boss.z + dz / d * out), sight_only=False)
+        out *= t * 0.9 if t is not None else 1.0
+        boss.yaw = math.degrees(math.atan2(dx, dz))
+        boss._apply()
+        g.cam_set((boss.x + dx / d * out, 1.5, boss.z + dz / d * out), (boss.x, 0.8, boss.z))
         yield from g.talk([
             ("cluck", "Bawk... okay. Okay. Hard head, cow. Harder than the goose. In this analogy the goose was "
                       "Melos, and I've just become Melos too. Embarrassing."),
@@ -2247,6 +2284,10 @@ class DayScripts:
         self.hook("update", self.wed_update)
 
     def d3_trough(self):
+        with self.g.herd_clear(-31.5, -21.0, 6.5):          # (the rest of them used to stand about in the middle of it)
+            yield from self._trough()
+
+    def _trough(self):
         g = self.g
         mz = g.cows["moozart"]
         mz.teleport((-32.3, 0, -21.4), 90)
@@ -2273,16 +2314,23 @@ class DayScripts:
             ("cowleen", "It isn't."),
         ])
         g.cutscene_end_now()
-        self.objectives(("wash", "Find out what's under the mud"))
+        self.objectives(("wash", "Find out what's under the mud: he's having a drink, so nudge him in"))
+        self.mark((-31.0, -21.6, "Trough"))
         done = {"d": False}
-        g.on("trough", "Dunk Archimoodes' ear tag in the trough", lambda gg: done.__setitem__("d", True))
-        g.on("cow_moozart", "Nudge him toward the trough", lambda gg: gg.examine(
-            "He's drinking. His muddy ear is right over the water. One good nudge from the trough side would do it."))
+        ia = g.ia.get("cow_moozart")
+
+        def nudge(gg):
+            done["d"] = True
+        # however you go about it: E on him or on the trough, or put your head down and butt him
+        g.on("trough", "Nudge Archimoodes into the trough", nudge)
+        g.on("cow_moozart", "Nudge him into the trough", nudge)
+        ia.on_headbutt = nudge
+        mz.look, mz.graze = None, True              # he's drinking: his ear's right over the water
         yield lambda: done["d"]
+        ia.on_headbutt = None
         g.complete("wash")
         g.cutscene_start(letterbox=True)
-        g.audio.play("splash", vol=0.8)
-        mz.model.set_tag("tag_12")
+        yield from self._dunk(mz)
         self.setf("moozart_tag_clean")
         hd = mz.model.head
         tag = hd.world_position + hd.right * 0.44 + hd.forward * 0.24 + hd.up * 0.06
@@ -2290,6 +2338,9 @@ class DayScripts:
         yield 2.0
         yield from g.talk([
             ("moozart", "...Well. That's that, then."),
+        ])
+        mz.look = "player"
+        yield from g.talk([
             ("you", "Moo. (Twelve. You're twelve.)"),
             ("moozart", "Since I was a calf. Chuck said it when he put the tag in: 'Twelve. Lucky number.' Chuck is wrong "
                         "about luck and about numbers, but he's very reliable about Thursdays."),
@@ -2316,6 +2367,76 @@ class DayScripts:
     # ==================================================================
     # THURSDAY
     # ==================================================================
+    def _dunk(self, mz):
+        """One good nudge from behind, head first, and up again with a clean ear."""
+        g = self.g
+        p, m = g.player, mz.model
+        WATER = TROUGH_WATER
+        tx, tz = -30.05, mz.z
+        g.cam_set((tx + 2.2, 1.65, tz - 1.5), (tx - 0.4, 0.85, tz + 0.1))
+        p.teleport(mz.x - 2.6, 0, mz.z - 0.5, 80)
+        x0, px = mz.x, p.x
+
+        def pose(k):
+            """k: how far in he is, 0 to 1."""
+            m.rig.rotation_x = 19.0 * k
+            m.head_pitch_extra = 32.0 * k
+            m.head.y = 1.4 - 0.42 * k
+            mz.x = x0 + 0.42 * k
+        t = 0.0
+        while t < 0.45:                 # you, coming up behind him
+            t += min(0.05, time.dt)
+            p.x = px + 0.75 * math.sin(min(1.0, t / 0.45) * math.pi)
+            if t > 0.22 and not m.rig.rotation_x:
+                g.audio.play("bonk", vol=0.8)
+                pose(0.02)
+            yield None
+        t = 0.0
+        while t < 0.28:                 # in he goes
+            t += min(0.05, time.dt)
+            pose(min(1.0, t / 0.28) ** 2)
+            yield None
+        g.audio.play("splash", vol=0.9)
+        drops = lambda n, y: self.fx.append(Drops((tx - 0.1, y, tz), n))        # noqa: E731
+        drops(34, WATER + 0.1)
+        mud = Entity(model="circle", rotation_x=90, position=(tx, WATER + 0.012, tz), scale=0.3, shader=FARM_SHADER,
+                     color=color.rgba(0.33, 0.22, 0.12, 0.8))
+        m.set_tag("tag_12")
+        t, blub = 0.0, 0.25
+        while t < 1.25:                 # bubbles, and four days of mud coming off
+            dt = min(0.05, time.dt)
+            t += dt
+            mud.scale = min(0.85, 0.3 + t * 0.6)
+            blub -= dt
+            if blub <= 0:
+                blub = 0.3
+                g.audio.play("splash", vol=0.25, pitch=1.9)
+                drops(4, WATER + 0.02)
+            yield None
+        g.audio.play("splash", vol=0.6, pitch=1.3)
+        drops(20, WATER + 0.25)
+        t = 0.0
+        while t < 0.4:                  # and out
+            t += min(0.05, time.dt)
+            k = min(1.0, t / 0.4)
+            pose(1.0 - k * k * (3 - 2 * k))
+            yield None
+        m.rig.rotation_x = m.head_pitch_extra = 0.0
+        m.head.y, mz.x, mz.graze = 1.4, x0, False
+        t = 0.0
+        while t < 0.8:                  # a good shake
+            t += min(0.05, time.dt)
+            m.head_yaw = math.sin(t * 26.0) * 24.0 * (1.0 - t / 0.8)
+            if t < 0.5 and random.random() < 0.45:
+                hd = m.head.world_position
+                self.fx.append(Drops((hd.x + 0.3, hd.y, hd.z), 3))
+            yield None
+        destroy(mud)
+        # looking straight ahead, for the picture of his ear
+        mz.look = (mz.x + 20.0, mz.z)
+        m.head_yaw = m.head_yaw_target = 0.0
+        yield 0.1
+
     def setup_day4(self):
         g = self.g
         self.morning(preset="rain", amb="rain")
@@ -2377,7 +2498,7 @@ class DayScripts:
         mz = g.cows["moozart"]
         p = g.player
         self.objectives(("escort", "Lead Archimoodes to the hayloft"))
-        self.mark((MOOHOLE_POS[0], MOOHOLE_POS[1], "Gap"), (10, 0.7, "Side door"), (17, 11, "Hayloft"))
+        self.mark((17, 11, "Hayloft"))
         mz.follow(lambda: p.pos, 2.6, 2.7)
         mz.look = "player"
         st = {"t": random.uniform(12, 18), "warn": 0.0, "far_t": 0.0}
@@ -2503,7 +2624,7 @@ class DayScripts:
         g = self.g
         p = g.player
         self.objectives(("back", "Get back to the pasture before the headcount"))
-        self.mark((MOOHOLE_POS[0], MOOHOLE_POS[1], "Gap"))
+        self.mark((-26, -64, "Pasture"))
         self.unlock_music()
         yield lambda: g.phys.in_zone("pasture", p.x, p.z) and not g.runner.running("caught")
         g.complete("back")
@@ -3015,6 +3136,7 @@ class DayScripts:
     def d5_inside(self):
         g = self.g
         self.objectives(("plug", "Find the spark plug"), ("pc", "Get into Chuck's computer"))
+        self.mark((*self.where("st_sparkplug", (50, 35)), "Kitchen", "plug"), (*self.where("computer"), "Office", "pc"))
         if self.done("sparkplug_taken"):
             g.complete("plug", sound=False)
         used = {"d": self.done("emails_read")}
@@ -3051,6 +3173,7 @@ class DayScripts:
         g.ui.popup_sub("Tyres on the gravel. Chuck's pickup is coming back up the drive.", 5)
         g.audio.loop("pickup", "loop_truck", vol=0.8, pos=(0, 1, 90), rng=90, group="sfx", pitch=1.3)
         self.objectives(("escape", "Get out of the house without being seen"))
+        self.mark((-26, -64, "Pasture"))
         pk = w.pickup
         pk.enabled = True
         pk.position = (0, 0, 110)
@@ -3368,7 +3491,7 @@ class DayScripts:
                 g.complete("planks", sound=False)
             if phone.done:
                 g.complete("herd", sound=False)
-            self.mark((22, 1, "Tractor"), (0, 82.5, "Cattle grid"), None if phone.done else phone.holder_spot())
+            self.mark((22, 1, "Tractor", "plug"), (0, 82.5, "Cattle grid", "planks"), None if phone.done else phone.holder_spot())
         phone = self.phone = telephone.Telephone(self, refresh)
         refresh()
 
@@ -3494,7 +3617,7 @@ class DayScripts:
                         ("ckey", "Find the cabinet key"))
         if g.inv.has("cabinet_key") or self.done("cabinet_open"):
             g.complete("ckey", sound=False)
-        self.mark((54, 44, "Farmhouse"))
+        self.mark((54, 44, "Chuck's office"))
 
         def after():
             self.return_to_pasture()

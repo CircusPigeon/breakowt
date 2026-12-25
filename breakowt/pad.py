@@ -31,6 +31,9 @@ SONY = 0x054C
 # out on the farm: the key each button stands for
 PLAY = {"a": "space", "x": "e", "b": "c", "y": "m", "rt": "left mouse down", "lt": "right mouse down", "rb": "q", "lb": "r",
         "left": "scroll up", "right": "scroll down", "up": "h", "down": "f", "r3": "g", "back": "tab", "start": "escape"}
+# in co-op there's nothing to headbutt or kick, and somebody to point things out to; practising alone, the other cow
+PLAY_COOP = {**PLAY, "lb": "t", "lt": "g", "r3": "t"}
+PLAY_SOLO = {**PLAY, "lb": "n", "lt": "g", "r3": "x"}
 # in a menu, a document or a list; the sticks and the D-pad are the arrows
 MENU = {"a": "enter", "x": "enter", "b": "escape", "start": "escape", "back": "escape", "lb": "page up", "rb": "page down",
         "up": "up arrow", "down": "down arrow", "left": "left arrow", "right": "right arrow"}
@@ -42,8 +45,8 @@ JOIN = "0123456789ABCDEFGHJKMNPQRSTVWXYZ.:"         # ... for a join code (netfi
 # the controls lists (game.CONTROLS, coop.COOP_CONTROLS): what to call each row's key
 ROWS = {"WASD": "Left stick", "Mouse": "Right stick", "Shift": "{l3}", "C": "{b}", "Space": "{a}", "E": "{x}",
         "Left click": "{rt}", "Right click": "{lt}", "Q": "{rb}", "R": "{lb}", "M": "{y}", "1-0 / wheel": "D-pad left / right",
-        "Tab": "{back}", "H": "{up}", "Enter": "{rt}", "F": "{down}", "G": "{r3}"}
-KEYS = {"E": "{x}", "Q": "{rb}", "R": "{lb}", "M": "{y}", "H": "{up}", "C": "{b}", "F": "{down}", "G": "{r3}", "Tab": "{back}",
+        "Tab": "{back}", "H": "{up}", "Enter": "{rt}", "F": "{down}", "G": "{lt}", "T": "{lb}", "N": "{lb}", "X": "{r3}"}
+KEYS = {"E": "{x}", "Q": "{rb}", "R": "{lb}", "M": "{y}", "H": "{up}", "C": "{b}", "F": "{down}", "G": "{lt}", "T": "{lb}", "N": "{lb}", "X": "{r3}", "Tab": "{back}",
         "Space": "{a}", "Enter": "{a}", "Esc": "{b}", "H again for more": "{up} again for more"}
 # whole lines that are about typing, said another way
 LINES = {
@@ -53,7 +56,7 @@ LINES = {
     "W/S: message   Left/Right: page   E / Space: close": "Up/Down: message   Left/Right: page   [{b}] close",
     "Type it, then press Enter.": "Up and down: letter   Right: next   Left: rub out",
 }
-_KEY = "E|Q|R|M|H|C|F|G"
+_KEY = "E|Q|R|M|H|C|F|G|T|N|X"
 # (pattern, what to put): the ways the game's words mention a key. tools/test_pad.py reads every string in the source
 # for a mention these miss
 PHRASES = [
@@ -70,8 +73,8 @@ PHRASES = [
     (r"\bH hint\b", "{up} hint"), (r"\bLeft/Right or mouse wheel\b", "D-pad left / right"),
     (rf"\b([Pp]ress|with) ({_KEY})\b", lambda m: f"{m.group(1)} {KEYS[m.group(2)]}"),
     (r"(?<![\w-])Q( to throw| throw\b| fire\b)", r"{rb}\1"), (r"(?<![\w-])E( picks up\b)", r"{x}\1"),
-    (r": E\.", ": {x}."), (r"\bF again\b", "{down} again"), (r"\bTab switches\b", "{back} switches"),
-    (r"\bTab to go\b", "Press {back} to go"), (r"\bTab to (the|her)\b", r"Press {back} for \1"),
+    (r": E\.", ": {x}."), (r"\bF again\b", "{down} again"), (r"\bX switches\b", "{r3} switches"),
+    (r"\bX to go\b", "Press {r3} to go"), (r"\bX to (the|her)\b", r"Press {r3} for \1"),
     (r"\bF brings\b", "{down} brings"), (r"\b[Pp]ress Tab\b", "Press {back}"),
 ]
 PHRASES = [(re.compile(p), r) for p, r in PHRASES]

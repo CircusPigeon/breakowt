@@ -25,10 +25,16 @@ def _seg_point_dist(p0, p1, q):
 class Feathers:
     """A little burst of feathers (or dust) that falls and fades."""
 
+    FALL = 4.0
+
+    def _one(self, mb, col):
+        mb.box((0, 0, 0), (0.08, 0.02, 0.14), color=col, uv_rect=models.WHITE)
+
     def __init__(self, pos, col=(0.9, 0.45, 0.15, 1), n=10):
         self.parts = []
         for _ in range(n):
-            mb = MeshBuilder().box((0, 0, 0), (0.08, 0.02, 0.14), color=col, uv_rect=models.WHITE)
+            mb = MeshBuilder()
+            self._one(mb, col)
             e = Entity(model=mb.build(solid_rect=models.WHITE), texture=tex("atlas"), shader=FARM_SHADER,
                        position=pos, rotation=(random.uniform(0, 360), random.uniform(0, 360), 0))
             v = [random.uniform(-2, 2), random.uniform(1.5, 3.5), random.uniform(-2, 2)]
@@ -39,10 +45,10 @@ class Feathers:
     def update(self, dt):
         self.t += dt
         for e, v in self.parts:
-            v[1] -= 4.0 * dt
+            v[1] -= self.FALL * dt
             v[0] *= 0.96
             v[2] *= 0.96
-            e.position += (v[0] * dt, max(v[1], -0.8) * dt, v[2] * dt)
+            e.position += (v[0] * dt, max(v[1], -0.2 * self.FALL) * dt, v[2] * dt)
             e.rotation_y += dt * 200
             if e.y < 0.02:
                 e.y = 0.02
@@ -51,6 +57,20 @@ class Feathers:
                 destroy(e)
             self.parts = []
             self.alive = False
+
+
+class Drops(Feathers):
+    """The same for water: round drops that come straight down again."""
+    FALL = 16.0
+
+    def __init__(self, pos, n=10):
+        super().__init__(pos, (0.62, 0.78, 0.88, 1), n)
+        for _, v in self.parts:
+            v[0], v[2] = v[0] * 0.7, v[2] * 0.7
+
+    def _one(self, mb, col):
+        r = random.uniform(0.012, 0.034)
+        mb.sphere((0, 0, 0), r, color=col, segs=6, rings=4, scale=(1, 1.35, 1))
 
 
 class Enemy:
@@ -109,6 +129,8 @@ class CluckNorris(Enemy):
         self.t = 1.2
         self.alive = True
         self.dash_dir = (0.0, 0.0)
+        self.push = [0.0, 0.0]       # where the last hit's sending him, metres a second
+        self.was = (pos[0], pos[2])
         self.hit_player = False
         self.vy = 0.0
         self.on_defeat = on_defeat
@@ -128,10 +150,19 @@ class CluckNorris(Enemy):
         self.yaw += ang_diff(want, self.yaw) * min(1.0, dt * rate)
 
     def _clamp(self):
+        """He's inside the run and outside the hen house, all of him: a bit at a time, or a hard enough knock is through a wall
+        before anyone's looked. Lying down he's longer than he is wide."""
         x0, x1, z0, z1 = self.bounds
-        self.x = min(x1 - 0.5, max(x0 + 0.5, self.x))
-        self.z = min(z1 - 0.5, max(z0 + 0.5, self.z))
-        self.x, self.z = self.g.phys.resolve(self.x, self.z, 0.35, 0.0, 1.0, include_dynamic=False)
+        r = 1.15 if self.state == "down" else 0.62
+        (ax, az), bx, bz = self.was, self.x, self.z
+        n = max(1, math.ceil(math.hypot(bx - ax, bz - az) / 0.2))
+        x, z = ax, az
+        for _ in range(n):
+            x, z = x + (bx - ax) / n, z + (bz - az) / n
+            x, z = min(x1 - r, max(x0 + r, x)), min(z1 - r, max(z0 + r, z))
+            x, z = self.g.phys.resolve(x, z, r, 0.0, 1.0, include_dynamic=False)
+        self.x, self.z = x, z
+        self.was = (x, z)
 
     def take_hit(self, n, kind, from_pos):
         if not self.alive or self.state == "flutter" or not self.active:
@@ -143,9 +174,7 @@ class CluckNorris(Enemy):
         self.fx.append(Feathers(self.center()))
         dx, dz = self.x - from_pos[0], self.z - from_pos[2]
         d = math.hypot(dx, dz) or 1
-        self.x += dx / d * 1.6
-        self.z += dz / d * 1.6
-        self._clamp()
+        self.push = [dx / d * 11.0, dz / d * 11.0]      # (about a metre and a half of skidding)
         g.ui.set_boss("CLUCKYDIDES", max(0, self.hp) / self.MAX_HP)
         if self.hp <= 0:
             self.alive = False
@@ -168,6 +197,10 @@ class CluckNorris(Enemy):
             self._apply()
             return
         self.t -= dt
+        self.x += self.push[0] * dt
+        self.z += self.push[1] * dt
+        k = math.exp(-7.0 * dt)
+        self.push = [self.push[0] * k, self.push[1] * k]
         dist = math.hypot(p.x - self.x, p.z - self.z)
         if self.state == "down":
             self.model.rig.rotation_z = min(90, self.model.rig.rotation_z + dt * 300)

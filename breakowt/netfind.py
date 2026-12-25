@@ -8,8 +8,9 @@ routers), then NAT-PMP / PCP (Apple routers and many others). If the router agre
 address, and that goes into a short join code your friend types instead of an address. Nothing here talks to any
 server on the internet: the only things it sends to are your own router and, once a friend joins, your friend.
 
-Join codes: the address and port packed into 12 letters and digits with a check letter, so a typo is caught
-instead of sending you off to some stranger's address. Same-Wi-Fi codes work too (they hold your local address).
+Join codes are as short as what they have to hold. Friends on the same Wi-Fi get four letters (K7QM): the end of your
+address, since they're on the same network. From anywhere else it takes seven (7K2-Q9XM): your whole public address.
+Only a port that isn't ours needs the long kind, twelve. Most typos are caught; one that isn't finds nobody at home.
 """
 from __future__ import annotations
 
@@ -24,6 +25,8 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
+from .netproto import DEFAULT_PORT
+
 ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"        # Crockford base 32: no I, L, O or U to misread
 _FIX = {"I": "1", "L": "1", "O": "0", "U": "V"}
 DESCRIPTION = "BREAKOWT co-op"
@@ -37,6 +40,37 @@ def this_computer_only() -> bool:
 
 
 # ------------------------------------------------------------------------------------------------- join codes
+SHORT, FAR, LONG = 4, 7, 12                          # how many letters: the same Wi-Fi, anywhere, and any port
+
+
+def _stir(n: int, bits: int, back=False) -> int:
+    """Shuffle a number so that one wrong letter changes all of it, and so that a code doesn't start with the same
+    letters for everybody. back: undo it."""
+    mask, mul, half = (1 << bits) - 1, 0x9E3779B1, (bits + 1) // 2
+    if back:
+        mul = pow(mul, -1, 1 << bits)
+    n = n * mul & mask
+    n ^= n >> half
+    return n * mul & mask
+
+
+def _letters(n: int, count: int) -> str:
+    return "".join(ALPHABET[n >> 5 * k & 31] for k in reversed(range(count)))
+
+
+def _number(t: str) -> int:
+    n = 0
+    for ch in t:
+        n = n * 32 + ALPHABET.index(ch)
+    return n
+
+
+def _family(ip: str):
+    """The first half of a home network's address, as the short code has it: 0 is 192.168, 1 is 10.0, and 3 is whatever
+    yours starts with (2 is nothing, so it's a typo)."""
+    return {"192.168": 0, "10.0": 1}.get(ip.rsplit(".", 2)[0], 3)
+
+
 def _checks(body: str) -> str:
     """Two check letters over the ten code letters. Odd weights in the first catch any single wrong letter;
     the second, with other weights, catches most swapped pairs."""
@@ -46,31 +80,39 @@ def _checks(body: str) -> str:
     return ALPHABET[c1] + ALPHABET[c2]
 
 
-def make_code(ip: str, port: int) -> str:
-    """'203.0.113.7', 47474 -> 'XXXX-XXXX-XXXX'."""
-    raw = socket.inet_aton(ip) + struct.pack(">H", port)
-    n = int.from_bytes(raw, "big")                   # 48 bits
-    chars = []
-    for _ in range(10):
-        chars.append(ALPHABET[n % 32])
-        n //= 32
-    body = "".join(reversed(chars))
+def make_code(ip: str, port: int, near=False) -> str:
+    """'203.0.113.7', 47474 -> 'XXX-XXXX'; near (for somebody on the same Wi-Fi) -> 'XXXX'."""
+    addr = int.from_bytes(socket.inet_aton(ip), "big")
+    if port == DEFAULT_PORT and near:
+        return _letters(_stir((addr & 0xFFFF) << 4 | _family(ip) << 2, 20), SHORT)
+    if port == DEFAULT_PORT:
+        t = _letters(_stir(addr << 3, 35), FAR)
+        return f"{t[:3]}-{t[3:]}"
+    body = _letters(addr << 16 | port, 10)
     body += _checks(body)
     return f"{body[0:4]}-{body[4:8]}-{body[8:12]}"
 
 
-def read_code(s: str):
+def read_code(s: str, mine: str = ""):
     """A join code (any case, with or without dashes or spaces) -> (ip, port), or None if it isn't one or a
-    letter's wrong."""
+    letter's wrong. mine: this computer's own address, if it isn't to be looked up (a short code can lean on it)."""
     t = "".join(ch for ch in s.upper() if ch.isalnum())
     t = "".join(_FIX.get(ch, ch) for ch in t)
-    if len(t) != 12 or any(ch not in ALPHABET for ch in t):
+    if any(ch not in ALPHABET for ch in t):
         return None
-    if t[10:] != _checks(t[:10]):
+    if len(t) == SHORT:
+        n = _stir(_number(t), 20, back=True)
+        family = n >> 2 & 3
+        if n & 3 or family == 2:
+            return None
+        start = {0: "192.168", 1: "10.0"}.get(family) or (mine or local_ip()).rsplit(".", 2)[0]
+        return f"{start}.{n >> 12}.{n >> 4 & 255}", DEFAULT_PORT
+    if len(t) == FAR:
+        n = _stir(_number(t), 35, back=True)
+        return None if n & 7 else (socket.inet_ntoa((n >> 3).to_bytes(4, "big")), DEFAULT_PORT)
+    if len(t) != LONG or t[10:] != _checks(t[:10]):
         return None
-    n = 0
-    for ch in t[:10]:
-        n = n * 32 + ALPHABET.index(ch)
+    n = _number(t[:10])
     if n >= 1 << 48:
         return None
     raw = n.to_bytes(6, "big")
@@ -78,8 +120,8 @@ def read_code(s: str):
 
 
 def looks_like_code(s: str) -> bool:
-    t = "".join(ch for ch in s if ch.isalnum())
-    return len(t) == 12 and not t.replace(".", "").isdigit()
+    """Rather than an address (those have dots in them)."""
+    return "." not in s and ":" not in s and sum(ch.isalnum() for ch in s) in (SHORT, FAR, LONG)
 
 
 # ------------------------------------------------------------------------------------------------- addresses
@@ -292,7 +334,7 @@ class PortOpener:
         self._shut = threading.Event()  # nothing of ours is left on the router
         if this_computer_only():
             lip = local_ip()
-            self.result = {"code": make_code(lip, port), "address": f"{lip}:{port}", "reach": "lan", "how": "",
+            self.result = {"code": make_code(lip, port, near=True), "address": f"{lip}:{port}", "reach": "lan", "how": "",
                            "note": "BREAKOWT_NET_LOCAL: this computer only, the router wasn't asked."}
             self._ready = True
             return
@@ -356,7 +398,7 @@ class PortOpener:
                 how = "NAT-PMP"
             except Exception:
                 got = None
-        lan = {"code": make_code(lip, port), "address": f"{lip}:{port}", "reach": "lan", "how": ""}
+        lan = {"code": make_code(lip, port, near=True), "address": f"{lip}:{port}", "reach": "lan", "how": ""}
         if got is None:
             lan["note"] = ("Your router didn't agree to open the co-op port, so this code works on the same "
                            "Wi-Fi only. From somewhere else: forward UDP port %d to this computer, or both use "

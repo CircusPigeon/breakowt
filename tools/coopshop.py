@@ -209,12 +209,12 @@ def main():
     check(g.ui.modal is None, "co-op: Leave closes the shop")
     # practising alone, bought things are cow 1's: cow 2 has none, and what she buys (or gets back) goes to cow 1
     d0 = g.inv.to_dict()
-    c.input("tab")
+    c.input("x")
     steps(3)
     check(c.active == 1 and not g.inv.bought, f"co-op practice: cow 2 carries no bought things ({g.inv.bought})")
     mine = c._give_bought("rubber_chicken", 1)
     check(not mine and not g.inv.bought, "co-op practice: a bought thing handed out while in cow 2 goes to cow 1")
-    c.input("tab")
+    c.input("x")
     steps(3)
     check(c.active == 0 and g.inv.bought.get("rubber_chicken") == d0["bought"].get("rubber_chicken", 0) + 1,
           "co-op practice: ... and cow 1 has it")

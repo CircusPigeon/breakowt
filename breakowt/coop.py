@@ -29,7 +29,7 @@ import traceback
 
 from ursina import Entity, Text, camera, color, destroy, scene
 
-from . import coopcoat, coophay, cooptruck, models, netproto
+from . import coopcoat, coophay, coopshare, cooptruck, models, netproto
 from .cooplevel import OUT_OF_SIGHT
 from .cooptruck import BY_OAK as _BY_OAK, L4_IN, L4_OUT, PLANT_BACK, PLANT_LAMP       # (the checks ask for them here)
 from .interact import Interactable
@@ -57,6 +57,11 @@ RUN_REACH = [28.0, 22.0, 36.0]
 # Epicowrus is always in his hideout (Ethan: "should always have the same locations, and need to be reachable in every
 # level"). So every level starts in the pasture, or in the cowshed on it, with the way out of it open or the first thing
 # to work out; the last one starts in the plant, where he's shut them for getting out five times, and then it's open too.
+# "plan" is the gist of the level, start to finish, and it's up the whole time, over the step you're on (Ethan: "it needs to
+# explain the gist of what you are supposed to do overall ... we dont ONLY know the immediate next instruction but the entire
+# plan"). "line", what Moocrates says as it starts, is the same thing in his words. "places" are the names on Tab's map.
+# Every step says where it is, by the compass: that's what the compass is for.
+#
 # A cow starts off looking at Moocrates (he's the one talking to her) or at the level's "face", not at the first thing to
 # do (Ethan: "a logical direction rather than literally facing the objective").
 
@@ -66,39 +71,58 @@ LEVELS = [
     dict(key="cutters", name="Wire Cutters", sub="Chuck has the only wire cutters",
          sky="morning", spawn=(-52.0, -5.0, 180.0), face=(-45.0, 1.5),      # (the stalls, and her own number)
          friend=_BY_OAK,
-         # (his opening line is the first step only, like H: the rest comes a step at a time)
-         line=["The bar's on the inside. Lift it and slide the bolt at the same time."],
+         plan="The way out is the south fence. It's electric, so you'll need Chuck's wire cutters from the little tool shed, "
+              "and a cow to keep the power off while the other one cuts.",
+         places=[(-3.1, -22.0, "Wire cutters"), (14.0, -38.6, "Fence breaker"), (10.0, -76.4, "Red ribbon")],
+         line=["Chuck never looks at the south fence. It's electric. He thinks that's the same as looking at it.",
+               "He keeps wire cutters in the little tool shed. One of you could cut, if the other one was standing on the "
+               "breaker.",
+               "But you're in here, so doors first. One of you lifts the bar while the other slides the bolt."],
          # (his question, if you're standing with him and ask again: the hint first, then this)
          ask=["One of you holds and one of you goes. Did you decide which, or did it just happen?",
               "It usually just happens. I'd look into that."],
-         hints=[["The bar's at one end of the doors and the bolt's at the other.", "One of you on each, at the same time."],
+         hints=[["They're both where the doors meet: the bolt's on the left and the bar's on the right.",
+                 "One of you on each, at the same time."],
                 ["The big wooden gate out of the pasture has a hook at each post.", "Lean on both at once, one cow at each."],
                 ["The tool shed's door stays open while someone stands on the spot outside it.",
                  "One holds, the other grabs the cutters off the back wall."],
                 ["The fence is electric. The breaker button in the middle of the dirt yard turns it off, but only while "
-                 "a cow stands on it: one stands on it, the other cuts for ten seconds.", "Cutting is loud. Moo (M) to pull Chuck away, or kick the hen house door to keep him busy."],
+                 "a cow stands on it: one stands on it, the other cuts.", "Cutting is loud. Moo (M) to pull Chuck away, or kick the hen house door to keep him busy."],
                 "Through the hole you cut. Everyone out."],
          again={1: ["Chuck's shut the pasture gate on you. Lean on it, anywhere along it.",
                     "One cow's enough now it's been opened once."]}),
     dict(key="loft", name="Hay Loft", sub="One bit of fence past the silo has given way. With something to stand on...",
          sky="noon", spawn=(-30.0, -58.0, 124.0),
          friend=_BY_OAK,
-         line=["Chuck padlocked the gate after this morning. He only shoved his old trough into the gap in the fence.",
-               "Push it out together."],
+         plan="A bit of the east fence has come down, out past the silo. It's still too high to hop, but Chuck's left the "
+              "barn open, and there are loose hay bales up in the loft. Three would make steps.",
+         places=[(-17.2, -66.1, "Trough"), (22.0, 5.0, "Hayloft"), (78.4, 6.0, "Broken fence")],
+         line=["A bit of the east fence has come down, out past the silo. It's still too high for a cow. It wouldn't be if she "
+               "had something to stand on.",
+               "Chuck's left the barn open, and there's a loft full of loose hay bales. Three would do it.",
+               "He padlocked our gate after this morning. But the gap in the southeast corner, he only shoved his old trough "
+               "into. Push it out together."],
          ask=["She braces, and you climb up on her back. Which of you got into the hayloft?",
               "If you say both, I'll want to know what she was doing on the ground."],
          hints=[["The trough's heavy. Both of you lean on it from this side.", "It scrapes, and Chuck can hear it. Be quick."],
                 ["In the barn, under the loft: one cow on the brace, the other walks into her.", "That's a leg up."],
                 ["Walk into a bale from behind and it slides. Push it off where the railing's missing.",
                  "Chuck hears it land and takes away any he finds. Have someone below to grab it with E."],
-                ["Carry them one at a time to the broken bit of fence past the silo. E picks up and puts down.",
+                ["Carry them one at a time to the broken bit of fence, east past the silo. E picks up and puts down. The last "
+                 "one goes on top, so one of you gets up there and the other one hands it to her.",
                  "Go while Chuck's round the back of the house. A cow on the feed sacks by the silo can watch him."],
                 "Three bales make the steps. Up and over, everyone."]),
     dict(key="dark", name="Lights Out", sub="Penned in for the night. Chuck's out there, listening",
          sky="night", spawn=(-31.0, -37.0, 90.0),
          friend=_BY_OAK,
-         line=["He's barred the gate tonight, from the yard side. We can't reach it from in here.",
-               "But one of you could get over the fence on the other's back, by the water butt on the east side."],
+         plan="Out by the main gate, up north. A lever opens it, but the lever's under the yard light, where Chuck can see "
+              "you. So put the light out first, and lay a plank over the cattle grid.",
+         places=[(-19.5, -50.0, "Water butt"), (-30.0, 71.0, "Plank"), (42.8, 46.0, "Fuse box"), (34.0, 76.0, "Gate lever")],
+         line=["The lever for the main gate is up north, under the yard light. He can see you anywhere in that light. So see to "
+               "the light first.",
+               "And there's a cattle grid in front of the gate. The plank by the hay stack would go over it.",
+               "He's barred our gate tonight, from the yard side. One of you could get over the fence on the other's back, by the "
+               "water butt on the east side, and let her out."],
          ask=["He's out there in the dark, listening for you. You're in here, listening for him. Which of you is "
               "penned in?",
               "You'll say he can go to bed whenever he likes. Has he?"],
@@ -138,7 +162,8 @@ def level_no(lv):
 # the gap under the sagging wire. It's too heavy for one cow; two shove it out into the yard, and the rotten bottom
 # wire comes away with it. The scrape carries a little way, but at noon Chuck's up round the farmhouse.
 L2_TROUGH = (-17.15, -66.1)     # jammed in the gap from the yard side
-L2_TROUGH_OUT = 3.4             # how far out it has to go: clear of the gap and of the path round it
+L2_TROUGH_OUT = 2.8             # how far out it has to go: clear of the gap and of the path round it
+L2_TROUGH_SNAP = 0.9            # ... and how far before the wires he stapled to the post in it come off
 L2_PUSH = (-19.5, -66.1)        # where you shove from, inside
 L2_PUSH_SPEED = 0.55
 L2_SCRAPE = 26.0
@@ -158,8 +183,10 @@ HERD_STALLS = [(-64.5, 0.4, 175.0), (-61.5, 0.6, 185.0), (-58.5, 0.4, 170.0), (-
 
 # level 1: the pasture gate's two latches, the shed's spring door, the cutters, and the weak spot in the south fence
 L1_RESPAWN = (-31.0, -35.0, 90.0)
-CS_BAR = (-55.5, -10.4)          # inside the cowshed's front doors: the bar's lifted at the west end...
-CS_BOLT = (-48.5, -10.4)         # ... and the bolt slid at the east end, both at once
+# inside the cowshed's front doors: one lifts the bar and the other slides the bolt, both at once. Side by side, where
+# the doors meet (they were at either end, seven metres apart, and you couldn't see each other's from your own)
+CS_BAR = (-53.6, -10.4)
+CS_BOLT = (-50.5, -10.4)
 L1_LATCHES = [(-21.5, -26.0), (-21.5, -44.0)]
 L1_SHED_PLATE = (-1.9, -25.2)
 # hay by the shed button: a wall of bales east of it (his round runs north-south 5 m east) and a stack across the
@@ -173,10 +200,11 @@ SHED_HAY = [(1.1, -30.6, 0), (1.1, -28.4, 0), (1.1, -26.2, 0), (1.1, -24.0, 0), 
 # Chuck's wire cutters hang on a pegboard on the tool shed's back wall, north of the loose board, with their outline
 # painted round them. L1_CUTTERS is the floor spot in front of them (where E takes them from, and the ring);
 # L1_CUTTERS_WALL is where they hang. (They used to sit at the generator's spot, inside the generator: invisible.)
+L1_SHED_WAY_IN = (-3.1, 0, -22.0)       # x, y, z: in front of the tool shed's door
 L1_CUTTERS = (-11.1, -19.7)
 L1_CUTTERS_WALL = (-11.84, 1.3, -19.7)
 L1_CUT = (10.0, -76.4)
-L1_CUT_SECS = 10.0
+L1_CUT_SECS = 7.0       # (ten was a long time to stand there for the first level: Ethan, "a little too hard")
 L1_OUT_Z = -79.0
 L1_BREAKER = (14.0, -40.0)     # the electric fence's breaker: off only while a cow leans on it
 L1_HENS = coop_at(35.3, -29.5)  # the hen house door (northwest yard): kick it and the hens go off like an alarm
@@ -490,18 +518,22 @@ class CoopChuck(Walker):
             v *= 1.4
         return v, d
 
-    def hear(self, pos, radius, linger=4.0, react=None):
-        """A noise at pos that carries radius metres in the open (MUFFLE of that through a wall or a building).
-        react: what he does when he gets there (Coop._chuck_arrives), e.g. sweep up glass or take a boot home."""
+    def hear(self, pos, radius, linger=4.0, react=None, cow=False, piercing=False):
+        """A noise at pos that carries radius metres in the open (MUFFLE of that through a wall or a building, unless it's
+        piercing). react: what he does when he gets there (Coop._chuck_arrives), e.g. sweep up glass or take a boot home.
+        cow: a noise a cow makes just by being one, a moo or her hooves."""
         if self.mode in ("off", "chase", "errand"):
             return False
         h = self.home
-        if h and h[0] <= pos[0] <= h[1] and h[2] <= pos[2] <= h[3]:
+        penned = bool(h) and h[0] <= pos[0] <= h[1] and h[2] <= pos[2] <= h[3]
+        if penned and cow:
             return False                # cows mooing in their own pasture: he doesn't look up
         d = math.hypot(pos[0] - self.x, pos[2] - self.z)
         if d > radius:
             return False
-        if d > radius * MUFFLE and not self.g.phys.line_of_sight((self.x, 1.65, self.z), (pos[0], 1.2, pos[2]),
+        if penned:                      # anything else in there, he comes to the fence and looks over it
+            pos, react = (h[1] + 1.5, pos[1], min(h[3] - 2.0, max(h[2] + 2.0, pos[2]))), None
+        elif d > radius * MUFFLE and not piercing and not self.g.phys.line_of_sight((self.x, 1.65, self.z), (pos[0], 1.2, pos[2]),
                                                                  (self.col,), include_dynamic=False):
             return False
         # a rock that lands over the fence: he comes to the fence and looks, he doesn't go out after it
@@ -979,7 +1011,7 @@ COOP_TALK = {
 }
 TALK_R = 3.2                # how close you stand to talk to one of them (Moocrates' too)
 LAMP_COW = "sirloin"        # Moogenes: at night his lantern's lit
-NOSE = 1.85                 # how far a cow's nose is ahead of the middle of her
+NOSE, RUMP = 1.85, 1.15     # how far a cow's nose is ahead of the middle of her, and her tail behind it
 
 CLOVER_R = 1.1              # how close a cow walks to one to pick it up
 # Epicowrus stands somewhere safe at each level's start (inside, where the level starts: Chuck doesn't come in),
@@ -1003,20 +1035,23 @@ COOP_BOUGHT = ("rubber_chicken", "tincan")      # bought things you carry into c
                                                 # work in the story: they stay in the stock for it)
 # what Chuck does about each kind of noise: how long he stays where he heard it (the look), and what for
 NOISE_LINGER = {"thrown": 9.0, "crash": 10.0, "hen": 18.0, "splat": 0.0, "glass": 16.0, "pickup": 5.0,
-                "bell": 14.0}
+                "bell": 14.0, "squeak": 9.0}
 # a thrown thing's noise, by what it was: a bottle smashes (he sweeps it up), his own stuff lying about (he takes
-# it home), a cowbell (a loose cow? he hunts about longer); rocks, cans and eggs are just a noise to check
+# it home), a cowbell (a loose cow? he hunts about longer), a rubber chicken; rocks, cans and eggs are just a noise to check
 # co-op: how far off Chuck hears each thing land (the story keeps its own). The squeaky chicken carries right
 # across the farm and he comes running; a rock is a thud he only hears close by.
 THROW_REACH = {"rubber_chicken": 150.0, "tincan": 70.0, "cowbell": 60.0, "bottle": 50.0, "boot": 35.0,
                "shoes": 35.0, "rock": 16.0, "egg": 9.0}
 RUN_TO_NOISE = 35.0         # further off than this, he runs to see
-ITEM_REACT = {"bottle": "glass", "boot": "pickup", "shoes": "pickup", "rubber_chicken": "pickup", "cowbell": "bell"}
+ITEM_REACT = {"bottle": "glass", "boot": "pickup", "shoes": "pickup", "rubber_chicken": "squeak", "cowbell": "bell"}
+PIERCING = ("squeak",)      # goes through walls as if they weren't there
 CHUCK_LINES = {
     "glass_go": "Was that glass?",
     "glass_at": "Who's smashing bottles? Now I gotta sweep all this up.",
     "pickup_go": "What's that doing out here?",
     "pickup_at": "Who keeps leaving my stuff lying around?",
+    "squeak_go": "What in the heck is squeakin'?",
+    "squeak_at": "A rubber chicken. I don't own a rubber chicken.",
     "bell_go": "Is that a bell? One of 'em loose?",
     "bell_at": "Here, cow cow cow... where'd you get to?",
     "hen_go": "What's wrong with the hens?",
@@ -1030,13 +1065,12 @@ for _own in OWN.values():
     CHUCK_LINES.update(_own.LINES)
 CHUCK_LINE_KEYS = sorted(CHUCK_LINES)
 THROWN = ("rock", "tincan", "rubber_chicken", "cowbell", "boot", "shoes", "egg", "bottle")    # how long Chuck looks about where each happened
-HUD_FULL = 10                       # seconds the level's name and goal show for, over what there is to do
 RINGS_SECS, RINGS_FADE = 25.0, 3.0     # how long the standing-spot rings show after a hint, and their fade out
 PLATE_GREEN = (0.35, 1.0, 0.45)
 # How close a cow has to be to a spot for it to count (host and the line under the crosshair alike). These are
 # wider than the green rings H shows, on purpose: the ring marks where to go, and a cow standing roughly there
 # counts without having to line herself up on it.
-ACT_R = {"bar": 1.6, "bolt": 1.6, "hook": 2.0, "shed": 1.7, "breaker": 1.7, "hens": 2.0, "cut": 2.0, "cutters": 1.7,
+ACT_R = {"doors": 1.7, "hook": 2.0, "shed": 1.7, "breaker": 1.7, "hens": 2.0, "cut": 2.0, "cutters": 1.7,
          "push": 2.1, "brace": 1.5, "boost": 1.5, "bar": 1.8, "fuse": 1.6, "lever": 1.9}
 GATE_LIFT = [(-19.8, -35.0), (-16.5, -35.0)]   # the middle of the gate, inside and out (the tests stand here)
 GATE_LEAN = 2.2         # level 1: a cow this close to the shut pasture gate, anywhere along it, either side, lifts it
@@ -1199,8 +1233,12 @@ def _seg_dist(x, z, a, b):
 
 
 def make_trough(x, z):
-    """Chuck's old galvanised water trough, lying along the fence with a skin of green water in it."""
+    """Chuck's old galvanised water trough, lying along the fence with a skin of green water in it, and a fence post stood in
+    the water, with the fence's wires stapled to it. That's how he mends a fence."""
     mb = MeshBuilder()
+    mb.box((0, 0.69, 0), (0.13, 1.34, 0.13), color=(0.36, 0.24, 0.15, 1), uv_rect=models.WHITE, rot=(0, 0, -4))
+    for hy in (0.8, 1.15):
+        mb.box((0.005 + hy * 0.03, hy, 0), (0.17, 0.06, 0.17), color=(1, 0.85, 0.2, 1), uv_rect=models.WHITE, rot=(0, 0, -4))
     zinc, rim = (0.6, 0.63, 0.64, 1), (0.5, 0.52, 0.53, 1)
     mb.soft_box((0, 0.3, 0), (0.78, 0.6, 2.3), radius=0.08, color=zinc, uv_rect=models.WHITE)
     mb.box((0, 0.61, 0), (0.62, 0.02, 2.12), color=(0.22, 0.3, 0.18, 1), uv_rect=models.WHITE)     # the water
@@ -1288,20 +1326,6 @@ def make_bale():
     return e
 
 
-def make_ghost_bale():
-    """A see-through bale outline: where a bale goes."""
-    from panda3d.core import TransparencyAttrib
-    e = make_bale()
-    e.setTransparency(TransparencyAttrib.MAlpha)
-    e.set_shader_input("u_unlit", 1.0)
-    e.color = color.rgba(1.0, 0.95, 0.6, 0.32)
-    e.setDepthWrite(False)
-    e.setBin("transparent", 0)
-    e.hide(SHADOW_MASK)
-    e.no_glow = True
-    return e
-
-
 def _cutter_shapes(mb, pad=0.0, depth=None, grip=(0.8, 0.12, 0.1, 1), steel=(0.16, 0.16, 0.18, 1)):
     """Long-handled wire cutters standing up in their own frame: handles from y 0 (red grips) to the pivot at
     y 0.6, jaws to y 0.86, everything flat in x-y (z is their thickness). pad widens every piece, for the
@@ -1381,8 +1405,8 @@ def make_fuse_box(x, z):
 
 def make_cowshed_doors():
     """The cowshed's two front doors (closed across x -58..-46 at z -12), a bar across them inside and a bolt.
-    Everything fixed to a door (its bar brackets, the bolt) is parented to that door, so it swings with it;
-    the bolt's staple is on the frame, past the east door's hinge."""
+    Everything fixed to a door (its bar brackets, the bolt, the bolt's staple) is parented to that door, so it swings with
+    it. The bolt's under the bar where the doors meet, on the east one, and shoots into a staple on the west."""
     from ursina import Entity
     leaves = []
     metal = (0.3, 0.3, 0.32, 1)
@@ -1395,6 +1419,15 @@ def make_cowshed_doors():
         # the bar's brackets, on the inside face: one near the hinge, one near the middle
         for bx in (1.0, 5.5):
             mb.box((sgn * bx, 1.5, 0.18), (0.1, 0.42, 0.2), color=metal, uv_rect=models.WHITE)
+        if sgn > 0:                                             # the staple: a plate and a loop off it
+            mb.box((5.72, 0.9, 0.075), (0.3, 0.3, 0.03), color=metal, uv_rect=models.WHITE)
+            for y in (0.8, 1.0):
+                mb.box((5.72, y, 0.15), (0.12, 0.06, 0.16), color=metal, uv_rect=models.WHITE)
+            mb.box((5.72, 0.9, 0.23), (0.12, 0.26, 0.04), color=metal, uv_rect=models.WHITE)
+        else:                                                   # and what the bolt slides in
+            mb.box((-5.15, 0.9, 0.075), (1.1, 0.26, 0.03), color=metal, uv_rect=models.WHITE)
+            for x in (-5.55, -4.75):
+                mb.box((x, 0.9, 0.2), (0.07, 0.2, 0.06), color=metal, uv_rect=models.WHITE)
         leaves.append(_ent(mb, position=(hx, 0, -12.1)))
     bar = MeshBuilder()
     bar.box((0, 0, 0), (10.6, 0.22, 0.16), color=DARKWOOD, uv_rect=models.WHITE)
@@ -1404,15 +1437,12 @@ def make_cowshed_doors():
     bolt.box((0.3, 0.12, 0), (0.06, 0.24, 0.06), color=(0.62, 0.62, 0.66, 1), uv_rect=models.WHITE)
     bolt_e = Entity(parent=leaves[1], position=(BOLT_SHUT, 0.9, 0.15))
     models.part(bolt_e, bolt)
-    hasp = MeshBuilder()
-    hasp.box((-45.85, 0.9, -11.98), (0.2, 0.2, 0.08), color=metal, uv_rect=models.WHITE)
-    hasp_e = _ent(hasp, position=(0, 0, 0))
-    return dict(leaves=leaves, bar=bar_e, bolt=bolt_e, ents=leaves + [bar_e, hasp_e])
+    return dict(leaves=leaves, bar=bar_e, bolt=bolt_e, ents=leaves + [bar_e])
 
 
-# the bolt on the east cowshed door, in that door's own coordinates: shot into the staple on the frame, or drawn
-BOLT_SHUT = -0.38
-BOLT_DRAWN = -1.0
+# the bolt on the east cowshed door, in that door's own coordinates: shot into the staple on the other door, or drawn
+BOLT_SHUT = -5.85
+BOLT_DRAWN = -5.15
 
 
 def make_ribbon_post(x, z, col=(0.9, 0.2, 0.15, 1)):
@@ -1429,7 +1459,7 @@ def make_ribbon_post(x, z, col=(0.9, 0.2, 0.15, 1)):
 # the session
 # ----------------------------------------------------------------------------------------------------
 class SoloCore:
-    """Co-op for one person on one computer: no network. You play both cows; Tab swaps which one you're
+    """Co-op for one person on one computer: no network. You play both cows; X swaps which one you're
     in, and the other one stays put (still on its plate, still on the lever) or follows you (F)."""
     role = "host"
     server = "solo"
@@ -1466,17 +1496,19 @@ class SoloCore:
 # checks it does something, and that every key Coop.input handles is listed.
 COOP_CONTROLS = [
     ("WASD", "walk", None), ("Mouse", "look", None), ("Shift", "gallop", None), ("C", "crouch", ("c",)),
-    ("Space", "hop", ("space",)), ("E", "pick up / put down / talk", ("e",)), ("Q", "throw", ("q", "r")),
-    ("M", "moo", ("m",)), ("1-0 / wheel", "pick an item", ("1", "scroll down")), ("H", "hint", ("h",)),
-    ("Enter", "skip Moocrates' line", ("enter", "left mouse down")),
+    ("Space", "hop", ("space",)), ("E", "use / pick up / talk", ("e",)), ("G", "put it down", ("g",)), ("Q", "throw", ("q", "r")),
+    ("M", "moo", ("m",)), ("1-0 / wheel", "pick an item", ("1", "scroll down")), ("Tab", "map & plan", ("tab", "j")),
+    ("H", "hint", ("h",)), ("Enter", "skip Moocrates' line", ("enter", "left mouse down")),
 ]
-SOLO_CONTROLS = [("Tab", "swap cows", ("tab",)), ("F", "other cow follows / stays", ("f",)),
-                 ("G", "other cow moos", ("g",))]
+FRIEND_CONTROLS = [("T", "point at something", ("t",))]         # (with somebody there to see)
+SOLO_CONTROLS = [("X", "swap cows", ("x",)), ("F", "other cow follows / stays", ("f",)),
+                 ("N", "other cow moos", ("n",))]
 # the standing reminder in the bottom-left corner, where single player has "[Tab] journal & map    [H] hint"
 # (Ethan: "too many controls in the bar in bottom left. i.e. WASD is trivial and can be in the controls on escape". So: only
 # what you wouldn't guess, and while you're doing something out of the ordinary, only the keys for that)
-COOP_HINT = "[H] hint"
-SOLO_HINT = "[Tab] swap cows    [H] hint"
+COOP_HINT = "[Tab] map    [T] point    [H] hint"
+SOLO_HINT = "[X] swap cows    [Tab] map    [H] hint"
+CARRY_HINT = "[G] put it down    "
 FOLLOW_GAP = 2.2            # how far behind you the other cow walks, along the way you went
 # a level's title card, as single player's day card: fade to black, the title on black, fade back in
 CARD_FADE_OUT = 0.35
@@ -1519,7 +1551,7 @@ class Coop:
         self.solo_inv = [{}, {}]
         self.items = {}             # coopitem_i -> seconds until it's back (0: lying there)
         self.glass = []             # host: smashed bottles not swept up yet [[x, z]]
-        self.pickups = []           # host: where Chuck picked something of his up (everyone drops theirs there)
+        self.share = coopshare.Share(self)      # pointing at things, and handing them over
         self.cl, self.cl_seq, self.last_cl = [], 0, 0
         self.glass_ents = {}
         self.last_card = ""
@@ -1533,7 +1565,8 @@ class Coop:
         self.bale_ents = []
         self.bale_cols = []
         self.bale_fall = []
-        self.bale_ghosts = []
+        self.bale_fp = None         # the one in your own mouth, as you see it
+        self.climbs = {}            # who's on her way up on another cow's back: [the way up, how far along]
         self.cutters_ent = None
         self.cutters_fp = None
         self.drop_bar = None
@@ -1600,7 +1633,7 @@ class Coop:
         if self.host and not isinstance(core, SoloCore):
             from . import netfind
             self.opener = netfind.PortOpener(core.sock.getsockname()[1])
-            self.lan_code = netfind.make_code(self.address, core.sock.getsockname()[1])
+            self.lan_code = netfind.make_code(self.address, core.sock.getsockname()[1], near=True)
             self.code_logged = False
         # solo test mode: you play both cows (see SoloCore)
         self.solo = isinstance(core, SoloCore)
@@ -1646,7 +1679,6 @@ class Coop:
         g.ui.set_health(0, 0, False)
         g.ui.clover_text.enabled = True       # your Golden Clovers, where single player shows them: co-op earns and spends them too
         g.ui.set_keys_hint(SOLO_HINT if self.solo else COOP_HINT)
-        g.ui.set_compass(True)              # co-op talks about the south fence: a compass, top right
         g.ambience("day")
         g.audio.music_play("music_title", 0.5, fade=2.0)
         if self.host:
@@ -1655,14 +1687,13 @@ class Coop:
         else:
             g.ui.set_day("Co-op", "Joining...")
             g.set_objectives([])
-            g.ui.slim_header(False)
         # a first spot to stand in while the first level loads
         g.player.teleport(*self._spawn(0, 1 if self.host else 2))
         if self.solo:
             x, y, z, yaw = self._spawn(0, 2)
             self.core.other = {"x": x, "y": y, "z": z, "yaw": yaw, "spd": 0.0, "crouch": False, "gallop": False,
                                "bell": False, "disguise": False, "day": COOP_DAY, "moo": 0, "name": "Your other cow"}
-            g.ui.toast("You're playing both cows. Tab switches, F brings the other along.")
+            g.ui.toast("You're playing both cows. X switches, F brings the other along.")
         g.runner.start(g.fade_in(0.8), name="coop_fade")
 
     def hang_up(self):
@@ -1695,10 +1726,8 @@ class Coop:
         destroy(self.danger)
         g.player.stay_put = False
         g.player.tether = None
-        for name in ("mark",):                  # the step's marker: co-op's, not the story's
-            if getattr(self, name, None) is not None:
-                destroy(getattr(self, name))
-                setattr(self, name, None)
+        self.share.clear()
+        g._where_next([])
         if getattr(self, "stand_text", None) is not None:
             destroy(self.stand_text)
             destroy(self.stand_bg)
@@ -1709,7 +1738,6 @@ class Coop:
         g.ui.set_prompt(None)
         from .game import KEYS_HINT
         g.ui.set_keys_hint(KEYS_HINT)
-        g.ui.set_compass(False)
         g.ui.toast_root.enabled = True
         g.runner.stop("coop_card")
         g.runner.stop("coop_cleared")
@@ -1727,7 +1755,7 @@ class Coop:
         self.say_q = []
         g.target = None
         g.ui.clover_text.enabled = True
-        g.ui.slim_header(False)             # the story shows its day and its goal all the time
+        g.ui.set_lobby()
         g.world.chain.enabled = True
         g.__dict__.pop("carry_slow", None)
         g.coop = None
@@ -1772,7 +1800,10 @@ class Coop:
         self.bale_ents = []
         self.bale_cols = []
         self.bale_fall = []
-        self.bale_ghosts = []
+        self.bale_fp = None
+        self.climbs = {}
+        g.player.frozen = False
+        self.share.fresh()
         for e in getattr(self, "spot_ents", []):
             destroy(e)
         self.spot_ents = []
@@ -1923,6 +1954,12 @@ class Coop:
         if fl is not None and getattr(fl, "glass", None) is not None:
             fl.glass.color = color.white if on else color.rgba(0.25, 0.25, 0.25, 1)
 
+    @staticmethod
+    def _up_on(cx, cy, cz, x, z, top):
+        """How high a cow at (cx, cy, cz) is once there's a bale at (x, z) with its top at this height."""
+        in_it = abs(cx - x) < BALE_HX + 0.3 and abs(cz - z) < BALE_HZ + 0.3
+        return top if in_it and top - 1.0 < cy < top else cy
+
     def _lay_step(self, k):
         """Bale k of the stairs by the east fence: a body to stand on, and the gap over the fence once all are down."""
         x, z, y0 = L2_STEPS[k]
@@ -1936,6 +1973,13 @@ class Coop:
                     f.h0 = y0 + 0.9
         else:
             self._bale_block(x, z, 0.9)
+        # (anyone standing where it goes is standing on it now. It used to shove her out by the nearest side, and up against the
+        # fence that was the far side of the fence: Ethan, "I was able to glitch out to the exit in level 2")
+        p = self.g.player
+        self.g.player.y = self._up_on(p.x, p.y, p.z, x, z, y0 + 0.9)
+        o = self.core.other if self.solo else None
+        if o:
+            o["y"] = self._up_on(o["x"], o["y"], o["z"], x, z, y0 + 0.9)
         if k == len(L2_STEPS) - 1:
             self._open_gap("east", z - 1.4, z + 1.4, 1.7)
 
@@ -2008,13 +2052,14 @@ class Coop:
             self.trough = make_trough(*L2_TROUGH)
             self.ents.append(self.trough)
             tx, tz = L2_TROUGH
-            self.trough_col = g.phys.add_box(tx - 0.4, tx + 0.4, tz - 1.15, tz + 1.15, 0.0, 0.7)
+            # (as tall as the fence till it's out: there's a post in it, with the wires on)
+            self.trough_col = g.phys.add_box(tx - 0.4, tx + 0.4, tz - 1.15, tz + 1.15, 0.0, 2.0)
             self.cols.append(self.trough_col)
             self.moohole_saved = w.colliders["moohole"].enabled
             w.colliders["moohole"].enabled = True
-            w.set_moohole_wire(None)
-            self.trough_out = False
-            self.last_tr = 0.0
+            w.set_moohole_wire("post", at=tx)
+            self.trough_out = self.wires_off = False
+            self.last_tr = self.trough_at = self.trough_moving = 0.0
             self.scrape_t = 0.0
             p = make_plate(*L2_PUSH, 1.2, "Shove the trough")
             self.plates.append(p)
@@ -2034,12 +2079,6 @@ class Coop:
                 b = make_bale()
                 self.bale_ents.append(b)
                 self.ents.append(b)
-            # where the steps go, against the broken bit of fence: faint see-through bales until the real ones land
-            for x, z, y0 in L2_STEPS:
-                gh = make_ghost_bale()
-                gh.position = (x, y0, z)
-                self.bale_ghosts.append(gh)
-                self.ents.append(gh)
             self._lookout(L2_LOOK)
         elif lv == 2:
             # the start: chained in the cowshed for the night; the soft boards at the back of stall 5
@@ -2131,21 +2170,21 @@ class Coop:
         return out
 
     def _lobby_lines(self):
-        """The host's waiting screen: the join code, and whether it works from anywhere or the same Wi-Fi."""
+        """The host's waiting screen, once the router's answered: ((a join code, who it's for), ...) and a line under
+        them."""
         res = self.opener.result if self.opener is not None else None
         if res is None:
-            return [["Asking your router to let friends in from outside...", False]]
+            return ((self.lan_code, "on the same Wi-Fi"),), "Asking your router about friends farther off..."
         if not self.code_logged:
             self.code_logged = True
             print(f"[breakowt coop] join code {res['code']} = {res['address']} ({res['reach']}"
                   f"{', ' + res['how'] if res.get('how') else ''}). {res['note']}", flush=True)
         if res["reach"] == "internet":
-            return [["The join code works from anywhere.", False],
-                    [f"On the same Wi-Fi, {res['lan_code']} is the one to use.", False]]
-        return [["The join code works on the same Wi-Fi only. From farther away, see COOP.md.", False]]
+            return ((res["lan_code"], "on the same Wi-Fi"), (res["code"], "from anywhere else")), ""
+        return ((res["code"], "on the same Wi-Fi"),), "Your router won't let in anyone farther off. COOP.md has ways round it."
 
     def join_code(self):
-        """The code to show big in the middle of the host's waiting screen."""
+        """The code for a friend: the one from anywhere, if there is one."""
         res = self.opener.result if self.opener is not None else None
         return res["code"] if res else getattr(self, "lan_code", "")
 
@@ -2192,8 +2231,8 @@ class Coop:
                 if (gs.get("lv1") or [1, 0])[0]:
                     return "The wire's live. Someone has to stand on the breaker button in the middle of the dirt yard first."
                 return "Cutting. Stay put till you're through; the power's only off while the breaker's held."
-            specs = [(CS_BAR[0], CS_BAR[1], ACT_R["bar"], "bar", cs_line("You're holding the bar up", "bolt"), None, None),
-                     (CS_BOLT[0], CS_BOLT[1], ACT_R["bolt"], "bolt", cs_line("You've got the bolt back", "bar"), None, None)]
+            specs = [(CS_BAR[0], CS_BAR[1], ACT_R["doors"], "bar", cs_line("You're holding the bar up", "bolt"), None, None),
+                     (CS_BOLT[0], CS_BOLT[1], ACT_R["doors"], "bolt", cs_line("You've got the bolt back", "bar"), None, None)]
             specs += [(x, z, ACT_R["hook"], f"hook{i}", hook, None, None) for i, (x, z) in enumerate(L1_LATCHES)]
             specs += [(GATE_PASTURE[0], (GATE_PASTURE[1] + GATE_PASTURE[2]) / 2, at_pasture_gate, "lift", lift, None, None)]
             def cutters(gs):
@@ -2214,20 +2253,24 @@ class Coop:
             def push(gs):
                 if (gs.get("tr") or 0.0) >= L2_TROUGH_OUT:
                     return None
-                if (gs.get("tr") or 0.0) > 0.02 and getattr(self, "_trough_moving", False):
-                    return "It's moving. Keep leaning on it, both of you."
-                return "It won't budge for one cow. It needs both of you leaning on it."
+                if self.trough_moving > 0:
+                    return "It's moving. Keep walking into it, both of you."
+                return "It won't budge for one cow. It needs both of you walking into it."
+            def at_trough(px, pz):
+                return self._at_trough(px, pz, self.trough_at)
             def brace(gs):
                 return "You're the brace. A cow walking into you from the side climbs up onto the loft."
             def steps(gs):
                 laid = len(gs.get("bo") or [])
+                if self._too_high(gs):
+                    return "This one goes on top, and you can't reach. Somebody get up on those two and take it off you."
                 if laid >= L2_NEED:
                     return "The steps are up: hop up them (Space) and over the fence."
                 me = self.my_id()
                 if any(c == me for c in (gs.get("bl") or [])):
                     return None             # the E prompt says it
                 return f"The broken bit of fence: {L2_NEED} bales stacked here make steps over it ({laid}/{L2_NEED})."
-            return [(L2_PUSH[0], L2_PUSH[1], ACT_R["push"], "push", push, None, None),
+            return [(L2_PUSH[0], L2_PUSH[1], at_trough, "push", push, None, None),
                     (L2_BRACE[0], L2_BRACE[1], ACT_R["brace"], "brace", brace, None, None),
                     (L2_STAIR[0] - 1.5, L2_STAIR[1], 2.6, "steps", steps, None, None)]
         if lv == 2:
@@ -2235,7 +2278,7 @@ class Coop:
                 if (gs.get("bo3") or [0, 0])[0]:
                     return None
                 return ("Bracing against the fence. The other cow walks into you and climbs over." if not self.solo else
-                        "Bracing against the fence. Tab to the other cow and walk her into this one: she climbs over.")
+                        "Bracing against the fence. X to the other cow and walk her into this one: she climbs over.")
             def fuse(gs):
                 return "Holding the fuse box. It pops in a moment, and Chuck will hear the bang." if gs.get("fl") \
                     else None
@@ -2355,18 +2398,24 @@ class Coop:
                 e.position = (sx, y0, sz)
                 e.rotation_y = 0
             else:
-                pos = self._pos_of(c)
+                # hanging crosswise from her teeth by its string (on her back it was more in her back than on it)
+                pos = self._mouth_of(c)
                 if pos is not None:
-                    px, py, pz, pyaw = pos
-                    # low on her back, behind her head, lying along her: your own never gets in front of your eyes
-                    r = math.radians(pyaw)
-                    e.scale = 0.62
-                    e.rotation_y = pyaw
-                    e.position = (px - math.sin(r) * 0.75, py + 0.98, pz - math.cos(r) * 0.75)
+                    r = math.radians(pos[3])
+                    e.scale = 0.6
+                    e.rotation_y = pos[3] + 90
+                    e.position = (pos[0] + math.sin(r) * 0.16, pos[1] - 0.6, pos[2] + math.cos(r) * 0.16)
+            e.enabled = c < 0 or c != self.my_id() or g.cam_free
             self._bale_solid(i, solid, yaw if c == -2 else 0.0)
-        # the ghost bales at the broken bit of fence: where the steps go, until they're there
-        for k, gh in enumerate(getattr(self, "bale_ghosts", [])):
-            gh.enabled = k >= len(order)
+        # ... and your own, the way you see anything in your mouth: the top of it, low down
+        mine = any(c == self.my_id() for c in bl) and not g.cam_free
+        if mine and self.bale_fp is None:
+            from .player import at_the_lips
+            self.bale_fp = make_bale()
+            at_the_lips(self.bale_fp, (6, 90, 0), 0.4, 0.12)
+            self.ents.append(self.bale_fp)
+        if self.bale_fp is not None:
+            self.bale_fp.enabled = mine
         self.last_bales = list(bl)
 
     def _bale_solid(self, i, at, yaw):
@@ -2421,18 +2470,11 @@ class Coop:
         bp = gs.get("bp") or []
         if any(c == me for c in bl):
             order = gs.get("bo") or []
+            if self._too_high(gs):
+                return ("high",)
             if len(order) < L2_NEED and math.hypot(p.x - L2_STAIR[0], p.z - L2_STAIR[1]) < 2.6:
                 return ("down", p.x, p.z, p.yaw, True)
-            r = math.radians(p.yaw)
-            fx, fz = math.sin(r), math.cos(r)
-            spot = (p.x, p.z)
-            for d in (1.6, 1.25, 0.9):
-                x, z = p.x + fx * d, p.z + fz * d
-                hit = g.phys.raycast((p.x, 0.5, p.z), (x, 0.5, z), sight_only=False)
-                if hit is None and not g.phys.blocked_at(x, z, 0.5, y=0.1, h=0.7):
-                    spot = (x, z)
-                    break
-            return ("down", spot[0], spot[1], p.yaw, False)
+            return ("down", *self.share.in_front(), p.yaw, False)
         if p.y > 1.0:
             return None
         for i, c in enumerate(bl):
@@ -2440,28 +2482,62 @@ class Coop:
                 return ("up",)
         return None
 
+    @staticmethod
+    def _at_trough(x, z, tr):
+        """Whether a cow there is shoving it: she's up against it, or was till it moved off a bit."""
+        return math.hypot(x - (L2_PUSH[0] + tr * 0.5), z - L2_PUSH[1]) < ACT_R["push"] + tr * 0.25
+
+    def _too_high(self, gs):
+        """Level 2: you've got the last bale at the steps, and there's nobody up there to hand it to."""
+        me, p = self.my_id(), self.g.player
+        return (len(gs.get("bo") or []) == L2_NEED - 1 and any(c == me for c in gs.get("bl") or []) and
+                math.hypot(p.x - L2_STAIR[0], p.z - L2_STAIR[1]) < 2.6 and bool(self.remotes) and
+                not any(self._up_top(r.x, r.y, r.z) for r in self.remotes.values()))
+
+    @staticmethod
+    def _up_top(x, y, z):
+        """Whether a cow there is up on the first two bales, where she can take the last."""
+        return y > 0.5 and math.hypot(x - L2_STAIR[0], z - L2_STAIR[1]) < 2.6
+
     def _show_trough(self, dt, gs):
         """Level 2's trough, where the host says it's got to: it scrapes while it moves, and once it's out the
         bottom wire's gone with it and the gap is open."""
         g = self.g
-        tr = float(gs.get("tr", 0.0) or 0.0)
+        said = float(gs.get("tr", 0.0) or 0.0)
+        # whether it's moving, over the last half second: the host's word for where it is comes in centimetres, a few times a
+        # second, so frame by frame it moves and it doesn't (the line under the crosshair flickered between the two)
+        if said > self.last_tr + 1e-3:
+            self.trough_moving = 0.5
+        self.trough_moving -= dt
+        self.trough_at += (said - self.trough_at) * min(1.0, dt * 12.0)
+        if abs(said - self.trough_at) < 0.004 or said == 0.0:
+            self.trough_at = said
+        tr = self.trough_at
         tx, tz = L2_TROUGH
         self.trough.x = tx + tr
         self.trough.rotation_y = min(tr, L2_TROUGH_OUT) * 2.5       # it skews a little as it goes (its box doesn't)
         c = self.trough_col
         c.x0, c.x1 = tx + tr - 0.4, tx + tr + 0.4
+        w = g.world
+        if not self.wires_off:
+            if tr >= L2_TROUGH_SNAP:
+                self.wires_off = True
+                w.colliders["moohole"].enabled = False
+                w.set_moohole_wire("down")
+                g.audio.play("metal_clang", vol=0.6, pitch=1.9, pos=(-18.0, 0.8, tz), rng=40)
+                g.audio.play("boing", vol=0.4, pitch=1.7, pos=(-18.0, 0.8, tz), rng=30)
+            elif abs(tr - getattr(self, "wire_tr", -1.0)) > 0.01:
+                self.wire_tr = tr
+                w.set_moohole_wire("post", at=tx + tr)
         self.scrape_t -= dt
-        if tr > self.last_tr + 1e-3 and self.scrape_t <= 0:
+        if said > self.last_tr + 1e-3 and self.scrape_t <= 0:
             self.scrape_t = 0.45
             g.audio.play("metal_clang", vol=0.45, pitch=random.uniform(0.42, 0.5), pos=(tx + tr, 0.4, tz), rng=30)
             g.audio.play("door_creak", vol=0.3, pitch=0.55, pos=(tx + tr, 0.4, tz), rng=30)
-        self._trough_moving = tr > self.last_tr + 1e-4
-        self.last_tr = tr
-        if tr >= L2_TROUGH_OUT and not self.trough_out:
+        self.last_tr = said
+        if tr >= L2_TROUGH_OUT - 0.01 and not self.trough_out:
             self.trough_out = True
-            w = g.world
-            w.colliders["moohole"].enabled = False
-            w.set_moohole_wire("down")
+            c.y1 = 0.7
             g.audio.play("metal_clang", vol=0.8, pitch=0.6, pos=(tx + tr, 0.4, tz), rng=40)
             g.ui.toast("The trough's out. Through the gap, then the barn.")
 
@@ -2517,6 +2593,50 @@ class Coop:
             b.rotation = (0, 0, 0)
 
     # ---------------------------------------------------------------- the herd, in the background
+    def _way_up(self, start):
+        """Up into the loft off another cow's back: [(seconds, x, y, z, yaw, how much of a jump it is)], from where she is."""
+        bx, bz = L2_BRACE
+        for pid, r in self.remotes.items():         # (wherever the one she's climbing on really is)
+            if pid != self.my_id() and math.hypot(r.x - bx, r.z - bz) < 2.0 and math.hypot(r.x - start[0], r.z - start[2]) > 0.4:
+                bx, bz = r.x, r.z
+        x, y, z = L2_LIFT_TO
+        yaw = start[3] + ang_diff(0.0, start[3])    # (round to face the loft the short way)
+        return [(0.0, *start[:3], start[3], 0.0), (0.5, bx, 1.42, bz, yaw, 0.55), (0.35, bx, 1.5, bz, yaw, -0.12),
+                (0.75, x, y, z - 1.0, yaw, 0.95)]
+
+    def _climbing(self, dt):
+        """Anyone on her way up: a jump onto the other one's back, a moment to get her feet, and a scramble over the edge (she
+        used to just turn up in the loft)."""
+        g = self.g
+        for pid in list(self.climbs):
+            way, t, said = self.climbs[pid]
+            was = t
+            t += dt
+            self.climbs[pid][1] = t
+            a = 0.0
+            for (_, x0, y0, z0, w0, _j), (secs, x1, y1, z1, w1, jump) in zip(way, way[1:]):
+                if was <= a < t and jump > 0:
+                    g.audio.play("boing", vol=0.5, pitch=1.0 if a == 0.0 else 0.85)
+                if t < a + secs:
+                    k = (t - a) / secs
+                    e = k * k * (3 - 2 * k)
+                    at = (x0 + (x1 - x0) * e, y0 + (y1 - y0) * e + jump * 4 * k * (1 - k), z0 + (z1 - z0) * e)
+                    yaw = w0 + (w1 - w0) * e
+                    break
+                a += secs
+            else:
+                at, yaw = way[-1][1:4], way[-1][4]
+                del self.climbs[pid]
+                g.audio.play("thump", vol=0.5)
+                g.ui.toast(said)
+            if pid == self.my_id():
+                pitch = g.player.pitch
+                g.player.teleport(*at, yaw)
+                g.player.pitch = pitch
+                g.player.frozen = pid in self.climbs
+            elif self.solo:
+                self.core.other.update({"x": at[0], "y": at[1], "z": at[2], "yaw": yaw % 360})
+
     def _herd_place(self, lv):
         """The story's herd, back as scenery: grazing in the pasture by day and lying in their stalls at night. They stand where no
         plan of yours needs the ground (clear of the plates, doors, gates, the trough and the ways between them),
@@ -2659,17 +2779,46 @@ class Coop:
         self.hint_sg = gs.get("sg", 0)
 
     def _nose_in(self, r, dt):
-        """The last level: a cow's nose reaches further than the room she takes up, so one standing up against the
-        plant's wall had hers out through it. In there she's drawn back from a wall by
-        as much as would have gone through it."""
-        from .world import PROC
+        """A cow's nose reaches further than the room she takes up, so one standing up against a wall, or a shut door, had
+        hers out through it (from inside the tool shed: a cow's head, mounted on the door). She's drawn back from it by as
+        much as would have gone through, or as far as there's room for behind her."""
         s, c = math.sin(math.radians(r.yaw)), math.cos(math.radians(r.yaw))
-        back = 0.0
-        if PROC[0] < r.x < PROC[1] and PROC[2] < r.z < PROC[3]:
-            t = self.g.phys.raycast((r.x, 1.1, r.z), (r.x + s * NOSE, 1.1, r.z + c * NOSE))
-            back = 0.0 if t is None else NOSE * (1.0 - t)
+        y, wall = r.y + 1.1, self.g.phys.raycast
+        t = wall((r.x, y, r.z), (r.x + s * NOSE, y, r.z + c * NOSE), walls=True)
+        back = 0.0 if t is None else NOSE * (1.0 - t)
+        if back > 0.0:
+            far = RUMP + back
+            t = wall((r.x, y, r.z), (r.x - s * far, y, r.z - c * far), walls=True)
+            if t is not None:
+                back = max(0.0, far * t - RUMP)
         r.back += (back - r.back) * min(1.0, dt * 12)
         r.model.setPos(r.x - s * r.back, r.y, r.z - c * r.back)
+
+    def _in_the_swing(self, door, side):
+        """Whether any cow's standing where this door swings: side 1 is the way it opens by itself, -1 the other. (For a
+        door in an east or west wall: the tool shed's.)"""
+        hx, hz = door.hinge
+        cows = [(r.x, r.z, r.yaw) for r in self.remotes.values()] + [(self.g.player.x, self.g.player.z, self.g.player.yaw)]
+        for x, z, yaw in cows:
+            s, c = math.sin(math.radians(yaw)), math.cos(math.radians(yaw))
+            for d in (-RUMP, -0.4, 0.4, 1.1, NOSE):
+                px, pz = x + s * d - hx, z + c * d - hz
+                if px * side > -0.25 and pz * door.sign > -0.5 and math.hypot(px, pz) < door.length + 0.25:
+                    return True
+        return False
+
+    def _swing_clear(self, door, want):
+        """Open or shut a door the level works, but never through a cow: it opens inwards if there's one waiting outside, and
+        it doesn't shut on one. True if it's just gone."""
+        if want == door.is_open:
+            return False
+        if want:
+            door.set_open(True, direction=-1 if self._in_the_swing(door, 1) and not self._in_the_swing(door, -1) else 1)
+        elif self._in_the_swing(door, 1 if door.target > 0 else -1):
+            return False
+        else:
+            door.set_open(False)
+        return True
 
     def _near_friend(self):
         f = self.friend
@@ -2809,8 +2958,9 @@ class Coop:
                 out = [(x, 0, z, 1.5, "Gate hook") for x, z in L1_LATCHES]
             elif sg == 2:
                 ca = gs.get("ca", list(L1_CUTTERS))
+                hung = math.hypot(ca[0] - L1_CUTTERS[0], ca[1] - L1_CUTTERS[1]) < 0.01      # (or where a cow dropped them)
                 out = [(L1_SHED_PLATE[0], 0, L1_SHED_PLATE[1], 1.1, "Hold the door"),
-                       (ca[0] + (0.4 if abs(ca[0] - L1_CUTTERS[0]) < 0.01 else 0.0), 0, ca[1], 0.9, "E: take the cutters")]
+                       (*L1_SHED_WAY_IN, 0.9, "In here for the cutters") if hung else (ca[0], 0, ca[1], 0.9, "E: take the cutters")]
             elif sg == 3:
                 out = [(L1_CUT[0], 0, L1_CUT[1], 1.4, "Cut here"),
                        (L1_BREAKER[0], 0, L1_BREAKER[1] + 1.4, 1.1, "Stand on the breaker button")]
@@ -2818,7 +2968,7 @@ class Coop:
                 out = [(L1_CUT[0], 0, L1_CUT[1], 1.4, "Out through the hole")]
         elif lv == 1:
             if sg == 0:
-                out = [(L2_PUSH[0], 0, L2_PUSH[1] - 0.85, 0.8, "Shove"), (L2_PUSH[0], 0, L2_PUSH[1] + 0.85, 0.8, "Shove")]
+                out = [(L2_PUSH[0], 0, L2_PUSH[1] - 0.85, 0.8, "Shove the trough"), (L2_PUSH[0], 0, L2_PUSH[1] + 0.85, 0.8, "Shove the trough")]
             elif sg == 1:
                 out = [(L2_BRACE[0], 0, L2_BRACE[1], 1.0, "Brace"), (L2_BRACE[0] + 1.5, 0, L2_BRACE[1], 0.8, "Walk into her")]
             elif sg == 2:
@@ -2833,7 +2983,7 @@ class Coop:
                 bl, bp = gs.get("bl") or [], gs.get("bp") or []
                 out = [(bp[i][0], bp[i][2] if bp[i][2] < 0.5 else 0, bp[i][1], 1.0, "E: pick it up")
                        for i, c in enumerate(bl) if c == -2 and i < len(bp) and bp[i][2] < 0.5]
-                out.append((L2_STAIR[0], 0, L2_STAIR[1], 1.4, "Put it on the steps"))
+                out.append((L2_STAIR[0], 0, L2_STAIR[1], 1.4, "Broken fence"))
             else:
                 out = [(L2_STAIR[0], 0, L2_STAIR[1], 1.4, "Up and over")]
         elif lv == 2:
@@ -2856,18 +3006,14 @@ class Coop:
                 out = [(0.0, 0, GATE_Z - 2.5, 1.5, "Out through the gate")]
         return out
 
-    def _target(self, gs):
-        """Where the step you're on happens, for the marker over it and the arrow at the screen's edge."""
-        sp = self._spots(gs)
-        if not sp:
-            return None
-        if self.level == 1 and gs.get("sg") == 3:
-            me = self.my_id()
-            if any(c == me for c in (gs.get("bl") or [])):
-                return (L2_STAIR[0], 0.0, L2_STAIR[1])
-        p = self.g.player
-        x, y, z = min(sp, key=lambda s: math.hypot(s[0] - p.x, s[2] - p.z))[:3]
-        return (x, y, z)
+    def _goals(self, gs, sp):
+        """Where the step you're on wants you, (x, y, z, name) each, for the marker (Game._where_next): its spots, but not one
+        that somebody else is standing on already, if there's another."""
+        if self.level == 1 and gs.get("sg") == 3 and any(c == self.my_id() for c in gs.get("bl") or []):
+            return [(L2_STAIR[0], 0.0, L2_STAIR[1], "Broken fence")]
+        free = [s for s in sp if not any(math.hypot(r.x - s[0], r.z - s[2]) < s[3] + 0.4 for r in self.remotes.values())]
+        name = lambda s: s[4][3:4].upper() + s[4][4:] if s[4].startswith("E: ") else s[4]       # noqa: E731
+        return [(s[0], s[1], s[2], name(s)) for s in free or sp]
 
     def _show_spots(self, dt, gs, quiet):
         """H's rings for the step you're on (they fade after a while; the one you're standing in is brighter), and
@@ -2910,22 +3056,8 @@ class Coop:
                 pl.ring.enabled = False
             if getattr(pl, "label", None) is not None:
                 pl.label.enabled = False
-        # the marker over the step's spot
-        if getattr(self, "mark", None) is None:
-            self.mark = Entity(model="diamond", color=color.rgba(0.98, 0.78, 0.25, 0.9), shader=unlit_shader,
-                               scale=(0.45, 0.8, 0.45))
-            self.mark.hide(SHADOW_MASK)
-        tgt = self._target(gs) if sp and not quiet and g.controls_enabled() else None
-        if tgt is None:
-            self.mark.enabled = False
-            return
-        d = math.hypot(tgt[0] - p.x, tgt[2] - p.z)
-        self.mark.enabled = d > 8.0
-        if self.mark.enabled:
-            k = max(1.0, d / 14.0)
-            self.mark.scale = (0.45 * k, 0.8 * k, 0.45 * k)
-            self.mark.position = (tgt[0], tgt[1] + 3.0 + 0.6 * k + 0.25 * math.sin(self.t * 2.5), tgt[2])
-            self.mark.rotation_y = self.t * 60
+        # where to go next: the marker the story has, over the step's spots
+        g._where_next([] if quiet else self._goals(gs, sp), self.share.pips())
 
     def _next_box(self):
         g = self.g
@@ -3215,13 +3347,13 @@ class Coop:
         L = LEVELS[self.level] if 0 <= self.level < len(LEVELS) else None
         sub = f"Level {level_no(self.level)}: {L['name']}" if L else "Co-op"
         if not self.solo:
-            sub += "  ·  the game keeps going"
+            sub += "\nThe others can still move, and so can Chuck."
         opts = [("Resume", self.close_menu),
                 ("Settings", lambda: ui.open_settings(self._back_to_menu))]
         if self.host and 0 <= self.level < len(LEVELS) and not self.ending:
             opts.append(("Restart level", self._confirm_restart))      # the host restarts it for everyone
         opts.append(("Leave co-op", self.leave))
-        rows = control_rows(COOP_CONTROLS + (SOLO_CONTROLS if self.solo else []))
+        rows = control_rows(COOP_CONTROLS + (SOLO_CONTROLS if self.solo else FRIEND_CONTROLS))
         ui.open_menu("PAUSED" if self.solo else "MENU", opts, subtitle=sub, name="menu", controls=rows)
         ui._modal_state["back_cb"] = self.close_menu
 
@@ -3252,6 +3384,50 @@ class Coop:
         self.g.ui.close_modal()
         self.g.set_mouse(True)
 
+    def plan(self):
+        """What this level's about, start to finish (LEVELS)."""
+        return LEVELS[self.level]["plan"] if 0 <= self.level < len(LEVELS) else ""
+
+    def level_title(self):
+        return f"{level_no(self.level)}: {LEVELS[self.level]['name']}" if 0 <= self.level < len(LEVELS) else "Co-op"
+
+    def times_caught(self):
+        gs = (self.gs if self.host else self.core.game) or {}
+        return (gs.get("cg") or {}).get(str(self.my_id()), 0)
+
+    def map_markers(self):
+        """The names on Tab's map: the places the plan talks about."""
+        return list(LEVELS[self.level]["places"]) if 0 <= self.level < len(LEVELS) else []
+
+    def on_the_map(self):
+        """The other cows, for Tab's map: (name, x, z, yaw, colour)."""
+        out = []
+        for pid, r in self.remotes.items():
+            name = "Other cow" if self.solo else (self.core.peers().get(pid) or {}).get("name") or f"Cow {pid}"
+            out.append((name, r.x, r.z, r.yaw, color.rgba(*coopshare.COAT_COLORS[pid % len(coopshare.COAT_COLORS)], 1)))
+        return out
+
+    def carrying(self, pid):
+        """Whether the level's given this cow something she could put down (wire cutters, a bale, a lantern)."""
+        gs = (self.gs if self.host else self.core.game) or {}
+        if pid is None or gs.get("ph") != "play":
+            return False
+        if self._own() is not None:
+            return self._own().carries(pid, gs)
+        return self.level == 0 and gs.get("cb", -1) == pid or self.level == 1 and any(c == pid for c in gs.get("bl") or [])
+
+    def put_down_carried(self, pid, p, x, z):
+        """Host: she's put it down there, for whoever wants it."""
+        st = self.st
+        if self.phase != "play":
+            return
+        if self._own(self.gs_level) is not None:
+            self._own(self.gs_level).put_down(pid, x, z)
+        elif self.gs_level == 0 and st["cut_by"] == pid:
+            st["cut_by"], st["cut_at"] = -1, [x, z, 0.0]
+        elif self.gs_level == 1 and pid in st["bales"]:
+            self._bale_request(pid, p, x, z, p.get("yaw", 0.0), steps=False)
+
     def my_id(self):
         if self.solo:
             return self.active
@@ -3277,10 +3453,18 @@ class Coop:
         own = self._own()
         if own is not None and own.key(key, (self.gs if self.host else self.core.game) or {}):
             return
-        if self.solo and key in ("tab", "f", "g"):
+        if self.solo and key in ("x", "f", "n"):
             self._solo_key(key)
             return
-        if key == "m":
+        if key in ("tab", "j"):
+            if 0 <= self.level < len(LEVELS):
+                g.ui.open_journal(g)
+        elif key == "t":
+            if not self.solo:
+                self.share.point()
+        elif key == "g":
+            self.share.put_down()
+        elif key == "m":
             p.moo()
         elif key == "space":
             p.hop()
@@ -3298,6 +3482,8 @@ class Coop:
             act = self._bale_action(gs)
             if act is not None and act[0] == "own":
                 own.ask(act[1])
+            elif act is not None and act[0] == "high":
+                pass                        # (what's under the crosshair says why not)
             elif act is not None:
                 self.bq_n += 1
                 x, z, yaw = (act[1], act[2], act[3]) if act[0] == "down" else (p.x, p.z, p.yaw)
@@ -3314,9 +3500,8 @@ class Coop:
                     g.take_rock()
                 elif t.key.startswith("coopitem_"):
                     self._take_item(t.key)
-                elif t.key.startswith("dropped_"):
-                    g._pickup_dropped(t.key[8:])
-                    g.inv.select_key(t.key[8:])
+                elif t.key.startswith("put_"):
+                    self.share.take(t.key)
                 else:
                     k = self._knockable(t.key[6:])
                     if k is not None:
@@ -3341,7 +3526,7 @@ class Coop:
         if source == "moo":
             self.moo_n += 1
             if self.host:
-                self.chuck.hear(pos, MOO_REACH)
+                self.chuck.hear(pos, MOO_REACH, cow=True)
                 self._cams_hear(pos)
         elif source == "steps":
             pass        # hooves: the run meter below decides when a running cow's bell gives her away
@@ -3365,7 +3550,7 @@ class Coop:
             return
         if source == "glass" and self.host:
             self.glass = (self.glass + [[round(pos[0], 2), round(pos[2], 2)]])[-3:]
-        if self.chuck.hear(pos, radius, linger=NOISE_LINGER[source], react=source):
+        if self.chuck.hear(pos, radius, linger=NOISE_LINGER[source], react=source, piercing=source in PIERCING):
             self._chuck_line(f"{source}_go", pos)
         self._cams_hear(pos)
 
@@ -3397,14 +3582,6 @@ class Coop:
             if self.sweep_snd_t <= 0 and ch.pose == "look":
                 self.sweep_snd_t = 2.1
                 g.audio.play("sweep", vol=0.9, pos=(ch.x, 0.3, ch.z), rng=30)
-        for x, z in (gs.get("pu") or []):
-            for kind in THROWN:
-                it = g.world.items.get(f"dropped_{kind}")
-                if it is not None:
-                    ia = g.ia.get(f"dropped_{kind}")
-                    if ia is not None and math.hypot(ia.pos[0] - x, ia.pos[2] - z) < 3.0:
-                        g.world.remove_item(f"dropped_{kind}")
-                        ia.enabled = False
 
     def _chuck_line(self, key, pos):
         """Chuck says something (host): everyone near enough hears it (gs "cl")."""
@@ -3457,13 +3634,13 @@ class Coop:
                 st["shut"], st["shutting"] = 1, 0
                 self._chuck_line("gate_at", (x, 0.0, z))
             return
-        if what in ("glass", "pickup", "bell", "hen", "kick") or \
+        if what in ("glass", "pickup", "bell", "hen", "kick", "squeak") or \
                 (self._own() is not None and f"{what}_at" in self._own().LINES):
             self._chuck_line(f"{what}_at", (x, 0.0, z))
         if what == "glass":
             ch.sweep_t = NOISE_LINGER["glass"]
-        elif what == "pickup":
-            self.pickups = (self.pickups + [[round(x, 1), round(z, 1), self.t]])[-3:]
+        elif what in ("pickup", "squeak"):
+            self.share.host_near(x, z, 3.0)
 
     # ---------------------------------------------------------------- knock-overs and rocks
     def _knockable(self, key):
@@ -3514,7 +3691,7 @@ class Coop:
         for e in self.glass_ents.values():
             destroy(e)
         self.glass_ents = {}
-        for key in list(self.items) + [f"dropped_{k}" for k in THROWN]:
+        for key in list(self.items):
             g.world.remove_item(key)
             ia = g.ia.get(key)
             if ia is not None:
@@ -3544,7 +3721,7 @@ class Coop:
                 if t <= 0:
                     kind, (x, z) = COOP_ITEMS[int(key.split("_")[1])]
                     # one of each (but eggs): a can that's in someone's mouth or lying where it landed stays gone
-                    if kind in ("egg", "bottle") or not (g.inv.found(kind) or f"dropped_{kind}" in g.world.items):
+                    if kind in ("egg", "bottle") or not (g.inv.found(kind) or self.share.has(kind)):
                         ia = g.ia.get(key)
                         g.world.add_item(key, kind, ia.pos, bob=True, spin=True, glow=0.25)
                         ia.enabled = True
@@ -3581,7 +3758,7 @@ class Coop:
         self.target = None
         if g.controls_enabled() and not self.ending and not self.quiet:
             t = g.ia.find_target(p.eye_pos, p.forward())
-            if t is not None and (t.key.startswith(("rockpile", "coopitem_", "dropped_")) or
+            if t is not None and (t.key.startswith(("rockpile", "coopitem_", "put_")) or
                                   (t.key.startswith("knock_") and not (self._knockable(t.key[6:]) or {"down": 1})["down"])):
                 self.target = t
 
@@ -3602,7 +3779,7 @@ class Coop:
                         "day": COOP_DAY, "moo": self.moo_n, "bq": self.bq, "at": netproto.ms(self.t),
                         "nz": [e[:5] for e in self.nz_out if self.t - e[5] < 3.0],
                         "kn": [e[:2] for e in self.kn_out if self.t - e[2] < 3.0],
-                        **(own.send() if own is not None else {})})
+                        **self.share.send(), **(own.send() if own is not None else {})})
         try:
             core.poll()
         except OSError:
@@ -3638,7 +3815,7 @@ class Coop:
             if r is None:
                 r = self.remotes[pid] = self.RemoteCow(pid, st)
             r.update(dt, st, visible=not (self.ending or self.away))
-            if LEVELS[self.level]["key"] == "truck" and not self.ending:
+            if not (self.ending or self.away):
                 self._nose_in(r, dt)
         if own is not None:
             own.place_others(dt, (self.gs if self.host else core.game) or {})
@@ -3656,11 +3833,13 @@ class Coop:
             if not gs:
                 self.no_host_t += dt
                 g.ui.set_center_text("Joining the host..." if self.no_host_t < 12 else
-                                     "Can't reach the host. Check the address, and that they're hosting.")
+                                     "Can't reach the host. Check the code, and that they're hosting.")
                 if self.no_host_t > 20:
                     self.leave("Couldn't reach the co-op host.")
                 return
             self.no_host_t = 0.0
+        self.share.update(dt, peers, gs, hide=self.ending or self.away or self.quiet)
+        self._climbing(dt)
         self._shoulder(dt, gs)
         self._show(dt, gs)
         self._shop_frame(dt, gs)
@@ -3674,7 +3853,7 @@ class Coop:
         o = self.core.other
         if not o:
             return
-        if key == "tab":
+        if key == "x":
             # you go into the other cow; this one stays exactly where it is, doing what it was doing
             # ...crouched or standing, as you left her: a cow you crouched in the long grass stays down when you
             # swap out, and the one you swap into is however you left her
@@ -3704,7 +3883,7 @@ class Coop:
                 self.follow = True
                 self.trail = [(o["x"], o["y"], o["z"]), (p.x, p.y, p.z)]
                 g.ui.toast("Your other cow follows you. F again to make it stay.")
-        elif key == "g":
+        elif key == "n":
             o["moo"] = o.get("moo", 0) + 1
             g.audio.play("moo", vol=0.7, pos=(o["x"], 1.4, o["z"]), rng=40)
             g.ui.toast("Your other cow moos.")
@@ -3797,11 +3976,10 @@ class Coop:
         if lv == 1:
             bu = gs.get("bu", [0, -1])
             if bu[0] > self.solo_lift and bu[1] == oid:
-                x, y, z = L2_LIFT_TO
-                o.update({"x": x, "y": y, "z": z})
+                self.climbs[oid] = [self._way_up((o["x"], o["y"], o["z"], o.get("yaw", 0.0))), 0.0,
+                                    "Your other cow's up in the loft. X to go up there as her."]
                 self.follow = False
                 self.trail = []
-                self.g.ui.toast("Your other cow's up in the loft. Tab to go up there as it.")
             self.solo_lift = bu[0]
         if lv == 2:
             n3, who = (gs.get("bo3") or [0, -1])[:2]
@@ -3810,7 +3988,7 @@ class Coop:
                 o.update({"x": x, "y": 0.0, "z": z, "yaw": 90.0})
                 self.follow = False
                 self.trail = []
-                self.g.ui.toast("Your other cow's over the fence. Tab to her and lift the bar off the gate.")
+                self.g.ui.toast("Your other cow's over the fence. X to her and lift the bar off the gate.")
             self.solo_boost = n3
         if self._own(lv) is not None:
             self._own(lv).solo_after(gs)
@@ -3831,18 +4009,18 @@ class Coop:
             if self.gallop_t[pid] <= 0:
                 self.gallop_t[pid] = 0.7
                 reach = RUN_REACH[lv] * min(1.0, 0.45 + (t - RUN_RING) / 5.0)
-                self.chuck.hear((p["x"], 0.0, p["z"]), reach, linger=6.0)
+                self.chuck.hear((p["x"], 0.0, p["z"]), reach, linger=6.0, cow=True)
 
     def _players(self, peers):
         g = self.g
         p = g.player
         out = {self.my_id(): {"x": p.x, "y": p.y, "z": p.z, "crouch": p.crouching, "gallop": p.galloping,
-                              "spd": p.speed, "yaw": p.yaw, "bq": self.bq}}
+                              "spd": p.speed, "yaw": p.yaw, "bq": self.bq, "iq": self.share.send().get("iq")}}
         for pid, st in peers.items():
             if "x" in st:
                 out[pid] = {"x": st["x"], "y": st.get("y", 0.0), "z": st["z"], "crouch": st.get("crouch", False),
                             "gallop": st.get("gallop", False), "spd": st.get("spd", 0.0), "yaw": st.get("yaw", 0.0),
-                            "bq": st.get("bq")}
+                            "bq": st.get("bq"), "iq": st.get("iq")}
         return out
 
     def _set_phase(self, ph):
@@ -3923,8 +4101,8 @@ class Coop:
     def _level1(self, dt, players, n, need):
         st = self.st
         play = self.phase == "play"
-        # the cowshed's doors: one cow lifts the bar at the west end while the other slides the bolt at the east end
-        cocc = [[pid for pid, p in players.items() if self._near(p, xz, ACT_R['bar'])] for xz in (CS_BAR, CS_BOLT)]
+        # the cowshed's doors: one cow lifts the bar while the other slides the bolt
+        cocc = [[pid for pid, p in players.items() if self._near(p, xz, ACT_R['doors'])] for xz in (CS_BAR, CS_BOLT)]
         st["cp"] = [int(bool(cocc[0])), int(bool(cocc[1]))]
         if not st["cs"] and play:
             both_cs = any(a != b for a in cocc[0] for b in cocc[1]) or (need < 2 and cocc[0] and cocc[1])
@@ -4008,22 +4186,24 @@ class Coop:
         out = sum(1 for p in players.values() if p["z"] < L1_OUT_Z)
         got = st["got"]
         st["plate"] = st["plate"] + [int(on_brk)]
-        # (short: the how-to is H's and Moocrates' job; compass words only for the way out, as Ethan asked)
-        steps = [("Cowshed doors: bar and bolt, together", bool(st["cs"])),
-                 ("Pasture gate: both hooks at once", bool(st["gate"])),
-                 ("Wire cutters: from the little tool shed", bool(got)),
-                 (f"Cut the south fence, red ribbon ({int(st['cut'])}/{int(L1_CUT_SECS)} s)",
-                  bool(st["cut_done"])),
-                 (f"Everyone out through the hole ({out}/{n})", False)]
+        # (what, and where: then how, after the colon, which goes once it's done)
+        steps = [("Open the cowshed doors: one of you lifts the bar while the other slides the bolt", bool(st["cs"])),
+                 ("Open the pasture gate, on the east side: it's got a hook at each end, so one cow leans on each", bool(st["gate"])),
+                 ("Get the wire cutters from the little tool shed, just northeast of the gate: one of you holds its door open and "
+                  "the other goes in", bool(got)),
+                 (f"Cut through the south fence at the red ribbon ({int(st['cut'])}/{int(L1_CUT_SECS)} s): one of you stands on "
+                  "the breaker in the middle of the yard while the other cuts", bool(st["cut_done"])),
+                 (f"Everyone out through the hole in the south fence ({out}/{n})", False)]
         notes, stage = {}, None
         if got and not st["cut_done"]:
-            notes[3] = ["Power off: stay on the breaker" if not st["live"] else
-                        "Power on: someone stands on the breaker"]
+            notes[3] = ["The power's off. Stay on the breaker" if not st["live"] else "The power's on"]
+            if st["cut_by"] == -1:
+                notes[3].append("Nobody's carrying the wire cutters")
         # Chuck shut the gate behind you and someone's still in the pasture: that's the step again, one cow's enough
         shut_in = st["gate"] and st["shut"] and any(PASTURE[0] < p["x"] < PASTURE[1] and PASTURE[2] < p["z"] < PASTURE[3]
                                                     for p in players.values())
         if shut_in and st["cs"]:
-            steps.insert(2, ("Chuck shut the pasture gate: lean on it", False))
+            steps.insert(2, ("Chuck's shut the pasture gate again: lean on it and it opens. One cow's enough now", False))
             notes = {k + 1 if k >= 2 else k: v for k, v in notes.items()}
             stage = 1
         ob = self._objective("out through the south fence", steps, notes, stage=stage)
@@ -4034,7 +4214,7 @@ class Coop:
         play = self.phase == "play"
         # out of the pasture first: two cows shove the trough out of the gap under the sagging wire
         if st["tr"] < L2_TROUGH_OUT:
-            on = [pid for pid, p in players.items() if self._near(p, L2_PUSH, ACT_R['push']) and p.get("y", 0.0) < 1.0]
+            on = [pid for pid, p in players.items() if self._at_trough(p["x"], p["z"], st["tr"]) and p.get("y", 0.0) < 1.0]
             st["tr_on"] = len(on)
             if play and (len(on) >= 2 or (need < 2 and on)):
                 st["tr"] = min(L2_TROUGH_OUT, st["tr"] + L2_PUSH_SPEED * dt)
@@ -4070,6 +4250,7 @@ class Coop:
                 st["lift_pid"], st["lift_t"] = cand, 0.0
             if st["lift_t"] > 1.0:
                 st["lift"] += 1
+                st["lift_who"] = cand
                 st["lift_pid"], st["lift_t"] = -1, 0.0
                 up.append(cand)
         else:
@@ -4102,18 +4283,19 @@ class Coop:
         out = sum(1 for p in players.values() if p["x"] > L2_OUT_X)
         usable = sum(1 for c in bl if c not in (-1, -4))
         about = any(c >= 0 or c == -2 for c in bl)          # one being carried, or lying about to be picked up
-        pushing = st["tr_on"] == 1 and need >= 2 and st["tr"] < L2_TROUGH_OUT
-        steps = [("Shove the trough out of the fence gap", st["tr"] >= L2_TROUGH_OUT),
-                 ("Into the hayloft: one braces, one climbs", bool(st["lift"])),
-                 (f"Push bales off the loft ({min(usable, L2_NEED)}/{L2_NEED}, one spare)",
-                  usable >= L2_NEED or laid >= L2_NEED),
-                 (f"Carry bales to the broken fence ({laid}/{L2_NEED})", laid >= L2_NEED),
-                 (f"Up the steps and over, everyone ({out}/{n})", False)]
+        steps = [("Shove the old trough out of the gap in the fence, in the southeast corner of the pasture: it takes both of you",
+                  st["tr"] >= L2_TROUGH_OUT),
+                 ("Get up into the hayloft, in the barn, northeast across the yard: one of you braces under it and the other goes "
+                  "up on her back", bool(st["lift"])),
+                 (f"Push the bales off the loft where the railing's missing ({min(usable, L2_NEED)}/{L2_NEED}): walk into them from "
+                  "behind. There are four, so there's one to spare", usable >= L2_NEED or laid >= L2_NEED),
+                 (f"Carry the bales to the broken fence, due east past the silo ({laid}/{L2_NEED}): " +
+                  ("the last one goes on top, so one of you gets up there and the other hands it to her" if laid == L2_NEED - 1 and need > 1
+                   else "Chuck takes away any he finds lying about"), laid >= L2_NEED),
+                 (f"Everyone up the bales and over the east fence ({out}/{n})", False)]
         notes = {}
-        if pushing:
-            notes[0] = ["It takes both of you"]
         if st["lost"] and laid < L2_NEED:          # (once the steps are built, the warning is old news)
-            notes[3] = [f"Chuck took {st['lost']}: one more and you start over"]
+            notes[3] = ["Chuck's taken one. If he gets another you'll have to start again"]
         stage = 3 if (about and laid < L2_NEED and st["lift"]) else None
         ob = self._objective("over the broken fence, east past the silo", steps, notes, stage=stage,
                              also={3} if usable or laid else set())
@@ -4236,7 +4418,7 @@ class Coop:
                 st["fall"][j] = L2_FALL
                 bp[j] = [x, L2_LAND_Z, y, 0.0]
 
-    def _bale_request(self, pid, p, x, z, yaw):
+    def _bale_request(self, pid, p, x, z, yaw, steps=True):
         """E from a cow: put down the bale she's carrying at (x, z) (her pick of the spot in front of her, on the
         steps if that's at the broken bit of fence), or pick up the nearest bale lying on the ground."""
         st = self.st
@@ -4246,7 +4428,11 @@ class Coop:
             i = mine[0]
             if math.hypot(x - p["x"], z - p["z"]) > 2.5:
                 x, z = p["x"], p["z"]
-            if len(st["order"]) < L2_NEED and (self._near(p, L2_STAIR, 2.6) or math.hypot(x - L2_STAIR[0], z - L2_STAIR[1]) < 2.4):
+            if steps and len(st["order"]) < L2_NEED and \
+                    (self._near(p, L2_STAIR, 2.6) or math.hypot(x - L2_STAIR[0], z - L2_STAIR[1]) < 2.4):
+                others = [q for k, q in self._last_players.items() if k != pid]
+                if len(st["order"]) == L2_NEED - 1 and others and not any(self._up_top(q["x"], q.get("y", 0.0), q["z"]) for q in others):
+                    return                      # the last one goes on top, and nobody's up there to take it
                 bl[i] = -3
                 st["order"].append(i)
                 return
@@ -4370,14 +4556,17 @@ class Coop:
                     st["out"].append(pid)
         outn = sum(1 for pid in players if pid in st["out"])
         gate_ok = bool(st["gate"]) or outn >= n
-        lever = (f"The main gate's open for {int(st['open_t'])} s: go!" if st["gate"] else
-                 f"Hold the lever by the yard light ({min(int(st['lever_t']), int(L3_LEVER_SECS))}/"
-                 f"{int(L3_LEVER_SECS)} s)")
+        lever = (f"The main gate's open for {int(st['open_t'])} s. Go!" if st["gate"] else
+                 f"Open the main gate ({min(int(st['lever_t']), int(L3_LEVER_SECS))}/{int(L3_LEVER_SECS)} s): hold the lever by the "
+                 "yard light, just east of it. It shuts itself again, so have somebody ready")
         over = len(players) - len(inside)
-        steps = [("Over the fence by the water butt", bool(st["boost"]) or bool(st["bar"]) or over > 0),
-                 ("Lift the gate's bar from outside (E)", bool(out_of_pen)),
-                 ("Plank over the cattle grid (by the hay stack)", bool(st["laid"])),
-                 ("Cut the power: the farmhouse fuse box", not st["flood"]),
+        steps = [("Get one of you over the pasture's east fence, by the water butt: the other braces against it and she goes up "
+                  "on her back", bool(st["boost"]) or bool(st["bar"]) or over > 0),
+                 ("Let the other one out: the bar on the pasture gate lifts off from the yard side (E)", bool(out_of_pen)),
+                 ("Lay the plank over the cattle grid at the main gate, up north: it's by the hay stack, west of the gate, and it "
+                  "takes two to carry", bool(st["laid"])),
+                 ("Put the yard light out: hold down the fuse box on the west wall of the farmhouse, up in the northeast. He'll "
+                  "hear it go", not st["flood"]),
                  (lever, gate_ok),
                  (f"Everyone out through the main gate ({outn}/{n})", False)]
         ob = self._objective("out the main gate, north", steps,
@@ -4464,16 +4653,16 @@ class Coop:
             if ch.sweep_t <= 0 or ch.mode != "look":
                 ch.sweep_t = 0.0
                 self.glass = [gp for gp in self.glass if math.hypot(gp[0] - ch.x, gp[1] - ch.z) > 3.5]
-        self.pickups = [pu for pu in self.pickups if len(pu) < 3 or self.t - pu[2] < 3.0]
+        self.share.host(players)
         # the others' rocks, knock-overs and hens: Chuck hears them where they happened
         for pid, st in peers.items():
             seen = self.nz_seen.get(pid, 0)
             for seq, x, z, r, kind in st.get("nz", []):
                 if seq > seen:
                     self.nz_seen[pid] = max(self.nz_seen.get(pid, 0), seq)
-                    if kind == "thrown":
-                        g = self.g
-                        g.audio.play("rock_land", vol=1.0, pos=(x, 0.3, z), rng=45)
+                    snd = {"thrown": ("rock_land", 45), "squeak": ("squawk", 90)}.get(kind)
+                    if snd is not None:
+                        self.g.audio.play(snd[0], vol=1.0, pos=(x, 0.3, z), rng=snd[1])
                     self._distract((x, 0.0, z), r, kind)
             seen = self.kn_seen.get(pid, 0)
             for seq, key in st.get("kn", []):
@@ -4486,7 +4675,7 @@ class Coop:
         for pid, st in peers.items():
             m = st.get("moo", 0)
             if pid in self.moo_seen and m > self.moo_seen[pid] and "x" in st:
-                self.chuck.hear((st["x"], 0.0, st["z"]), MOO_REACH)
+                self.chuck.hear((st["x"], 0.0, st["z"]), MOO_REACH, cow=True)
                 self._cams_hear((st["x"], 0.0, st["z"]))
             self.moo_seen[pid] = m
         self._run_noise(dt, players, lv)
@@ -4528,7 +4717,7 @@ class Coop:
                 self.chuck.set_on(False)
                 self._set_phase("clear")
         if self.phase == "wait":
-            ob = self._lobby_lines()
+            ob = []
         gs = {
             "lv": lv, "ph": self.phase, "pn": self.pn,
             "tm": int(self.lt), "tt": int(self.total_t), "n": n,
@@ -4540,7 +4729,7 @@ class Coop:
             "ob": ob,
             "rs": self.resets, "rn": self.retry_note,
             "kd": [k["key"] for k in self.g.knockables if k["down"]][:8],
-            "gl": self.glass, "cl": self.cl, "pu": [pu[:2] for pu in self.pickups],
+            "gl": self.glass, "cl": self.cl, **self.share.host_block(),
             "cm": [[round(s["y"], 1), 4 if s.get("off") else (2 if s["al"] > 0 else
                                                            (1 if s["seen"] > 0.05 else (3 if s["tt"] > 0 else 0)))]
                    for s in st.get("cams", [])],
@@ -4550,7 +4739,7 @@ class Coop:
                        "cd": st["cut_done"], "sn": st["snips"], "lv1": [st["live"], st["zaps"]],
                        "hc": [st["hens"], int(st["hens_t"] > 0)], "co": st["cs"], "cp": list(st["cp"])})
         elif lv == 1:
-            gs.update({"tr": round(st["tr"], 2), "bu": [st["lift"], st["up"][-1] if st["up"] else -1], "bl": list(st["bales"]),
+            gs.update({"tr": round(st["tr"], 2), "bu": [st["lift"], st.get("lift_who", -1)], "bl": list(st["bales"]),
                        "bp": [[round(v, 2) for v in b] for b in st["bp"]],
                        "bo": list(st["order"]), "bx": st["lost"], "lk": st["look"]})
         elif lv == 2:
@@ -4745,12 +4934,13 @@ class Coop:
         bale = self._bale_action(gs) if not self.quiet else None
         if self.quiet or g.ui.modal is not None:
             g.ui.set_prompt(None)           # (nothing to press E on behind the shop or the menu)
-        elif bale is not None:
+        elif bale is not None and bale[0] != "high":
             g.ui.set_prompt(bale[2] if bale[0] == "own" else
                             "[E] Take the wire cutters" if bale[0] == "cutters" else
                             "[E] Lift the bar off the gate" if bale[0] == "bar" else
                             "[E] Pick up the hay bale" if bale[0] == "up" else
-                            ("[E] Put the bale on the steps" if bale[4] else "[E] Put the bale down"))
+                            ("[E] Put the bale down" if not bale[4] else "[E] Hand the bale up to her"
+                             if self.remotes and len(gs.get("bo") or []) == L2_NEED - 1 else "[E] Put the bale on the steps"))
         elif self._near_shop():
             g.ui.set_prompt(f"[E] Buy from {self.shop_cow.name}")
         elif near:
@@ -4760,7 +4950,7 @@ class Coop:
         elif t is not None:
             if t.key.startswith("rockpile"):
                 g.ui.set_prompt("[E] Take a rock")
-            elif t.key.startswith(("coopitem_", "dropped_")):
+            elif t.key.startswith(("coopitem_", "put_")):
                 g.ui.set_prompt(f"[E] Pick up the {t.name.lower()}")
             else:
                 g.ui.set_prompt(f"[E] Knock over the {t.name.lower()}")
@@ -4835,9 +5025,9 @@ class Coop:
             for i in (0, 1):
                 if cp[i] != self.last_cp[i] and not co:
                     if i == 0:
-                        g.audio.play("door_creak" if cp[i] else "thump", vol=0.5, pitch=1.5, pos=(-55.5, 1.5, -12), rng=25)
+                        g.audio.play("door_creak" if cp[i] else "thump", vol=0.5, pitch=1.5, pos=(-53.6, 1.5, -12), rng=25)
                     else:
-                        g.audio.play("metal_clang", vol=0.35, pitch=1.6 if cp[i] else 1.3, pos=(-47, 1, -12), rng=25)
+                        g.audio.play("metal_clang", vol=0.35, pitch=1.6 if cp[i] else 1.3, pos=(-51.5, 1, -12), rng=25)
             self.last_cp = list(cp)
             # held up while a cow leans on it; once the doors go, it's dropped on the floor inside
             by = 0.12 if co else (2.15 if cp[0] else 1.5)
@@ -4890,9 +5080,7 @@ class Coop:
                 g.audio.play("metal_clang", vol=0.9, pitch=0.8, pos=(-19.0, 1.2, -35.0), rng=50)
                 if gs.get("sg", 0) > 0:
                     g.ui.toast("Chuck shut the pasture gate. One cow at the gate can lift it again.")
-            sd = w.doors["shed_door"]
-            if bool(gs.get("dr")) != sd.is_open:
-                sd.set_open(bool(gs.get("dr")))
+            if self._swing_clear(w.doors["shed_door"], bool(gs.get("dr"))):
                 g.audio.play("door_creak" if gs.get("dr") else "door_close", vol=0.7, pos=(-4.0, 1.2, -22.0), rng=30)
             cb = gs.get("cb", -1)
             # (the cutters are light: they don't slow you down)
@@ -4966,9 +5154,8 @@ class Coop:
             bu = gs.get("bu", [0, -1])
             if bu[0] != self.last_lift:
                 if bu[0] > self.last_lift and bu[1] == me:
-                    g.player.teleport(*L2_LIFT_TO, 0.0)
-                    g.audio.play("boing", vol=0.6)
-                    g.ui.toast("Up you go! Walk into the bales to shove them off.")
+                    p = g.player
+                    self.climbs[me] = [self._way_up((p.x, p.y, p.z, p.yaw)), 0.0, "You're up. Walk into the bales to shove them off."]
                 self.last_lift = bu[0]
             bl = gs.get("bl", [])
             order = gs.get("bo", [])
@@ -5038,7 +5225,6 @@ class Coop:
         self.carry_mul = 0.6 if carrying_me or (own is not None and own.slow(gs)) else 1.0
         self._show_cams(dt, gs.get("cm", []))
         # HUD
-        g.ui.set_compass_heading(camera.world_rotation_y)       # the dial turns with the camera
         L = LEVELS[lv]
         tm = gs.get("tm", 0)
         # (the title font has no middle dot on some systems: it drew as a box between "Co-op" and the name)
@@ -5049,20 +5235,16 @@ class Coop:
                 lines.append((row[0], None if d is None or d == -1 else bool(d)))
         goal = next((t[6:] for t, d in lines if d is None and t.startswith("Goal: ")), "")
         g.ui.set_day(L["name"], f"Level {level_no(lv)}" + (f": {goal}" if goal else ""))
-        # the level's name and what it's all for, as it starts and while a hint's up; after that, just what to do now
-        full = ph != "play" or tm < HUD_FULL or self.rings_t > RINGS_SECS - HUD_FULL
-        if (lines, full) != getattr(self, "_lines", None):
-            self._lines = lines, full
+        if (lv, lines) != getattr(self, "_lines", None):
+            self._lines = (lv, lines)
             g.objectives = [{"key": f"c{i}", "text": t, "done": d} for i, (t, d) in enumerate(lines)]
-            g.ui.slim_header(not full)
-            g.ui.set_objectives(lines)
-        if ph == "wait":
-            code = self.join_code() if self.host and not self.solo else ""
-            g.ui.set_center_text((f"Waiting for another cow...\nJoin code: {code}" if code else
-                                  "Waiting for another cow...") if self.host else "Waiting for the host to start...",
-                                 0.9)
-        else:
-            g.ui.set_center_text("")
+            g.ui.set_objectives(lines, self.plan() if lines else "")
+        if own is None:         # (the levels with a file of their own see to the corner themselves)
+            hint = SOLO_HINT if self.solo else COOP_HINT
+            g.ui.set_keys_hint(CARRY_HINT + hint if self.carrying(me) else hint)
+        lobby = ph == "wait" and self.host and not self.solo
+        g.ui.set_lobby("Waiting for another cow", *self._lobby_lines()) if lobby else g.ui.set_lobby()
+        g.ui.set_center_text("Waiting for the host to start..." if ph == "wait" and not lobby else "", 0.9)
 
     def _intro_card(self, big, small):
         """A level's title, the way single player opens a day (Story._run_day): the screen goes black, the title
@@ -5304,7 +5486,7 @@ class Coop:
             t += dt
             place_cows(dt)
             if card is None and t > 7.0:
-                card = g.runner.start(g.card("You broke out!", f"{_clock(total)}  ·  " + (f"caught {caught} time{'s' if caught != 1 else ''}"
+                card = g.runner.start(g.card("You broke out!", f"{_clock(total)}, " + (f"caught {caught} time{'s' if caught != 1 else ''}"
                                                                                 if caught else "never caught"), 6.0, sting=False),
                                       name="coop_end_card")
             yield None

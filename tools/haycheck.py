@@ -139,7 +139,7 @@ def main():
     chuck_off()
     # ---- up on the hay: Tab to the other cow and climb on
     until(lambda: abs(own.tr.speed) < 0.1, 6)
-    press("tab", after=6)
+    press("x", after=6)
     check(own.role is None and gs()["wh"] == 0, "Tab: you're the other cow, and the first keeps the wheel")
     put(*own.tr.at(0.0, -5.2))
     check((c._bale_action(gs()) or [0, 0])[1] == coophay.UP, "E at the back climbs up")
@@ -187,7 +187,7 @@ def main():
     # ---- churns, the grass, and Chuck in the road
     p.crouch_toggle = True
     step(12)
-    press("tab", after=6)
+    press("x", after=6)
     check(own.role == "driver", "Tab: back at the wheel")
     said.clear()
     x, z = coophay.CHURNS[0]
@@ -234,11 +234,11 @@ def main():
     held_keys["s"] = 0
     until(lambda: own.tr.speed < 0.3, 6)
     check(not gs()["gt"], "the chain holds at a crawl")
-    press("tab", after=6)
+    press("x", after=6)
     p.crouch_toggle = False
     step(12)
     check(own.role == 0, "she's still up there, standing")
-    press("tab", after=6)
+    press("x", after=6)
     o["crouch"] = False
     tractor(0.0, 74.0, 0.0, 7.0)
     held_keys["w"] = 1
@@ -257,13 +257,13 @@ def main():
     check(until(lambda: own.tr.z < 84.0, 12), "and back over the grid it goes")
     held_keys["s"] = 0
     until(lambda: abs(own.tr.speed) < 0.1, 6)
-    press("tab", after=6)
+    press("x", after=6)
     put(*own.tr.at(0.0, -5.2))
     press("e")
     check(until(lambda: own.role == 0, 2), "she's up again")
     p.crouch_toggle = True
     step(12)
-    press("tab", after=6)
+    press("x", after=6)
     held_keys["w"] = 1
     check(until(lambda: gs()["ph"] != "play", 10), "everyone out: the level's done")
     held_keys["w"] = 0

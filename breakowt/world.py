@@ -34,6 +34,11 @@ COOP_HUT = (38 + COOP_DX, 44 + COOP_DX, -32 + COOP_DZ, -27 + COOP_DZ)
 COOP_RUN = (34 + COOP_DX, 48 + COOP_DX, -42 + COOP_DZ, -24 + COOP_DZ)
 
 
+TROUGH_WATER = 0.56                 # how high the water in the pasture's trough is
+HEN_SILL = 0.44                     # how far up the hens' hatch is
+WIRE_TILE = 0.7                     # how much chicken wire there is on one tile of the picture of it
+
+
 def coop_at(x, z):
     """A spot given where it was beside the old coop, at the coop's place now."""
     return (x + COOP_DX, z + COOP_DZ)
@@ -119,7 +124,7 @@ DEFAULT_TEXT = {
     "fuse_2": ["A fat ceramic fuse. Chuck's masking tape under it says SHED LIGHT."],
     "workbench": ["Chuck's workbench. Every tool is labeled 'MINE'."],
     "poster": ["EMPLOYEE OF THE MONTH: CHUCK. Every month since 1987. The only employee since 1987."],
-    "trophy": ["A bowling trophy. The plaque reads: 'CHUCK · 1998 · HIGH SCORE: 117'."],
+    "trophy": ["A bowling trophy. The plaque reads: 'CHUCK. 1998. HIGH SCORE: 117'."],
     "tractor": ["A JOHN STEER tractor. Chuck polishes it on Sundays. He has never once polished a cow."],
     "windmill": ["The windmill creaks in a key you almost recognize. B-flat minor, maybe."],
     "silo": ["The silo. Chuck climbed it in 2004 and the fire brigade had to talk him down."],
@@ -243,12 +248,18 @@ def crisp_sign_texture(t, aniso=8, lod_bias=-0.35):
 class Door:
     """A hinged door/gate: a box across the doorway while it's shut, and a panel that swings with it while it isn't."""
 
+    SPEED, PUSH = 190.0, 420.0      # degrees a second at most, and how fast it gets there and stops again
+
     def __init__(self, world, key, hinge, length, along="x", sign=1, height=2.2, thick=0.12, y0=0.0,
-                 texture="wood", color=C_WHITE, open_angle=100, locked=False, model_fn=None, tex_in=None, in_dir=1):
+                 texture="wood", color=C_WHITE, open_angle=100, locked=False, model_fn=None, tex_in=None, in_dir=1,
+                 trim=None):
         """tex_in: a door painted on the outside only (the barn's): its inner half, on the in_dir side (+1/-1 along
         the axis the door faces), is a separate slab in that texture, like the walls round it. model_fn then draws
-        only the outer half."""
+        only the outer half.
+        trim: which way the outside faces (+1/-1 along the axis the door faces): white boards round the edge of that side
+        and a cross on it, and a handle, so that it's a door and not some more of the wall."""
         self.world = world
+        self.speed = 0.0
         self.key = key
         self.hinge = hinge
         self.length = length
@@ -283,6 +294,9 @@ class Door:
                 else:
                     im.box((c, y_, sign * length / 2), (d, hh, run), color=col, uv_density=0.6)
             self.ent_in = Entity(parent=self.pivot, model=im.build(), texture=tex(tex_in), shader=FARM_SHADER)
+        if trim:
+            Entity(parent=self.pivot, model=door_trim(along, sign, length, height, trim * (thick / 2 + 0.02)).build(),
+                   texture=tex("white"), shader=FARM_SHADER)
         x, z = hinge
         if along == "x":
             x0, x1 = sorted((x, x + sign * length))
@@ -321,10 +335,45 @@ class Door:
 
     def update(self, dt):
         if abs(self.angle - self.target) > 0.01:
+            # it gathers way, and slows down again to come to rest (it used to go round at one speed and stop dead)
             d = self.target - self.angle
-            self.angle += max(-dt * 160, min(dt * 160, d))
+            want = math.copysign(min(self.SPEED, math.sqrt(2 * self.PUSH * abs(d))), d)
+            self.speed += max(-dt * self.PUSH * 2, min(dt * self.PUSH * 2, want - self.speed))
+            step = self.speed * dt
+            if abs(d) < 0.3 or (step * d > 0 and abs(step) >= abs(d)):
+                step, self.speed = d, 0.0
+            self.angle += step
             self._swing()
         self.pivot.rotation_y = self.angle
+
+
+def door_trim(along, sign, length, height, face):
+    """White boards round the edge of a door, one across the middle, a cross on the bottom half, and an iron handle on the
+    side away from the hinge. face: how far out from the middle of the door they are, and which way."""
+    mb = MeshBuilder()
+    white, iron = (0.95, 0.95, 0.92, 1), (0.13, 0.13, 0.14, 1)
+    w = min(0.2, length * 0.075)
+
+    def board(u, y, run, tall, lean=0.0, out=0.0, col=white, deep=0.035):
+        f = face + math.copysign(out, face)
+        if along == "x":
+            mb.box((sign * u, y, f), (run, tall, deep), color=col, rot=(0, 0, lean))
+        else:
+            mb.box((f, y, sign * u), (deep, tall, run), color=col, rot=(lean, 0, 0))
+    mid = height * 0.5
+    for y in (w / 2, mid, height - w / 2):
+        board(length / 2, y, length, w)
+    for u in (w / 2, length - w / 2):
+        board(u, height / 2, w, height, out=0.002)
+    run, tall = length - 2 * w, mid - 1.5 * w
+    lean = math.degrees(math.atan2(tall, run))
+    for k in (-1, 1):
+        board(length / 2, w + tall / 2, math.hypot(run, tall) - w * 0.4, w * 0.8, lean * k, out=-0.004 if k > 0 else -0.008)
+    y = min(1.25, mid + 0.45)
+    board(length - w * 1.9, y, 0.05, 0.34, out=0.07, col=iron)
+    for k in (-1, 1):
+        board(length - w * 1.9, y + k * 0.15, 0.05, 0.04, out=0.03, col=iron, deep=0.09)
+    return mb
 
 
 class WorldItem:
@@ -939,7 +988,7 @@ class World:
 
     def elec_fence(self, x0, z0, x1, z1, skip=(), sag=None):
         """Electric fence along an axis-aligned line; skip: list of (a,b) running-coordinate gaps (no wire).
-        sag: an (a, b) span between two posts where the bottom wire is left for set_moohole_wire to hang."""
+        sag: an (a, b) span between two posts where the wires are left for set_moohole_wire to hang."""
         along_x = abs(z1 - z0) < 1e-6
         a0, a1 = (min(x0, x1), max(x0, x1)) if along_x else (min(z0, z1), max(z0, z1))
         n = max(1, int((a1 - a0) / 4))
@@ -964,7 +1013,7 @@ class World:
                 continue
             for hy in (0.45, 0.8, 1.15):
                 runs = [(sa, sb)]
-                if sag and hy < 0.5 and sa <= sag[0] and sag[1] <= sb:
+                if sag and sa <= sag[0] and sag[1] <= sb:
                     runs = [(sa, sag[0]), (sag[1], sb)]
                 for (ra, rb) in runs:
                     mid = (ra + rb) / 2
@@ -973,9 +1022,11 @@ class World:
                     else:
                         self.mb("white").box((x0, hy, mid), (0.025, 0.025, rb - ra), color=(0.75, 0.75, 0.8, 1))
 
-    def set_moohole_wire(self, top=None):
-        """The bottom wire at the moo-hole: sagging between its posts, or (top = height of whatever's propping
-        it) lifted into a tent over the prop, or (top = "down") torn loose and lying in the grass."""
+    def set_moohole_wire(self, top=None, at=None):
+        """The wires at the moo-hole. The bottom one sags between its posts, or (top = height of whatever's propping it) is
+        lifted into a tent over the prop. In co-op level 2 all three of them are gone from between the posts: Chuck's stapled
+        them to the one in his trough, at x = at (top = "post"), and once that's been shoved off they trail in the grass
+        ("down")."""
         if self.moohole_wire is not None:
             destroy(self.moohole_wire)
         x = PASTURE[1]
@@ -983,17 +1034,39 @@ class World:
         c, half = (a + b) / 2, (b - a) / 2
         if top is None:
             pts = [(a + (b - a) * k / 8, 0.45 - 0.27 * (1 - ((a + (b - a) * k / 8 - c) / half) ** 2)) for k in range(9)]
-        elif top == "down":
-            # torn off its far post (co-op: the trough dragged it away): it hangs from the near post to the grass
-            pts = [(a, 0.45), (a + 0.25, 0.2), (a + 0.6, 0.04), (b - 0.3, 0.03), (b + 0.4, 0.03)]
+        elif top in ("post", "down"):
+            self._loose_wires(x, a, b, None if top == "down" else at)
+            return
         else:
             pts = [(a, 0.45), (c - 0.5, top - 0.06), (c - 0.12, top), (c + 0.12, top), (c + 0.5, top - 0.06), (b, 0.45)]
         mb = MeshBuilder()
+        for hy in (0.8, 1.15):
+            mb.box((x, hy, c), (0.025, 0.025, b - a), color=(0.75, 0.75, 0.8, 1))
         for (za, ya), (zb, yb) in zip(pts, pts[1:]):
             L = math.hypot(zb - za, yb - ya)
             ang = -math.degrees(math.atan2(yb - ya, zb - za))
             mb.box((x, (ya + yb) / 2, (za + zb) / 2), (0.025, 0.025, L + 0.012), color=(0.75, 0.75, 0.8, 1),
                    rot=(ang, 0, 0))
+        self.moohole_wire = Entity(model=mb.build(), texture=tex("white"), shader=FARM_SHADER)
+
+    def _loose_wires(self, x, a, b, at):
+        """The three wires off each of the gap's posts, to a post at x = at in the middle; or, with that gone, down in the grass
+        the way it went."""
+        mb = MeshBuilder()
+        c = (a + b) / 2
+        for z, way in ((a, 1), (b, -1)):
+            for k, hy in enumerate((0.45, 0.8, 1.15)):
+                if at is not None:
+                    pts = [(x, hy, z), (at + hy * 0.07, max(hy, 0.74), c)]
+                else:
+                    out = 0.35 + 0.3 * k
+                    pts = [(x, hy, z), (x + out * 0.35, hy * 0.45, z + way * 0.12), (x + out, 0.05, z + way * 0.22),
+                           (x + out + 0.7, 0.03, z + way * (0.3 + 0.12 * k)), (x + out + 1.3, 0.035, z + way * (0.15 + 0.2 * k))]
+                for p, q in zip(pts, pts[1:]):
+                    d = [q[i] - p[i] for i in range(3)]
+                    n = math.sqrt(sum(v * v for v in d))
+                    mb.box([(p[i] + q[i]) / 2 for i in range(3)], (0.025, 0.025, n + 0.012), color=(0.75, 0.75, 0.8, 1),
+                           rot=(-math.degrees(math.asin(d[1] / n)), math.degrees(math.atan2(d[0], d[2])), 0))
         self.moohole_wire = Entity(model=mb.build(), texture=tex("white"), shader=FARM_SHADER)
 
     def wood_fence(self, x0, z0, x1, z1, h=1.6, collide=True):
@@ -1236,8 +1309,17 @@ class World:
             "You see your reflection. You look like someone with six days left."]
         # trough
         tx, tz = -30, -22
-        self.box("wood", (tx, 0.35, tz), (1.1, 0.7, 3.4), collide=True)
-        tw = Entity(model=MeshBuilder().box((tx, 0.66, tz), (0.9, 0.05, 3.2), uv_density=0.3, faces=[4]).build(),
+        # a real one, with an inside: four sides, a rail round the top, and the water a hand's breadth down. (It was a solid
+        # block with its water under the lid)
+        for sx in (-1, 1):
+            self.mb("wood").box((tx + sx * 0.51, 0.35, tz), (0.08, 0.7, 3.4), uv_density=0.7)
+            self.mb("wood_dark").box((tx + sx * 0.52, 0.71, tz), (0.13, 0.06, 3.46), uv_density=0.7)
+            self.mb("wood").box((tx, 0.35, tz + sx * 1.66), (0.96, 0.7, 0.08), uv_density=0.7)
+            self.mb("wood_dark").box((tx, 0.71, tz + sx * 1.67), (0.94, 0.06, 0.13), uv_density=0.7)
+            for zz in (-1.1, 0.0, 1.1):         # battens down the sides
+                self.mb("wood_dark").box((tx + sx * 0.565, 0.34, tz + zz), (0.05, 0.68, 0.12), uv_density=0.7)
+        self.phys.add_box(tx - 0.55, tx + 0.55, tz - 1.7, tz + 1.7, 0, 0.7)
+        tw = Entity(model=MeshBuilder().box((tx, TROUGH_WATER - 0.025, tz), (0.96, 0.05, 3.26), uv_density=0.3, faces=[4]).build(),
                     texture=tex("water"), shader=FARM_SHADER)
         tw.set_shader_input("u_water", 0.6)
         self.entities.append(tw)
@@ -1556,10 +1638,30 @@ class World:
         self.wall(x0, z0, x1, z0, H, 0.15, "wood", inside=inside)
         self.wall(x0, z1, x1, z1, H, 0.15, "wood", inside=inside)
         self.wall(x1, z0, x1, z1, H, 0.15, "wood", inside=inside)
-        self.wall_gaps(x0, z0, x0, z1, H, [(-30.2 + COOP_DZ, -28.8 + COOP_DZ, 1.0)], 0.15, "wood", inside=inside)
+        a, b = -30.2 + COOP_DZ, -28.8 + COOP_DZ         # the hens' hatch, at the top of their ramp, with a door on it
+        self.wall_gaps(x0, z0, x0, z1, H, [(a, b, HEN_SILL + 1.05)], 0.15, "wood", inside=inside)
+        self.wall(x0, a, x0, b, HEN_SILL, 0.15, "wood", inside=inside)
+        for y_, z_, tall, run in ((HEN_SILL + 0.52, a - 0.06, 1.2, 0.13), (HEN_SILL + 0.52, b + 0.06, 1.2, 0.13),
+                                  (HEN_SILL + 1.12, (a + b) / 2, 0.14, 1.66)):
+            self.mb("white").box((x0 - 0.1, y_, z_), (0.05, tall, run), color=(0.95, 0.95, 0.92, 1))
+        self.doors["hen_door"] = Door(self, "hen_door", (x0 - 0.06, a), b - a, along="z", sign=1, height=1.03, thick=0.07,
+                                      y0=HEN_SILL, texture="wood_dark", open_angle=-118, trim=-1)
+        self.add_ia("hen_door", (x0 - 0.15, HEN_SILL + 0.55, (a + b) / 2), 0.6, "Hen house", text_key=None, reach=3.0).text = [
+            "The hens' front door. It's on a latch a hen could work. The hens have not been told."]
+        # what you see in there with it open: the floor's up level with the hatch, and it's all straw and two nests
+        self.mb("hay").box(((x0 + x1) / 2, HEN_SILL / 2, (z0 + z1) / 2), (x1 - x0 - 0.2, HEN_SILL, z1 - z0 - 0.2), uv_density=0.7)
+        for nx, nz in ((x0 + 1.9, a - 0.2), (x0 + 2.3, b + 0.3)):
+            self.mb("hay").cylinder((nx, HEN_SILL, nz), 0.42, 0.16, segs=12, radius_top=0.34, uv_density=1.0)
+            for ex, ez in ((0.1, 0.05), (-0.09, 0.1), (0.0, -0.12)):
+                self.mb("white").sphere((nx + ex, HEN_SILL + 0.19, nz + ez), 0.07, segs=8, rings=6, scale=(0.85, 1.1, 0.85),
+                                        color=(0.96, 0.9, 0.8, 1))
         self.gable_roof(x0 - 0.2, x1 + 0.2, z0 - 0.2, z1 + 0.2, H, 1.2, "shingles", along="x", end_tex="wood",
                         end_in="wood", inner=(x0 + 0.075, x1 - 0.075, z0 + 0.075, z1 - 0.075))
-        self.mb("wood").box((x0 - 0.9, 0.25, -29.5 + COOP_DZ), (1.8, 0.08, 1.2), rot=(0, 0, 15))
+        self.mb("wood").box((x0 - 0.92, HEN_SILL / 2 - 0.05, -29.5 + COOP_DZ), (1.8, 0.07, 1.1), rot=(0, 0, 14))
+        for k in range(5):          # slats, for hens' feet
+            u = -0.7 + k * 0.34
+            self.mb("wood_dark").box((x0 - 0.92 + u * 0.97, HEN_SILL / 2 + u * 0.242, -29.5 + COOP_DZ), (0.05, 0.05, 1.1),
+                                     rot=(0, 0, 14))
         # run fence (wood posts + translucent chicken wire)
         rx0, rx1, rz0, rz1 = COOP_RUN
         self.wood_fence(rx0, rz0, rx1, rz0, h=1.4)
@@ -1567,13 +1669,15 @@ class World:
         self.wood_fence(rx1, rz0, rx1, rz1, h=1.4)
         self.wood_fence(rx0, rz0, rx0, -36.2 + COOP_DZ, h=1.4)
         self.wood_fence(rx0, -33.8 + COOP_DZ, rx0, rz1, h=1.4)
+        # chicken wire, all the way round. (It was one flat see-through grey sheet: Ethan, "is the grey slate on the coop
+        # intended?")
         wire = MeshBuilder()
-        for (a, b, c, d) in [(rx0, rz0, rx1, rz0), (rx0, rz1, rx1, rz1), (rx1, rz0, rx1, rz1)]:
-            if b == d:
-                wire.box(((a + c) / 2, 0.7, b), (c - a, 1.4, 0.01), color=(0.8, 0.8, 0.85, 0.25))
-            else:
-                wire.box((a, 0.7, (b + d) / 2), (0.01, 1.4, d - b), color=(0.8, 0.8, 0.85, 0.25))
-        we = Entity(model=wire.build(), texture=tex("white"), shader=FARM_SHADER)
+        for (a, b, c, d) in [(rx0, rz0, rx1, rz0), (rx0, rz1, rx1, rz1), (rx1, rz0, rx1, rz1), (rx0, rz0, rx0, -36.2 + COOP_DZ),
+                             (rx0, -33.8 + COOP_DZ, rx0, rz1)]:
+            run = (c - a) + (d - b)
+            wire.quad(((a + c) / 2, 0.68, (b + d) / 2), (run, 1.32), rot=(0, 0 if b == d else 90, 0),
+                      uv_rect=(0, 0, run / WIRE_TILE, 1.32 / WIRE_TILE), double=True)
+        we = Entity(model=wire.build(), texture=tex("chicken_wire"), shader=FARM_SHADER)
         we.setTransparency(TransparencyAttrib.MAlpha)
         no_shadow(we)
         self.entities.append(we)
@@ -2960,18 +3064,19 @@ class World:
             # the outer (red) half; Door adds the brown inner half (they were red right through, and from inside the
             # barn that red showed through the windows)
             mb.box((length / 2, height / 2, -0.03), (length, height, 0.06), color=(1, 1, 1, 1), uv_density=0.4)
-            mb.box((length / 2, height / 2, -0.08), (length * 1.1, 0.2, 0.04), color=(0.95, 0.95, 0.92, 1), rot=(0, 0, 52))
-            mb.box((length / 2, height / 2, -0.08), (length * 1.1, 0.2, 0.04), color=(0.95, 0.95, 0.92, 1), rot=(0, 0, -52))
         self.doors["barn_left"] = Door(self, "barn_left", (18, BARN[2]), 4.0, along="x", sign=1, height=5.0,
-                                       texture="barn_red", open_angle=105, model_fn=slab, tex_in="wood_dark")
+                                       texture="barn_red", open_angle=105, model_fn=slab, tex_in="wood_dark", trim=-1)
         self.doors["barn_right"] = Door(self, "barn_right", (26, BARN[2]), 4.0, along="x", sign=-1, height=5.0,
                                         texture="barn_red", open_angle=-105,
-                                        model_fn=_slab_neg, tex_in="wood_dark")
+                                        model_fn=_slab_neg, tex_in="wood_dark", trim=-1)
         self.add_ia("barn_door", (22, 1.6, BARN[2] - 0.3), 1.6, "Barn doors")
         def side_slab(mb, length, height):       # outer half, outside is -x
             mb.box((-0.03, height / 2, length / 2), (0.06, height, length), color=(1, 1, 1, 1), uv_density=0.6)
         self.doors["barn_side"] = Door(self, "barn_side", (bx0, -0.4), 2.2, along="z", sign=1, height=2.4,
-                                       texture="barn_red", open_angle=-100, model_fn=side_slab, tex_in="wood_dark")
+                                       texture="barn_red", open_angle=-100, model_fn=side_slab, tex_in="wood_dark", trim=-1)
+        # ... and a white frame round it on the wall (Ethan: "the barn door should be more obvious")
+        for y_, z_, tall, run in ((1.24, -0.5, 2.48, 0.18), (1.24, 1.9, 2.48, 0.18), (2.5, 0.7, 0.2, 2.58)):
+            self.mb("white").box((bx0 - 0.17, y_, z_), (0.05, tall, run), color=(0.95, 0.95, 0.92, 1))
         self.add_ia("barn_side", (bx0 - 0.2, 1.2, 0.7), 0.7, "Side door", text_key=None).text = [
             "The barn's side door. It's unlatched. Chuck's security is, as usual, vibes-based."]
         # house doors
@@ -3292,5 +3397,3 @@ def _seg_hits_box(a, b, box, r=0.0):
 
 def _slab_neg(mb, length, height):
     mb.box((-length / 2, height / 2, -0.03), (length, height, 0.06), color=(1, 1, 1, 1), uv_density=0.4)
-    mb.box((-length / 2, height / 2, -0.08), (length * 1.1, 0.2, 0.04), color=(0.95, 0.95, 0.92, 1), rot=(0, 0, 52))
-    mb.box((-length / 2, height / 2, -0.08), (length * 1.1, 0.2, 0.04), color=(0.95, 0.95, 0.92, 1), rot=(0, 0, -52))

@@ -74,12 +74,12 @@ def main():
     check(len(c().remotes) == 1, "the other cow is drawn")
     # the cowshed: cow 1 lifts the bar, swap, cow 2 slides the bolt
     run(bot.walk(*coop.CS_BAR, tol=0.5, direct=True))
-    g.input("tab")
+    g.input("x")
     steps(3)
     run(bot.walk(*coop.CS_BOLT, tol=0.5, direct=True))
     check(until(lambda: c().st.get("cs"), 120), "bar and bolt held together: the cowshed opens")
     harness.shot(app, str(Path(shots) / "solo_0_cowshed"))
-    g.input("tab")
+    g.input("x")
     steps(3)
     # the latches: cow 1 on A, swap, cow 2 on B
     ax, az = coop.L1_LATCHES[0]
@@ -88,7 +88,7 @@ def main():
     p = g.player
     here = (p.x, p.z)
     other_before = (o["x"], o["z"])
-    g.input("tab")
+    g.input("x")
     steps(3)
     check(c().active == 1 and math.hypot(p.x - other_before[0], p.z - other_before[1]) < 0.5,
           "Tab puts you in the other cow")
@@ -97,7 +97,7 @@ def main():
     check(until(lambda: c().st.get("gate"), 120), "both latches held: the pasture gate opens")
     harness.shot(app, str(Path(shots) / "solo_1_latches"))
     # follow: walk back to the first cow, F, then walk off; it should trail a couple of metres behind
-    g.input("tab")
+    g.input("x")
     steps(3)
     run(bot.walk(bx, bz - 3.0, tol=0.8))
     g.input("f")
@@ -114,7 +114,7 @@ def main():
     steps(2)
     check(not c().follow, "F again: it stays")
     m0 = o.get("moo", 0)
-    g.input("g")
+    g.input("n")
     steps(2)
     check(o.get("moo", 0) == m0 + 1, "G: the other cow moos")
     # the leg up (level 2)
@@ -125,7 +125,7 @@ def main():
     # out of the pasture first: both cows on the trough shove it out of the gap under the sagging wire
     px, pz = coop.L2_PUSH
     run(bot.walk(px - 0.2, pz + 0.7, tol=0.4))
-    g.input("tab")
+    g.input("x")
     steps(3)
     run(bot.walk(px - 0.2, pz - 0.7, tol=0.4))
     check(until(lambda: (c().gs.get("tr") or 0.0) >= coop.L2_TROUGH_OUT, 300),
@@ -133,22 +133,22 @@ def main():
     for zz in (-64.0, -68.0):
         run(bot.walk(-14.0, zz, route=[(-21.0, -66.1), (-15.0, -66.1)], tol=0.8))
         check(p.x > -15.0, "through the gap where the trough was, and round it")
-        g.input("tab")
+        g.input("x")
         steps(3)
     run(bot.walk(*coop.L2_BRACE, tol=0.5))
-    g.input("tab")
+    g.input("x")
     steps(3)
     run(bot.walk(coop.L2_BRACE[0] + 1.2, coop.L2_BRACE[1] + 0.6, tol=0.4))
     check(until(lambda: p.y > 2.0, 200), "a leg up: the cow you're in goes up into the loft")
-    g.input("tab")
+    g.input("x")
     steps(3)
     check(p.y < 1.0 and o["y"] > 2.0, "swap back down: the loft cow stays up there")
-    g.input("tab")
+    g.input("x")
     steps(3)
     check(p.y > 2.0, "and swap up again")
     harness.shot(app, str(Path(shots) / "solo_3_loft"))
     # the feed-sack lookout by the silo: the ground cow climbs it and Chuck shows through the walls
-    g.input("tab")
+    g.input("x")
     steps(3)
     lx0, lz0, _ = coop.L2_LOOK[0]
     run(bot.walk(lx0 + 1.4, lz0, tol=0.5))
@@ -166,7 +166,7 @@ def main():
     # fence; then (as her) lift the bar off the pasture gate, and walk the braced cow out
     bx, bz = coop.L3_BOOST
     run(bot.walk(bx, bz, tol=0.4, direct=True))
-    g.input("tab")
+    g.input("x")
     steps(3)
     run(bot.walk(bx - 1.3, bz, tol=0.4, direct=True))
     held_keys["w"] = 1
@@ -179,14 +179,14 @@ def main():
     g.input("e")
     check(until(lambda: c().gs.get("br"), 60), "the cow outside lifted the bar off the pasture gate")
     harness.shot(app, str(Path(shots) / "solo_4a_pen_gate_open"))
-    g.input("tab")
+    g.input("x")
     steps(3)
     run(bot.walk(-22.0, -36.0, tol=0.8, direct=True))
     run(bot.walk(-14.0, -35.0, tol=0.8, direct=True))
     check(g.player.x > coop.PASTURE[1], "the braced cow walked out through the pasture gate")
     x0, z0 = coop.L3_PLANK[0], coop.L3_PLANK[1]
     run(bot.walk(x0 + 1.0, z0 + 1.0, tol=0.6))
-    g.input("tab")
+    g.input("x")
     steps(3)
     run(bot.walk(x0 - 1.0, z0 - 1.0, tol=0.6))
     g.input("f")
@@ -229,7 +229,7 @@ def main():
         check(two.out(), "out through the back door, both of them")
         # a lantern each: Moogenes hands his over once he's heard what it's for, and there's one on Chuck's porch
         T = coop.cooptruck
-        g.input("tab")
+        g.input("x")
         steps(3)
         run(bot.walk(78.0, -20.0, tol=0.7, direct=True))
         run(bot.walk(T.PORCH[0] - 1.2, T.PORCH[1], tol=0.8, timeout=120))
@@ -238,7 +238,7 @@ def main():
         run(bot.walk(*T.STAND[1], tol=0.3, timeout=120))
         p.yaw = 0.0
         steps(5)
-        g.input("tab")
+        g.input("x")
         steps(3)
         run(bot.walk(78.0, -52.0, tol=0.7, direct=True))
         run(bot.walk(T.MOOGENES[0] + 1.6, T.MOOGENES[1] - 1.6, tol=0.8, timeout=150))
@@ -257,11 +257,11 @@ def main():
         steps(5)
         g.input("m")
         steps(6)
-        g.input("g")
+        g.input("n")
         check(until(lambda: c().gs.get("ea") == 1, 30), "and that's the horn: he comes to let the truck in")
         check(until(lambda: c().gs.get("gt"), 1200), "he opens the main gate")
         run(bot.walk(-0.6, 94.0, run=True, direct=True))
-        g.input("tab")
+        g.input("x")
         steps(3)
         run(bot.walk(0.8, 94.0, run=True, direct=True), stop=lambda: c().gs.get("ph") != "play")
         check(until(lambda: c().phase != "play" or c().gs.get("ph") != "play", 300), "both through the gate: level 4 done")

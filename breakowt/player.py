@@ -106,8 +106,9 @@ class Projectile:
         self.pos = list(p)
         snd = {"rock": "rock_land", "cowbell": "cowbell_drop", "egg": "splash", "rubber_chicken": "squawk",
                "shoes": "thump", "boot": "thump", "tincan": "metal_clang", "bottle": "glass_smash"}.get(self.kind, "rock_land")
-        g.audio.play(snd, vol=1.0, pos=p, rng=60 if self.kind == "tincan" else 45)
-        loud = {"rock": 24, "cowbell": 30, "egg": 9, "rubber_chicken": 22, "tincan": 40, "bottle": 34}.get(self.kind, 18)
+        g.audio.play(snd, vol=1.0, pos=p, rng={"tincan": 60, "rubber_chicken": 90}.get(self.kind, 45))
+        # (nothing on the farm carries like a rubber chicken: at 22 Chuck heard a rock better)
+        loud = {"rock": 24, "cowbell": 30, "egg": 9, "rubber_chicken": 60, "tincan": 40, "bottle": 34}.get(self.kind, 18)
         g.noise(p, loud, source="thrown", item=self.kind)
         g.on_projectile_land(self, p)
         self.landed_t = 3.0 if self.kind == "rock" else 1.0

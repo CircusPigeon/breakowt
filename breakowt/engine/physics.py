@@ -396,13 +396,14 @@ class Physics:
             return t
         return None
 
-    def raycast(self, p0, p1, ignore=(), sight_only=True, include_dynamic=False):
-        """First hit t in [0,1] along p0->p1, or None."""
+    def raycast(self, p0, p1, ignore=(), sight_only=True, include_dynamic=False, walls=False):
+        """First hit t in [0,1] along p0->p1, or None. walls: only what's solid and can't be seen through (not a bush, nor a
+        wire fence)."""
         x0, x1 = min(p0[0], p1[0]), max(p0[0], p1[0])
         z0, z1 = min(p0[2], p1[2]), max(p0[2], p1[2])
         best = None
         for s in self.nearby(x0, x1, z0, z1):
-            if not s.enabled or s in ignore:
+            if not s.enabled or s in ignore or walls and not (s.sight and s.solid):
                 continue
             if sight_only and not s.sight:
                 continue

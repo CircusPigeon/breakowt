@@ -29,7 +29,7 @@ class Solo:
         self.step(3)
 
     def tab(self):
-        self.g.input("tab")
+        self.g.input("x")
         self.step(4)
 
     def walk(self, on):

@@ -26,9 +26,10 @@ OWL_POS = (-62, 9, 30)
 POND_CENTER = (POND[0], 0.3, POND[1])
 MUD_RECTS = [(-30, -18, -40, -28), (-60, -44, -18, -12)]
 FLOCK_SPOTS = [
-    # (x, y, z, spread, perched): ground flocks peck about; perched ones sit on a ridge or rail
+    # (x, y, z, spread, perched): ground flocks peck about; perched ones sit along a ridge ("x") or a wire ("z"), whichever
+    # way it runs (the ones on the pasture's fence used to be strung out across it, sitting on nothing, over the grass)
     (-36, 0, -42, 2.5, False), (-58, 0, -48, 2.5, False), (-27, 0, -57, 2.0, False), (4, 0, -20, 2.0, False),
-    (19, 0, -26, 2.0, False), (22, 12.25, 2.0, 5.0, True), (56, 6.35, 39.0, 5.0, True), (-18.0, 1.24, -18.0, 2.5, True),
+    (19, 0, -26, 2.0, False), (22, 12.25, 2.0, 5.0, "x"), (56, 6.35, 39.0, 5.0, "x"), (-18.0, 1.15, -17.0, 1.7, "z"),
 ]
 FLOCK_COLORS = [(0.36, 0.26, 0.18, 1), (0.25, 0.25, 0.28, 1), (0.52, 0.4, 0.28, 1), (0.12, 0.12, 0.14, 1)]
 BUTTERFLY_COLS = [(1.0, 0.85, 0.2, 1), (1.0, 1.0, 1.0, 1), (0.95, 0.5, 0.15, 1), (0.55, 0.7, 1.0, 1)]
@@ -99,7 +100,8 @@ class Flock:
         n = random.randint(3, 6)
         for i in range(n):
             if self.perched:
-                off = (random.uniform(-self.spread, self.spread), 0, random.uniform(-0.1, 0.1))
+                along, off = random.uniform(-self.spread, self.spread), random.uniform(-0.1, 0.1)
+                off = (along, 0, off) if self.perched == "x" else (0.0, 0, along)       # (a wire's got no width)
             else:
                 a = random.uniform(0, 6.283)
                 r = random.uniform(0.3, self.spread)

@@ -17,8 +17,8 @@ import math
 import socket
 import time
 
-PROTOCOL = 3            # 2: the co-op's words (objectives, notes) come in their own "text" packet; 3: The Hay Run and
-                        # Tall, Dark and Bovine
+PROTOCOL = 4            # 2: the co-op's words (objectives, notes) come in their own "text" packet; 3: The Hay Run and
+                        # Tall, Dark and Bovine; 4: the rubber chicken squeaks, and the cowshed's bolt has moved
 DEFAULT_PORT = 47474
 MAX_PLAYERS = 4
 SEND_HZ = 20.0
@@ -27,13 +27,14 @@ MAX_PACKET = 1400
 
 # what each player's state carries; anything else in a packet is ignored
 STATE_KEYS = ("x", "y", "z", "yaw", "spd", "crouch", "gallop", "bell", "disguise", "day", "name", "moo", "nz", "kn", "bq", "tc",
-              "cl", "at")
-NOISE_KINDS = ("thrown", "crash", "hen", "splat", "glass", "pickup", "bell")    # co-op: noises a cow made that the host's Chuck should hear
+              "cl", "at", "pt", "iq")
+NOISE_KINDS = ("thrown", "crash", "hen", "splat", "glass", "pickup", "bell", "squeak")    # co-op: noises a cow made that the host's Chuck should hear
+MAX_NOISE = 200.0      # metres: right across the farm (at 100 a guest's rubber chicken was cut short)
 MAX_GAME_BYTES = 900   # the host's co-op block has to fit in one packet next to the positions
 MAX_GAME_STR = 80      # and no one string in it may be longer
 # the co-op's words -- the objective list and the notes under it -- are too long for the game block, and change
 # far less often, so they go in a packet of their own a few times a second, as whole lines
-TEXT_KEYS = ("ob", "rn")
+TEXT_KEYS = ("ob", "rn", "it", "ig")     # (and what's been put down, and who picked what up: coopshare.py)
 MAX_TEXT_BYTES = 1200
 MAX_TEXT_STR = 240
 MAX_TEXT_ROWS = 16
@@ -109,6 +110,10 @@ class Glide:
         return out
 
 
+def _numbers(vs, most):
+    return all(isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) < most for v in vs)
+
+
 def clean_state(d):
     """Keep only known keys with sane types, so a bad packet can't put junk into the game."""
     out = {}
@@ -153,8 +158,16 @@ def clean_state(d):
             if isinstance(e, list) and len(e) == 5 and isinstance(e[0], int) and not isinstance(e[0], bool) \
                     and all(isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) < 1e4
                             for v in e[1:4]) and e[4] in NOISE_KINDS:
-                nz.append([e[0], float(e[1]), float(e[2]), min(100.0, max(0.0, float(e[3]))), e[4]])
+                nz.append([e[0], float(e[1]), float(e[2]), min(MAX_NOISE, max(0.0, float(e[3]))), e[4]])
         out["nz"] = nz
+    # what she last pointed at: [how many times she's pointed, x, y, z]
+    q = d.get("pt")
+    if isinstance(q, list) and len(q) == 4 and isinstance(q[0], int) and _numbers(q, 1e4) and q[0] > 0:
+        out["pt"] = [q[0]] + [float(v) for v in q[1:]]
+    # the last few things she's asked to put down or pick up: [seq, which of the two, what, x, y, z] (coopshare.py)
+    if isinstance(d.get("iq"), list):
+        out["iq"] = [[int(e[0]), int(e[1]), int(e[2])] + [float(v) for v in e[3:]] for e in d["iq"][:4]
+                     if isinstance(e, list) and len(e) == 6 and _numbers(e, 1e5)]
     # ... and the last few things it knocked over: [seq, which]
     if isinstance(d.get("kn"), list):
         out["kn"] = [[e[0], e[1][:16]] for e in d["kn"][:6]
@@ -200,6 +213,9 @@ def clean_text(d):
                      and (isinstance(r[1], bool) or r[1] == -1)]
     if isinstance(d.get("rn"), str):
         out["rn"] = d["rn"][:MAX_TEXT_STR]
+    for k, n, most in (("it", 5, 10), ("ig", 2, 6)):
+        if isinstance(d.get(k), list):
+            out[k] = [[int(v) for v in r] for r in d[k][:most] if isinstance(r, list) and len(r) == n and _numbers(r, 1e6)]
     return out
 
 

@@ -84,7 +84,7 @@ def main():
     p = g.player
     p.crouch_toggle = True
     run(0.5)
-    g.input("tab")
+    g.input("x")
     run(0.5)
     o = c.core.other
     check(not p.crouch_toggle and bool(o.get("crouch")), "Tab: the cow you left stays crouched, the one you're in isn't")
@@ -100,7 +100,7 @@ def main():
         g.player.look_at_point((rx, 0.7, rz))
         run(0.5)
         shot("crouch_other_cow")
-    g.input("tab")
+    g.input("x")
     run(0.5)
     check(p.crouch_toggle and not c.core.other.get("crouch"), "Tab back: crouched again, the other one standing")
     p.crouch_toggle = False

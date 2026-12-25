@@ -589,7 +589,7 @@ class Coop:
         self.d.idle_frames(max(1, int(secs * FPS)))
 
     def tab(self):
-        self.g.input("tab")
+        self.g.input("x")
         self.run(0.6)
 
     def cinematic(self, light=None, bright=1.0):

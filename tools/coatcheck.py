@@ -86,7 +86,7 @@ def main():
     def be(i):
         """The cow who's i up in the pile."""
         if own.place_i != i:
-            press("tab", after=5)
+            press("x", after=5)
         return own.place_i == i
 
     def dress(x, z, boots=1):
