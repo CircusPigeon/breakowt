@@ -51,14 +51,20 @@ class Bubble:
         self.life = life
         self.t = 0.0
         self.alive = True
-        # the newest line wins: drop older bubbles that would land on top of this one on screen
+        # the newest line wins: drop the same speaker's last one, and any that would land on top of this one on screen
         self.n = len(text)
+        self.parent = parent
         Bubble.live = [b for b in Bubble.live if b.alive]
         try:
             sp, hw = self.ent.screen_position, self._half_width()
         except Exception:
             sp = None
+        for b in Bubble.live:
+            if b.parent is parent:
+                b.kill()
         for b in Bubble.live if sp is not None else ():
+            if not b.alive:
+                continue
             try:
                 d = b.ent.screen_position - sp
                 if abs(d[0]) < hw + b._half_width() + 0.03 and abs(d[1]) < 0.08:
@@ -72,6 +78,12 @@ class Bubble:
         # shrinks with distance past 10 m
         d = max(0.1, (self.ent.world_position - camera.world_position).length())
         return 0.013 * self.n * min(1.0, 10.0 / d)
+
+    @classmethod
+    def clear(cls):
+        for b in cls.live:
+            b.kill()
+        cls.live = []
 
     def kill(self):
         if self.alive:

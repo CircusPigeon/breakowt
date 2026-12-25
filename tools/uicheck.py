@@ -316,6 +316,29 @@ def main():
     ui.toast("A toast in the corner, long enough to need most of its box.")
     steps(15)
     layout_check("single player HUD", [ui.hud])
+    # a message that's still up when somebody asks something: over the answers, not on them
+    ui.popup_sub("A message that takes up two lines, since it goes on for rather longer than a message ought to, about a key and "
+                 "the lock that it's still in.", 9)
+    ui.dlg_show("Moocrates", "Well? Which is it going to be?")
+    ui.dlg_complete()
+    ui.show_choices(["The first answer", "The second answer, which is the one it used to be on top of"])
+    app.step()
+    boxes = [ui_box(b) for b in ui.choice_items] + [ui_box(ui.dlg_text)]
+    check(not any(overlap(ui_box(ui.popup_bg), b) for b in boxes), "a message stays clear of the answers to a question")
+    ui.clear_choices()
+    ui.dlg_hide()
+    ui.popup_sub("", 0.01)
+    # the moos over their heads: one a cow, and none left over when a scene moves everybody
+    from breakowt.npc import Bubble
+    for _ in range(2):
+        g.cows["sirloin"].bubble("MOO!")
+        steps(3)
+    mine = [b for b in Bubble.live if b.alive and b.parent is g.cows["sirloin"].model]
+    check(len(mine) == 1, f"a cow's new moo takes the place of her last ({len(mine)})")
+    g.cutscene_start()
+    check(not any(b.alive for b in Bubble.live) and mine[0].ent.is_empty(), "and they're gone when a scene starts")
+    g.cutscene_end_now()
+    steps(5)
 
     def sp_state():
         p = g.player

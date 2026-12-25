@@ -358,7 +358,7 @@ def in_short(lines):
     todo = [r for r in rows if r[0].startswith(UNTICKED)]
     notes = [r for r in rows if r not in done and r not in todo]
     # (nor where it was, once it's done)
-    return [(re.sub(r" \(\d+/\d+( s)?\)$", "", t.split(", ")[0]), c) for t, c in done[-1:]] + todo + notes[-1:]
+    return [(re.sub(r" \(\d+/\d+s?\)$", "", t.split(", ")[0]), c) for t, c in done[-1:]] + todo + notes[-1:]
 
 
 def hanging(text, width, scale):
@@ -720,8 +720,9 @@ class UI:
         self.popup_t = dur if dur else max(3.0, 1.5 + n * 0.045)
 
     def _place_popup(self):
-        """Above the dialogue box while one is up (they used to print over each other)."""
-        self.popup.y = self.popup_bg.y = (self.dlg_top + 0.02 + self.popup_bg.scale_y / 2) if self.dlg.enabled else -0.3
+        """Above the dialogue box while one is up, and above the answers to it (they used to print over each other)."""
+        top = self.choice_top if self.choice_root.enabled else self.dlg_top
+        self.popup.y = self.popup_bg.y = (top + 0.02 + self.popup_bg.scale_y / 2) if self.dlg.enabled else -0.3
 
     def bark_line(self, text, speaker="Chuck", dur=None):
         body = wrap_to(f"{speaker}: {text}", 1.15, 1.05)
@@ -1019,8 +1020,8 @@ class UI:
     def dlg_hide(self):
         self.dlg.enabled = False
         self.hot_root.enabled = True
-        self._place_popup()
         self.choice_root.enabled = False
+        self._place_popup()
 
     def dlg_revealed(self):
         return self.dlg_page_revealed() and self.dlg_page == len(self.dlg_pages) - 1
@@ -1051,7 +1052,7 @@ class UI:
         scale = 0.9 * self.reading_scale
         rows = [wrap_to(f"{i + 1}.  {opt}", width - 0.065, scale) for i, opt in enumerate(options)]
         heights = [max(0.048, (row.count("\n") + 1) * 0.031 * scale + 0.02) for row in rows]
-        y = self.dlg_top + 0.018 + sum(heights) + 0.008 * (len(rows) - 1)
+        y = self.choice_top = self.dlg_top + 0.018 + sum(heights) + 0.008 * (len(rows) - 1)
         for i, (row, h) in enumerate(zip(rows, heights)):
             y -= h / 2
             b = Button(parent=self.choice_root, text=row, position=(0, y), scale=(width, h),
@@ -1061,6 +1062,7 @@ class UI:
             b.on_click = (lambda i=i: self._pick(i))
             self.choice_items.append(b)
             y -= h / 2 + 0.008
+        self._place_popup()
         self._hl()
 
     def _pick(self, i):
@@ -1093,6 +1095,7 @@ class UI:
             destroy(c)
         self.choice_items = []
         self.choice_root.enabled = False
+        self._place_popup()
 
     # ------------------------------------------------------------------
     # modal screens

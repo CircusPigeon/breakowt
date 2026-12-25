@@ -65,7 +65,17 @@ shit like what Ive told you today." So every place, prop and story scene was pho
   (E's button) was changed a second time, as if it were the X key (`ui.Said` stops that); three of Chuck's paths ran through the buckets by the tool
   shed (`World.nav_avoid`); and the bigger fireflies were hard white balls when they glowed (soft green lights now, like the small ones).
 - The grey slate on the hen house (his note, "might be a glitch on M1") was the chicken wire drawn as a flat sheet, on every machine. It's hexagons now.
-- Out as `v1.3` (Dec 25, on Ethan's yes). It can't play with 1.2 (PROTOCOL 4).
+- **A last look before 1.3** (branch `last-looks`), every day and level photographed as it's played:
+  - **It crashed on any computer that draws real shadows**, at the first dark: the fireflies (now sprites with Ursina's own
+    shader) went into the sun's shadow pass, whose shader reads `u_sway`, and Panda3D stops on a missing input. Only the Mac
+    self-test saw it, since this laptop can't draw shadows. The whole scene now has those inputs (`shading.DEPTH_DEFAULTS`),
+    fireflies stay out of the pass, and `tools/shadowcheck.py` looks for the next one without needing shadows. **Never
+    publish before the full Mac workflow has passed on the very commit.**
+  - The pickups drive (`lorry.Ride`): Dale's and Chuck's used to slide and spin round. Chuck's is solid where he leaves it.
+  - Birds: folded wings, legs and eyes (their wings were held out like planks), on the wire and the roofs, not in them.
+  - A message stays off the answers to a question; a cow's new moo replaces her last, and none are left when a scene starts.
+  - Level 5's open gate is said once, with the seconds left in the corner.
+- `v1.3` (Ethan said yes on Dec 25) goes out from that commit. It can't play with 1.2 (PROTOCOL 4).
 
 ### Round of Dec 23 (branch `coop-moodals-pad`, merged to main: "Push and merge everything when you are done"): two new co-op levels, a controller, Mac fonts
 Ethan: "Add the coop moo-dals to the same moodals page including best times ... and you can add controller support. Also,
@@ -165,7 +175,7 @@ improved (it had only been made bigger), Moo-dals belong on the home screen, and
   that way and nobody ever saw them. `models.part(None, ...)` means the scene now.
 - **The icon is the yellow sign** off the trailer page (`texgen.app_icon`, redrawn from the site's sign.svg), nothing behind it.
 - **The cattle truck drives** (`lorry.py`; Ethan: "super goofily via rotating"): a Route is where its back axle goes, so it can't slide or
-  spin; it backs up to the gate, beeping. tools/truckcheck.py plays the scene. Dale's pickup on Sunday still swings in the old way.
+  spin; it backs up to the gate, beeping. tools/truckcheck.py plays the scene.
 - **Sounds** (audio 14): the engines have cylinders that don't match (`synth.engine`), the tractor's an old two-cylinder, and the truck has
   air brakes. Everything's still made by code: nobody has compared them with a recording.
 - **Grass, hay and smoke** (textures 23): blades and straws are drawn with a shadow each (`texgen._strands`), bales have straw and twine
@@ -396,7 +406,7 @@ Playtest round (Dec 20, Ethan's notes):
 
 Tests for this round: tools/stepcheck.py (every co-op step, rings, catches, restart, packet sizes, unasked
 Moocrates), chuckpaths.py, chuckchase.py, bumpcheck.py, shopspot.py, philocheck.py, skycheck.py, uicheck.py, coopshop.py, coopshopnet.py, lifecheck.py, perfcheck.py/perfunits.py, windowcheck.py,
-signcheck.py, indoorcheck.py, zfightcheck.py, plus the older solocheck, coopjoin, coopmenu, coopcheck, standcues,
+signcheck.py, indoorcheck.py, zfightcheck.py, shadowcheck.py, plus the older solocheck, coopjoin, coopmenu, coopcheck, standcues,
 chuckgate, buildcheck, navcheck, movecheck, overlapcheck, walkthrough (--day 1 --to 7) and the unit tests
 (run `python -m unittest discover -p "test_*.py"` from inside tools/).
 

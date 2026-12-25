@@ -16,7 +16,7 @@ import random
 
 from ursina import Entity, destroy
 
-from . import models
+from . import lorry, models
 from .engine.assets import tex
 from .engine.meshbuilder import MeshBuilder
 from .engine.shading import FARM_SHADER
@@ -187,23 +187,17 @@ class DaleTruck:
         ex, ez = abs(fz) * hw + abs(fx) * hl, abs(fx) * hw + abs(fz) * hl
         self.col = g.phys.add_box(cx - ex, cx + ex, cz - ez, cz + ez, 0, 2.3, sight=False, tag="dale_truck")
 
-    def arrive(self, x, z, yaw, dur=2.6):
-        """Up the road and into its place. Generator."""
+    def arrive(self, x, z, yaw):
+        """Up the road and into its place, driven there (it used to slide in, spinning). Generator."""
         from ursina import time
         g = self.g
-        x0, z0, yaw0 = self.ent.x, self.ent.z, self.ent.rotation_y
-        g.audio.loop("dale_truck", "loop_truck", vol=0.9, pos=(x0, 1, z0), rng=90, group="sfx", pitch=1.15)
-        turn = ((yaw - yaw0 + 180) % 360) - 180
-        t = 0.0
-        while t < dur:
-            t = min(dur, t + time.dt)
-            k = t / dur
-            e = 1 - (1 - k) ** 2                    # brakes all the way in
-            s = max(0.0, (k - 0.45) / 0.55)
-            s = s * s * (3 - 2 * s)                 # and swings round at the end
-            self.place(x0 + (x - x0) * s, z0 + (z - z0) * e, yaw0 + turn * s)
-            g.audio.set_loop("dale_truck", pos=(self.ent.x, 1, self.ent.z), pitch=1.15 - 0.4 * k)
+        ride = lorry.Ride(self.ent, lorry.dales(x, z, yaw), 13.0, rolling=13.0)
+        ride.step(0.0)
+        g.audio.loop("dale_truck", "loop_truck", vol=0.9, pos=(self.ent.x, 1, self.ent.z), rng=90, group="sfx", pitch=ride.pitch)
+        while not ride.step(time.dt):
+            g.audio.set_loop("dale_truck", pos=(self.ent.x, 1, self.ent.z), pitch=ride.pitch)
             yield None
+        self.place(x, z, yaw)
         g.audio.stop_loop("dale_truck", 0.6)
         self._collide()
 

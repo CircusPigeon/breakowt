@@ -2279,7 +2279,7 @@ class Coop:
                     else None
             def lever(gs):
                 if gs.get("gt"):
-                    return "The gate's open. It springs shut on its own, so go."
+                    return None             # the message and the list say it
                 return "Holding the lever. Stay on it: the gate opens after a few seconds. Step off and it resets."
             def near_plank(px, pz):
                 gs = (self.gs if self.host else self.core.game) or {}
@@ -4185,7 +4185,7 @@ class Coop:
                  ("Open the pasture gate, on the east side: it's got a hook at each end, so one cow leans on each", bool(st["gate"])),
                  ("Get the wire cutters from the little tool shed, just northeast of the gate: one of you holds its door open and "
                   "the other goes in", bool(got)),
-                 (f"Cut through the south fence at the red ribbon ({int(st['cut'])}/{int(L1_CUT_SECS)} s): one of you stands on "
+                 (f"Cut through the south fence at the red ribbon ({int(st['cut'])}/{int(L1_CUT_SECS)}s): one of you stands on "
                   "the breaker in the middle of the yard while the other cuts", bool(st["cut_done"])),
                  (f"Everyone out through the hole in the south fence ({out}/{n})", False)]
         notes, stage = {}, None
@@ -4548,8 +4548,7 @@ class Coop:
                     st["out"].append(pid)
         outn = sum(1 for pid in players if pid in st["out"])
         gate_ok = bool(st["gate"]) or outn >= n
-        lever = (f"The main gate's open for {int(st['open_t'])} s. Go!" if st["gate"] else
-                 f"Open the main gate with the lever by the yard light ({min(int(st['lever_t']), int(L3_LEVER_SECS))}/{int(L3_LEVER_SECS)} s): "
+        lever = (f"Open the main gate with the lever by the yard light ({min(int(st['lever_t']), int(L3_LEVER_SECS))}/{int(L3_LEVER_SECS)}s): "
                  "that's just east of the gate. Keep hold of it. It shuts itself again, so have somebody ready")
         over = len(players) - len(inside)
         steps = [("Get one of you over the pasture's east fence, by the water butt: the other braces against it and she goes up "
@@ -4561,8 +4560,8 @@ class Coop:
                   "and he'll hear it go", not st["flood"]),
                  (lever, gate_ok),
                  (f"Everyone out through the main gate ({outn}/{n})", False)]
-        ob = self._objective("out the main gate, north", steps,
-                             also={2, 3} if out_of_pen else set())
+        ob = self._objective("out the main gate, north", steps, also={2, 3} if out_of_pen else set(),
+                             info=[f"{math.ceil(st['open_t'])} seconds till the gate shuts"] if st["gate"] else ())
         return ob, bool(st["laid"]) and outn == n
 
     def _cam_sees(self, c, yaw, p):
@@ -5163,7 +5162,7 @@ class Coop:
                 w.doors["main_left"].set_open(True)
                 w.doors["main_right"].set_open(True)
                 g.audio.play("ding", vol=0.6)
-                g.ui.toast(f"The main gate's open, for {int(L3_GATE_SECS)} seconds. Go!")
+                g.ui.toast("The main gate's open. Go!")
                 g.audio.play("metal_clang", vol=0.9, pos=(0.0, 1.5, 86.0), rng=70)
                 g.audio.play("chain", vol=0.6, pitch=0.8, pos=(0.0, 1.5, 86.0), rng=60)
                 if self.lever is not None:

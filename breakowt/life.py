@@ -20,7 +20,7 @@ from ursina.shaders import unlit_shader
 
 from .engine.assets import tex
 from .engine.meshbuilder import MeshBuilder
-from .engine.shading import FARM_SHADER
+from .engine.shading import FARM_SHADER, no_shadow
 from .world import POND, in_pond
 from . import models
 
@@ -31,7 +31,7 @@ FLOCK_SPOTS = [
     # (x, y, z, spread, perched): ground flocks peck about; perched ones sit along a ridge ("x") or a wire ("z"), whichever
     # way it runs (the ones on the pasture's fence used to be strung out across it, sitting on nothing, over the grass)
     (-36, 0, -42, 2.5, False), (-58, 0, -48, 2.5, False), (-27, 0, -57, 2.0, False), (4, 0, -20, 2.0, False),
-    (19, 0, -26, 2.0, False), (22, 12.25, 2.0, 5.0, "x"), (56, 6.35, 39.0, 5.0, "x"), (-18.0, 1.15, -17.0, 1.7, "z"),
+    (19, 0, -26, 2.0, False), (22, 12.42, 2.0, 5.0, "x"), (56, 6.43, 39.0, 5.0, "x"), (-18.0, 1.16, -17.0, 1.7, "z"),
 ]
 FLOCK_COLORS = [(0.36, 0.26, 0.18, 1), (0.25, 0.25, 0.28, 1), (0.52, 0.4, 0.28, 1), (0.12, 0.12, 0.14, 1)]
 BUTTERFLY_COLS = [(1.0, 0.85, 0.2, 1), (1.0, 1.0, 1.0, 1), (0.95, 0.5, 0.15, 1), (0.55, 0.7, 1.0, 1)]
@@ -67,22 +67,40 @@ def _fade_entity(e):
 class Bird:
     def __init__(self, parent_pos, col):
         self.ent = Entity(position=parent_pos)
+        dark = tuple(c * 0.62 for c in col[:3]) + (1,)
+        pale = tuple(c + (0.88 - c) * 0.55 for c in col[:3]) + (1,)
+        tip = -24                   # sat up a little, tail down
         mb = MeshBuilder()
-        mb.sphere((0, 0.07, 0), 0.07, color=col, segs=7, rings=5, scale=(0.85, 0.75, 1.3))
-        mb.sphere((0, 0.13, 0.08), 0.045, color=col, segs=6, rings=4)
-        mb.cone((0, 0.13, 0.12), 0.015, 0.05, color=(0.9, 0.7, 0.2, 1), segs=4, rot=(90, 0, 0))
-        mb.box((0, 0.08, -0.12), (0.06, 0.015, 0.1), color=col, uv_rect=models.WHITE)
+        mb.sphere((0, 0.087, 0), 0.07, color=col, segs=9, rings=6, scale=(0.82, 0.78, 1.3), rot=(tip, 0, 0))
+        mb.sphere((0, 0.079, 0.018), 0.064, color=pale, segs=8, rings=6, scale=(0.76, 0.76, 1.18), rot=(tip, 0, 0))
+        mb.sphere((0, 0.157, 0.066), 0.044, color=col, segs=8, rings=6)
+        mb.cone((0, 0.153, 0.1), 0.013, 0.045, color=(0.9, 0.7, 0.2, 1), segs=5, rot=(90, 0, 0))
+        mb.box((0, 0.047, -0.125), (0.045, 0.012, 0.13), color=dark, rot=(tip, 0, 0), uv_rect=models.WHITE)
+        for sx in (-1, 1):
+            mb.sphere((sx * 0.033, 0.166, 0.092), 0.009, color=(0.03, 0.03, 0.03, 1), segs=5, rings=4)
+            mb.box((sx * 0.02, 0.018, 0.005), (0.007, 0.036, 0.007), color=(0.75, 0.5, 0.2, 1), uv_rect=models.WHITE)
         Entity(parent=self.ent, model=mb.build(solid_rect=models.WHITE), texture=tex("atlas"), shader=FARM_SHADER)
+        # its wings: folded against its sides, till it takes off (they were held straight out, like planks)
+        fm = MeshBuilder()
+        for sx in (-1, 1):
+            fm.sphere((sx * 0.05, 0.09, -0.028), 0.07, color=dark, segs=7, rings=5, scale=(0.2, 0.5, 1.15), rot=(tip, sx * 5, 0))
+        self.folded = Entity(parent=self.ent, model=fm.build(solid_rect=models.WHITE), texture=tex("atlas"), shader=FARM_SHADER)
         self.wings = []
         for sx in (-1, 1):
-            pv = Entity(parent=self.ent, position=(sx * 0.05, 0.09, 0))
-            wm = MeshBuilder().box((sx * 0.06, 0, 0), (0.12, 0.012, 0.08), color=col, uv_rect=models.WHITE)
-            Entity(parent=pv, model=wm.build(), texture=tex("atlas"), shader=FARM_SHADER)
+            pv = Entity(parent=self.ent, position=(sx * 0.045, 0.11, 0), enabled=False)
+            wm = MeshBuilder().poly([(0, 0, 0.05), (sx * 0.1, 0, 0.045), (sx * 0.19, 0, -0.01), (sx * 0.1, 0, -0.045), (0, 0, -0.055)],
+                                    color=dark)
+            Entity(parent=pv, model=wm.build(solid_rect=models.WHITE), texture=tex("atlas"), shader=FARM_SHADER)
             self.wings.append((pv, sx))
         self.vel = [0.0, 0.0, 0.0]
         self.t = random.uniform(0, 6)
         self.hop_t = random.uniform(0.5, 3.0)
         self.base_y = parent_pos[1]
+
+    def take_off(self):
+        self.folded.enabled = False
+        for pv, _ in self.wings:
+            pv.enabled = True
 
     def remove(self):
         destroy(self.ent)
@@ -102,14 +120,18 @@ class Flock:
         n = random.randint(3, 6)
         for i in range(n):
             if self.perched:
-                along, off = random.uniform(-self.spread, self.spread), random.uniform(-0.1, 0.1)
+                # (each has its own stretch: two of them landed in the same place)
+                along = self.spread * (2 * (i + random.uniform(0.25, 0.75)) / n - 1)
+                off = random.uniform(-0.03, 0.03)
                 off = (along, 0, off) if self.perched == "x" else (0.0, 0, along)       # (a wire's got no width)
             else:
                 a = random.uniform(0, 6.283)
                 r = random.uniform(0.3, self.spread)
                 off = (math.cos(a) * r, 0, math.sin(a) * r)
             b = Bird((self.x + off[0], self.y, self.z + off[2]), col)
-            b.ent.rotation_y = random.uniform(0, 360)
+            # (on a wire they face out one side or the other, with their feet across it)
+            b.ent.rotation_y = random.uniform(0, 360) if not self.perched else \
+                (0 if self.perched == "x" else 90) + random.choice((0, 180)) + random.uniform(-20, 20)
             self.birds.append(b)
         self.state = "ground"
 
@@ -132,6 +154,7 @@ class Flock:
             s = random.uniform(3.0, 5.0)
             b.vel = [dx / d * s + random.uniform(-1, 1), random.uniform(2.5, 4.0), dz / d * s + random.uniform(-1, 1)]
             b.ent.rotation_y = math.degrees(math.atan2(b.vel[0], b.vel[2]))
+            b.take_off()
         if g.state == "play":
             g.event("flock")        # "Bird Brain" is a story Moo-dal: co-op birds fly off just the same, uncounted
 
@@ -178,7 +201,7 @@ class Flock:
                             e.setZ(nz)
                             e.setH(-math.degrees(a))
                     else:
-                        e.setH(e.getH() - random.choice((-90, 90, 180)))
+                        e.setH(e.getH() + 180)
                 # a little hop (only while hopping: most frames the height doesn't change), and pecking
                 y = b.base_y + abs(math.sin(b.t * 9)) * 0.02 if b.hop_t < 0.15 else b.base_y
                 if y != getattr(b, "_y", None):
@@ -287,6 +310,7 @@ class Firefly:
         self.ent.setAttrib(ColorBlendAttrib.make(ColorBlendAttrib.M_add), 2)
         self.ent.setDepthWrite(False)
         self.ent.setBin("fixed", 20)
+        no_shadow(self.ent)
         self.size = 0.0
         # fireflies live outdoors: pick a spot whose whole drift stays clear of every roofed building (a spot by
         # the cowshed used to put a few of them floating about inside it). Chosen once, so it costs nothing a frame.

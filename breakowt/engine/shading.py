@@ -446,6 +446,8 @@ void main() {
 }
 """
 
+DEPTH_DEFAULTS = {"u_sway": 0.0, "texture_scale": (1, 1), "texture_offset": (0, 0)}
+
 DEPTH_FRAG = """
 #version 140
 uniform sampler2D p3d_Texture0;
@@ -722,6 +724,11 @@ class Environment:
         self._blank.setup2dTexture(1, 1, Texture.T_unsigned_byte, Texture.F_rgba8)
         self._blank.setRamImage(b"\xff\xff\xff\xff")
         self.render.set_shader_input("u_shadow_map", self._blank)
+        # what the shadow pass wants from whatever it draws, for anything that hasn't got its own. (The farm's shader brings
+        # these with it. The fireflies' didn't, and one missing input's a crash: on every computer that can draw shadows,
+        # as soon as it was dark enough for fireflies.)
+        for k, v in DEPTH_DEFAULTS.items():
+            self.render.set_shader_input(k, v)
         # the inputs that change every frame (see LiveInputs); the rest change only with a setting
         live = self.live = LiveInputs(self.render)
         live.add("u_shadow_vp", "m4", LMatrix4f.identMat())

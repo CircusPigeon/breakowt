@@ -20,7 +20,7 @@ from .engine.shading import Environment, FARM_SHADER
 from .engine.meshbuilder import MeshBuilder
 from .interact import Handler, InteractionSystem, Interactable
 from .items import ITEMS, SLOT_KEYS, Inventory, the
-from .npc import FRIENDS, HerdCow, Hen, NPCCow
+from .npc import FRIENDS, Bubble, HerdCow, Hen, NPCCow
 from .pad import JOIN, MENU, PLAY, PLAY_COOP, PLAY_SOLO, TALK, WHEEL, Devices, Pad, spin
 from .farmer import Farmer
 from .player import Player, REUSABLE, THROWABLE
@@ -1146,6 +1146,7 @@ class Game(Entity):
         self.ui.letterbox(letterbox)
         self.ui.show_hud(False)
         self.ui.set_prompt(None)
+        Bubble.clear()          # (they'd come along to wherever everybody's moved to, one on top of another)
 
     def cutscene_end(self):
         self.cutscene_end_now()

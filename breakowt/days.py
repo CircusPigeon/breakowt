@@ -219,6 +219,7 @@ class DayScripts:
         w.pickup.rotation = (0, 180, 0)
         w.pickup.enabled = True
         w.colliders["pickup"].enabled = True
+        w.colliders["pickup_in"].enabled = False
         g.player.has_bell = not fl.get("bell_off")
         mz = g.cows["moozart"]
         mz.set_visible(not fl.get("moozart_gone"))
@@ -2990,24 +2991,16 @@ class DayScripts:
         w.colliders["pickup"].enabled = False
         g.audio.play("tractor_start", vol=0.6, pitch=1.4, pos=(74, 1, 36), rng=60)
         g.audio.loop("pickup", "loop_truck", vol=0.8, pos=(74, 1, 36), rng=80, group="sfx", pitch=1.3)
-        path = [(74, 0, 36), (74, 0, 24), (60, 0, 23), (4, 0, 23), (0, 0, 30), (0, 0, 84), (0, 0, 120)]
         w.doors["main_left"].set_open(True)
         w.doors["main_right"].set_open(True)
         w.chain.enabled = False
-        for i in range(len(path) - 1):
-            a, b = path[i], path[i + 1]
-            T = math.dist(a, b) / 11.0
-            t = 0.0
-            yaw = math.degrees(math.atan2(b[0] - a[0], b[2] - a[2]))
-            while t < T:
-                t += min(0.05, time.dt)
-                k = min(1.0, t / T)
-                pk.position = (a[0] + (b[0] - a[0]) * k, 0, a[2] + (b[2] - a[2]) * k)
-                pk.rotation_y += ang_diff(yaw, pk.rotation_y) * 0.15
-                g.audio.set_loop("pickup", pos=(pk.x, 1, pk.z))
-                if i >= 3:
-                    g.cam_set((10, 3, 62), (pk.x, 1, pk.z))
-                yield None
+        ride = lorry.Ride(pk, lorry.pickup_off(), 11.0, end=11.0)
+        while ride.s < ride.route.length:
+            ride.step(time.dt)
+            g.audio.set_loop("pickup", pos=(pk.x, 1, pk.z), pitch=ride.pitch)
+            if pk.x < 5.0:
+                g.cam_set((10, 3, 62), (pk.x, 1, pk.z))
+            yield None
         g.audio.stop_loop("pickup", 1.0)
         pk.enabled = False
         w.doors["main_left"].set_open(False)
@@ -3191,9 +3184,8 @@ class DayScripts:
         self.mark((-26, -64, "Pasture"))
         pk = w.pickup
         pk.enabled = True
-        pk.position = (0, 0, 110)
-        path = [(0, 0, 110), (0, 0, 30), (4, 0, 23), (60, 0, 23), (74, 0, 24), (74, 0, 36)]
-        mv = {"i": 0, "t": 0.0}
+        rides = [lorry.Ride(pk, lorry.pickup_home(), 11.0, rolling=11.0)]      # (what it's got left to drive)
+        rides[0].step(0.0)
         state = {"phase": "drive", "t": 0.0, "found": False, "shoes_pos": None}
         search = [(50, Y, 35.5, "Shoes... shoes... where'd I put my shoes..."),
                   (62, Y, 35, "Not in the kitchen. Why would they be in the kitchen."),
@@ -3210,8 +3202,8 @@ class DayScripts:
             state["phase"] = "gone"
             f.set_visible(False)
             g.audio.stop_loop("pickup", 0.5)
-            pk.enabled = True
-            pk.position = (74, 0, 36)
+            pk.enabled = False              # (off to bowling in it)
+            w.colliders["pickup_in"].enabled = False
             g.ui.popup_sub("Chuck marched you back to the pasture, found his shoes, and drove off to bowling, late "
                            "and muttering.", 7)
             return True
@@ -3231,30 +3223,22 @@ class DayScripts:
             self.base_update(dt)
             ph = state["phase"]
             if ph == "drive":
-                a, b = path[mv["i"]], path[mv["i"] + 1]
-                T = math.dist(a, b) / 11.0
-                mv["t"] += dt
-                k = min(1.0, mv["t"] / T)
-                pk.position = (a[0] + (b[0] - a[0]) * k, 0, a[2] + (b[2] - a[2]) * k)
-                yaw = math.degrees(math.atan2(b[0] - a[0], b[2] - a[2]))
-                pk.rotation_y += ang_diff(yaw, pk.rotation_y) * min(1, dt * 6)
-                g.audio.set_loop("pickup", pos=(pk.x, 1, pk.z))
-                if k >= 1.0:
-                    mv["i"] += 1
-                    mv["t"] = 0.0
-                    if mv["i"] >= len(path) - 1:
-                        state["phase"] = "walk_in"
-                        g.audio.stop_loop("pickup", 0.5)
-                        pk.rotation_y = 180
-                        w.doors["main_left"].set_open(False)
-                        w.doors["main_right"].set_open(False)
-                        w.chain.enabled = True
-                        f.set_visible(True)
-                        f.set_outfit("day")
-                        f.set_tool(None)
-                        f.teleport((71.5, 0, 33.5), 250)
-                        # he lets himself in (and shuts the door behind him): see Farmer._doors_tick
-                        f.set_routine([("say", "Forgot my dang SHOES."), ("go", (56, Y, 32.0), 2.3), ("stop", "idle")])
+                there = rides[0].step(dt)
+                g.audio.set_loop("pickup", pos=(pk.x, 1, pk.z), pitch=rides[0].pitch)
+                if there:
+                    rides.pop()
+                    w.colliders["pickup_in"].enabled = True
+                    state["phase"] = "walk_in"
+                    g.audio.stop_loop("pickup", 0.5)
+                    w.doors["main_left"].set_open(False)
+                    w.doors["main_right"].set_open(False)
+                    w.chain.enabled = True
+                    f.set_visible(True)
+                    f.set_outfit("day")
+                    f.set_tool(None)
+                    f.teleport((71.0, 0, 33.5), 250)
+                    # he lets himself in (and shuts the door behind him): see Farmer._doors_tick
+                    f.set_routine([("say", "Forgot my dang SHOES."), ("go", (56, Y, 32.0), 2.3), ("stop", "idle")])
             elif ph == "walk_in":
                 if f.r_i >= 2 and not f.path:
                     state["phase"] = "search"
@@ -3273,26 +3257,19 @@ class DayScripts:
             elif ph == "leaving":
                 if f.r_i >= 3 and not f.path and f.visible is False:
                     state["phase"] = "drive_off"
-                    mv["i"] = 0
-                    mv["t"] = 0.0
+                    w.colliders["pickup_in"].enabled = False
+                    backs, goes = lorry.pickup_out()
+                    rides[:] = [lorry.Ride(pk, backs, 3.0), lorry.Ride(pk, goes, 11.0, end=11.0)]
                     g.audio.loop("pickup", "loop_truck", vol=0.8, pos=(74, 1, 36), rng=90, group="sfx", pitch=1.3)
                     w.doors["main_left"].set_open(True)
                     w.doors["main_right"].set_open(True)
                     w.chain.enabled = False
             elif ph == "drive_off":
-                back = [(74, 0, 36), (74, 0, 24), (60, 0, 23), (4, 0, 23), (0, 0, 30), (0, 0, 120)]
-                a, b = back[mv["i"]], back[mv["i"] + 1]
-                T = math.dist(a, b) / 11.0
-                mv["t"] += dt
-                k = min(1.0, mv["t"] / T)
-                pk.position = (a[0] + (b[0] - a[0]) * k, 0, a[2] + (b[2] - a[2]) * k)
-                yaw = math.degrees(math.atan2(b[0] - a[0], b[2] - a[2]))
-                pk.rotation_y += ang_diff(yaw, pk.rotation_y) * min(1, dt * 6)
-                g.audio.set_loop("pickup", pos=(pk.x, 1, pk.z))
-                if k >= 1.0:
-                    mv["i"] += 1
-                    mv["t"] = 0.0
-                    if mv["i"] >= len(back) - 1:
+                there = rides[0].step(dt)
+                g.audio.set_loop("pickup", pos=(pk.x, 1, pk.z), pitch=rides[0].pitch)
+                if there:
+                    rides.pop(0)
+                    if not rides:
                         state["phase"] = "gone"
                         g.audio.stop_loop("pickup", 1.0)
                         pk.enabled = False
@@ -3329,7 +3306,7 @@ class DayScripts:
         self.remove_item("shoes")
         f.say("THERE they are! Okay. Bowlin'. Bowlin' bowlin' bowlin'.", force=True)
         f.set_tool(None)
-        f.set_routine([("go", (56, 0, 25.5), 2.6), ("go", (71.5, 0, 33.5), 2.6), ("hide",), ("stop", "idle")])
+        f.set_routine([("go", (56, 0, 25.5), 2.6), ("go", (71.0, 0, 33.5), 2.6), ("hide",), ("stop", "idle")])
         state["phase"] = "leaving"
         return True
 
@@ -4155,7 +4132,7 @@ class DayScripts:
         if angry:
             yield from truck.arrive(*PARKED)
         else:
-            yield from truck.arrive(*DaleTruck.ACROSS[0][:3], dur=2.8)
+            yield from truck.arrive(*DaleTruck.ACROSS[0][:3])
             truck.across()
         yield 0.4
         dale.model.enabled = True
@@ -4305,9 +4282,8 @@ class DayScripts:
         start_shells = g.inv.count("shells") if g.inv.has("shotgun") else 0
         g.ui.set_boss("CHUCK", 1.0)
         g.ui.set_health(p.health, p.max_health, True)
-        bessie = f"   Q fire Ol' Bessie ({start_shells} shell{'s' if start_shells != 1 else ''})" if start_shells else ""
-        g.ui.popup_sub("Left click headbutt   Right click kick   Q throw / fire" + bessie +
-                       "\nHit him when he's stuck or winded", 8)
+        bessie = f"Q fire Ol' Bessie ({start_shells} shell{'s' if start_shells != 1 else ''})" if start_shells else "Q throw"
+        g.ui.popup_sub(f"Left click headbutt   Right click kick   {bessie}\nHit him when he's stuck or winded", 8)
         self.hook("defeated", lambda: res.__setitem__("lost", True))
         allies = {"cluck_t": 14.0, "loin_t": 24.0, "cluck": None}
         angry = self.done("dale_cancelled")

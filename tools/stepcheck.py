@@ -569,7 +569,7 @@ def main():
         run(coop.L3_LEVER_SECS + 1.0)
         check(bool(st()["gate"]), "L3 holding the lever opened the gate")
         run(0.5)
-        check(any(t.startswith("The main gate's open") and d for t, d in steps()), "L3 the lever step is ticked while it's open")
+        check(any(t.startswith("Open the main gate") and d for t, d in steps()), "L3 the lever step is ticked while it's open")
         place("other", 0.0, coop.L3_OUT_Z + 2.0)
         place("me", 0.5, coop.L3_OUT_Z + 2.0)
         check(level_clear(lv), "L3 everyone out: level cleared")

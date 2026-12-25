@@ -16,7 +16,7 @@ from .engine.meshbuilder import MeshBuilder, rot_matrix
 from .engine.shading import FARM_SHADER, GROUND_SHADER, no_shadow
 from .engine.physics import Box
 from .interact import Handler, Interactable
-from . import ground, itemmodels as im, models
+from . import ground, itemmodels as im, lorry, models
 
 # ---------------------------------------------------------------------------
 # layout constants (meters; x east, z north)
@@ -3121,6 +3121,10 @@ class World:
         # (the model is PICKUP_SCALE times its drawn size: 2.5 m wide, 6 m long, 2.6 m tall)
         S = models.PICKUP_SCALE
         self.colliders["pickup"] = self.phys.add_box_c(74, 36 + 0.36 * S, 2.0 * S, 4.75 * S, 0, 2.0 * S)
+        # (and the way he leaves it when he's come back for his shoes)
+        x, z = lorry.NOSE_IN
+        self.colliders["pickup_in"] = self.phys.add_box_c(x, z - 0.36 * S, 2.0 * S, 4.75 * S, 0, 2.0 * S)
+        self.colliders["pickup_in"].enabled = False
         self.add_ia("pickup", (74, 1.2, 36), 1.8, "Pickup truck", reach=3.0)
         # power poles along the driveway
         for pz in (40, 60, 80):
