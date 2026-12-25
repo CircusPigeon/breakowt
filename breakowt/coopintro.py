@@ -113,7 +113,7 @@ SHOTS = {
     ],
     "herd": [
         dict(say="The truck's coming at dawn, and this time it's for all of us. So I think all of us should go.",
-             cams=[((-31.0, 5.2, -51.0), (-46.0, 2.2, -24.0), (-34.0, 4.4, -47.5), (-47.0, 2.2, -22.0))], lamp=2.2),
+             cams=[((-30.0, 5.2, -54.0), (-46.0, 2.4, -24.0), (-32.0, 4.8, -51.0), (-46.6, 2.6, -23.0))], lamp=2.2),
         dict(say="Moo, and they'll follow you. They won't ask where. I've always found that worrying, but tonight it's handy.",
              cams=[((-5.6, 2.6, 50.0), (0.0, 1.2, 62.0), (-5.2, 2.4, 55.0), (0.4, 1.7, 72.0))], act=_all_of_them, lamp=1.9),
     ],

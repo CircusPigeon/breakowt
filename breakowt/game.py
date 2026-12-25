@@ -1301,8 +1301,10 @@ class Game(Entity):
         if self.state == "paused":
             self.audio.update(0, (self.player.x, self.player.y + 1.4, self.player.z), self.player.yaw)
             return
+        lit_from = camera.world_position
         if self.state == "coop":
             self._update_coop(dt)
+            self._after_cut(lit_from)
             return
         self.env.update(dt)
         self.world.update(dt)
@@ -1369,6 +1371,14 @@ class Game(Entity):
         state = f.marker_state
         self.ui.set_suspicion(f.susp if f.visible else 0.0, state if f.visible else "")
         self._music_logic()
+        self._after_cut(lit_from)
+
+    def _after_cut(self, was):
+        """The light's worked out from where the camera is as the frame starts. If a scene's cut to somewhere else since, it's
+        worked out again from there: the first frame of every shot used to have the last one's lamps and shadows."""
+        p = camera.world_position
+        if abs(p.x - was.x) + abs(p.y - was.y) + abs(p.z - was.z) > 2.0:
+            self.env.update(0.0)
 
     def _update_coop(self, dt):
         """A co-op frame (coop.py): the farm and your own cow as usual; the story, Chuck and the herd sit out."""
