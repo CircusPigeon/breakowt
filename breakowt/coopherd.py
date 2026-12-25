@@ -213,6 +213,8 @@ class HerdLevel(OwnLevel):
                "The south fence is only wire, the east one's broken, and nobody's sitting on the main gate.",
                "They're following whoever mooed last. Lead them out, then come back for the rest."])
     MUSIC = "music_night"
+    # out in the dark northwest, behind the plant, and round the back of the barn: none of them on the way to anything
+    CLOVERS = [(-62.0, 50.0), (66.0, -20.0), (18.0, 28.0)]
     RUN_REACH = 18.0
     HERD = "whole"              # (coop._herd_place asks herd_spots, and leaves moving them to herd_draw)
     LINES = {"shoo": "Get back in there! Go on!",
@@ -899,7 +901,7 @@ class HerdLevel(OwnLevel):
             self.dawn = rows
             farmer.animate(dt, 0.0, "look" if t < 4.0 else "shrug")
             k = t / T
-            g.cam_set((6.4 + 2.2 * k, 2.3 + 2.6 * k, 129.0 + 13.0 * k), (0.0, 5.2, z0 - 6.0))      # (looking over them: the words go in the sky)
+            g.cam_set((6.4 + 2.2 * k, 2.3 + 2.6 * k, 129.0 + 13.0 * k), (0.0, 8.4, z0 - 6.0))      # (looking over them: the words go in the sky)
             if not said and t > 1.4:
                 said = True
                 g.runner.start(g.card(title, c.tally.note, 7.5, sting=False), name="coop_cleared")

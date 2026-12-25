@@ -187,7 +187,6 @@ def player(role, lv, tmp, shots, size):
     g.apply_quality("low")
     g.story.start(0)
     harness.step(app, 20)
-    n = len(coop.LEVELS)
     L = coop.LEVELS[lv]
     res = {}
     tmp = Path(tmp)
@@ -200,7 +199,7 @@ def player(role, lv, tmp, shots, size):
     harness.step(app, 2)
     click(g, "Level select")
     harness.step(app, 2)
-    pick = lv if role == "host" else (lv + 1) % n
+    pick = lv if role == "host" else coop.ORDER[coop.level_no(lv) % len(coop.ORDER)]       # (the guest picks the next one)
     click(g, f"Level {no(pick)}:")
     harness.step(app, 2)
     if role == "host":

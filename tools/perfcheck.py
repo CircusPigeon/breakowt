@@ -2,7 +2,7 @@
 
     xvfb-run -a -s "-screen 0 1280x720x24" python tools/perfcheck.py [options]
 
-    --scenes coop1,coop2,coop3,coop4,story   which scenes (default: all five)
+    --scenes coop1,coop2,coop3,coop4,story,herd   which scenes (default: all six; herd is Everybody Out, with them all following)
     --quality low,medium,high                which presets (default: all three)
     --frames 200 --warm 40                   frames measured / frames to settle first, per preset
     --profile                                also print cProfile's top functions for each scene and preset
@@ -46,7 +46,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-SCENES = ("coop1", "coop2", "coop3", "coop4", "story")
+SCENES = ("coop1", "coop2", "coop3", "coop4", "story", "herd")
 QUALITIES = ("low", "medium", "high")
 # per frame, on the cloud's test machine (Python ms, draw calls). Generous: they catch a regression, not jitter.
 BUDGETS = {"py": 9.0, "draws": 700}
@@ -266,7 +266,7 @@ def setup(app, g, scene):
         g.story.start(0)
         for _ in range(20):
             app.step()
-        coop.begin(g, "solo", level=int(scene[-1]) - 1)
+        coop.begin(g, "solo", level=coop.HERD_LV if scene == "herd" else int(scene[-1]) - 1)
         for _ in range(30 * 30):
             if g.coop is not None and g.coop.gs.get("ph") == "play":
                 break
@@ -279,6 +279,7 @@ ROUTES = {
     "coop2": [(30.0, 19.0), (45.0, 30.0), (70.0, 40.0), (78.0, 10.0), (20.0, 8.0), (38.0, 55.0)],
     "coop3": [(-14.0, 62.0), (14.0, 62.0), (30.0, 74.0), (-28.0, 72.0), (0.0, 70.0), (0.0, 45.0)],
     "coop4": [(48.0, -28.0), (48.0, -60.0), (28.0, -71.0), (-6.0, -71.0), (70.0, -38.0), (20.0, -40.0)],
+    "herd": [(-40.0, -30.0), (-30.0, -36.0), (-45.0, -45.0), (-28.0, -50.0), (-50.0, -28.0), (-36.0, -40.0)],
     "story": [(-30.0, -35.0), (10.0, 10.0), (40.0, 30.0), (0.0, 60.0), (-50.0, 0.0), (60.0, -40.0)],
 }
 SETTLE = 6          # frames after each put-down that aren't measured (the teleport itself isn't walking)
@@ -292,6 +293,11 @@ def walk_frame(g, i):
     p.pitch = 6.0 * math.sin(i * 0.05) - 4.0
     held_keys["w"] = 1
     held_keys["shift"] = 0
+    if i % 90 == 0 and g.coop is not None and g.coop.level == HERD:
+        g.coop.input("m")
+
+
+HERD = 6            # coop.HERD_LV
 
 
 def stop_walk():
