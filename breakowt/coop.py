@@ -1567,6 +1567,7 @@ class Coop:
         self.bale_fall = []
         self.bale_fp = None         # the one in your own mouth, as you see it
         self.climbs = {}            # who's on her way up on another cow's back: [the way up, how far along]
+        self.climb_held = False     # ... and whether that's you, held still for it
         self.cutters_ent = None
         self.cutters_fp = None
         self.drop_bar = None
@@ -2633,9 +2634,12 @@ class Coop:
                 pitch = g.player.pitch
                 g.player.teleport(*at, yaw)
                 g.player.pitch = pitch
-                g.player.frozen = pid in self.climbs
             elif self.solo:
                 self.core.other.update({"x": at[0], "y": at[1], "z": at[2], "yaw": yaw % 360})
+        # (you can swap cows with one of them halfway up: it's whoever you are now that's held still, or isn't)
+        up = self.my_id() in self.climbs
+        if up or self.climb_held:
+            g.player.frozen = self.climb_held = up
 
     def _herd_place(self, lv):
         """The story's herd, back as scenery: grazing in the pasture by day and lying in their stalls at night. They stand where no
