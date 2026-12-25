@@ -214,6 +214,27 @@ class NetTests(unittest.TestCase):
         self.host.set_text({"ob": [["z" * 200, False]] * 16})
         self.assertEqual(self.host.text["ob"][1], [long_row, True])
 
+    def test_the_herd_has_a_packet_of_its_own(self):
+        from breakowt import herdmind
+        a = self.join("A")
+        pump(self.cores, self.clock)
+        self.assertIsNone(a.herd)
+        h = herdmind.Herd([(i * 1.5 - 70, 85.0 - i, i * 8.0, i % 3 == 0) for i in range(42)], None)
+        s = herdmind.pack(h.cows, [(1.0, 2.0, 3.0, 4)] * 20)
+        self.host.set_herd(s, at=1234)
+        pump(self.cores, self.clock)
+        self.assertEqual((a.herd, a.herd_at), (s, 1234))
+        self.assertEqual(len(herdmind.unpack(a.herd)), 62)
+        self.assertLess(len(netproto.encode({"t": "herd", "seq": 10 ** 7, "at": 10 ** 8, "h": "A" * netproto.MAX_HERD, "v": 5})),
+                        netproto.MAX_PACKET)
+        # an older one that took the long way round, and junk, change nothing
+        for bad in ({"seq": 1, "at": 5, "h": "AAAA"}, {"seq": 10 ** 6, "at": 5, "h": "A" * 5000}, {"seq": 10 ** 6, "at": -5, "h": "AAAA"},
+                    {"seq": 10 ** 6, "at": 5, "h": 7}, {"seq": 10 ** 6, "at": 5}, {"seq": "x", "at": 5, "h": "AAAA"}):
+            a._handle({"t": "herd", **bad}, a.server, self.clock())
+        self.assertEqual((a.herd, a.herd_at), (s, 1234))
+        self.host.set_herd(None)
+        self.assertIsNone(self.host.herd)
+
     def test_parse_join(self):
         self.assertEqual(netproto.parse_join("10.0.0.5"), ("10.0.0.5", netproto.DEFAULT_PORT))
         self.assertEqual(netproto.parse_join("10.0.0.5:5000"), ("10.0.0.5", 5000))

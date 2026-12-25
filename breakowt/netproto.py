@@ -17,8 +17,9 @@ import math
 import socket
 import time
 
-PROTOCOL = 4            # 2: the co-op's words (objectives, notes) come in their own "text" packet; 3: The Hay Run and
-                        # Tall, Dark and Bovine; 4: the rubber chicken squeaks, and the cowshed's bolt has moved
+PROTOCOL = 5            # 2: the co-op's words (objectives, notes) come in their own "text" packet; 3: The Hay Run and
+                        # Tall, Dark and Bovine; 4: the rubber chicken squeaks, and the cowshed's bolt has moved;
+                        # 5: the open farm, and its herd in a packet of its own
 DEFAULT_PORT = 47474
 MAX_PLAYERS = 4
 SEND_HZ = 20.0
@@ -39,6 +40,10 @@ MAX_TEXT_BYTES = 1200
 MAX_TEXT_STR = 240
 MAX_TEXT_ROWS = 16
 TEXT_HZ = 4.0
+# the open farm's herd: where all of them are, packed small (herdmind.pack), in a packet of its own. Half as often as the
+# players: Glide fills in between, and a cow in a crowd isn't watched the way the one beside you is
+HERD_HZ = 10.0
+MAX_HERD = 700
 
 
 def ms(now):
@@ -219,6 +224,11 @@ def clean_text(d):
     return out
 
 
+def clean_herd(s):
+    """The herd's packet is one short string of plain letters; herdmind.unpack reads it, and is as wary."""
+    return s if isinstance(s, str) and 0 < len(s) <= MAX_HERD and s.isascii() else None
+
+
 def encode(msg):
     return json.dumps(msg, separators=(",", ":")).encode("utf-8")
 
@@ -278,6 +288,9 @@ class NetCore:
         self.text = None                   # co-op: the host's words (host: what we send; join: the last that came)
         self._text_t = -1e9
         self._text_seq = 0
+        self.herd = self.herd_at = None    # the open farm's herd, and when they were there (host: what we send)
+        self._herd_t = -1e9
+        self._herd_seq = 0
 
     # ---------------------------------------------------------------- public
     @property
@@ -305,6 +318,10 @@ class NetCore:
         if x != self.text:
             self._text_t = -1e9            # changed: out with the next send
         self.text = x
+
+    def set_herd(self, s, at=None):
+        """Host only: the herd, packed (None: there isn't one to send)."""
+        self.herd, self.herd_at = clean_herd(s), ms(self.clock()) if at is None else at
 
     def peers(self):
         """id -> state for everyone but me."""
@@ -372,6 +389,11 @@ class NetCore:
             for pid, p in self.players.items():
                 if pid:
                     self._to(p["addr"], {"t": "text", "seq": self.seq, "x": self.text})
+        if self.herd is not None and now - self._herd_t >= 1.0 / HERD_HZ - 0.005:
+            self._herd_t = now
+            for pid, p in self.players.items():
+                if pid:
+                    self._to(p["addr"], {"t": "herd", "seq": self.seq, "at": self.herd_at, "h": self.herd})
 
     def _handle(self, msg, addr, now):
         t = msg["t"]
@@ -418,6 +440,10 @@ class NetCore:
             self.text = clean_text(msg["x"])
             if self.game is not None:
                 self.game.update(self.text)
+        elif t == "herd" and isinstance(msg.get("seq"), int):
+            h, at = clean_herd(msg.get("h")), clean_ms(msg.get("at"))
+            if msg["seq"] > self._herd_seq and h is not None and at is not None:
+                self._herd_seq, self.herd, self.herd_at = msg["seq"], h, at
         elif t == "world" and isinstance(msg.get("p"), dict):
             if isinstance(msg.get("g"), dict):
                 self.game, self.game_at = clean_game(msg["g"]), clean_ms(msg.get("at"))
