@@ -547,11 +547,17 @@ void main() {
     // deeper zenith, a bright haze band on the horizon, and a broad glow around the sun
     col = mix(u_sky_hor * 1.08 + vec3(0.03), u_sky_top * 0.92, pow(clamp(h, 0.0, 1.0), 0.42));
     col += u_sky_hor * 0.18 * exp(-abs(h) * 14.0);
-    col += u_sun_disc * (pow(sd, 4.0) * 0.18 + pow(sd, 24.0) * 0.25) * (1.0 - u_moon * 0.7);
+    // (what there's room for, on top of the sky that's there: it added up to plain white across a third of the sky)
+    vec3 room = clamp(1.0 - 0.85 * col, 0.12, 1.0);
+    col += u_sun_disc * (pow(sd, 4.0) * 0.18 + pow(sd, 24.0) * 0.25) * (1.0 - u_moon * 0.7) * room;
 #endif
     col = mix(col, u_sky_ground, clamp(-h * 5.0, 0.0, 1.0));
     float disc = u_moon > 0.5 ? smoothstep(0.9993, 0.9996, sd) : smoothstep(0.9990, 0.9994, sd);
+#ifdef MAKEOVER
+    col += u_sun_disc * (disc * 2.5 + (pow(sd, 10.0) * 0.3 + pow(sd, 90.0) * 0.4) * clamp(1.0 - 0.7 * col, 0.12, 1.0));
+#else
     col += u_sun_disc * (disc * 2.5 + pow(sd, 10.0) * 0.3 + pow(sd, 90.0) * 0.4);
+#endif
     if (u_stars > 0.0 && h > 0.0) {
         // the faint ones and the bright ones, each layer's cells turned away from the other's (and from upright)
         const mat3 T1 = mat3(0.7902, 0.3714, -0.4876, -0.2065, 0.9117, 0.3553, 0.5767, -0.1802, 0.7969);

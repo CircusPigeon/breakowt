@@ -572,6 +572,9 @@ class Bot:
         yield from self.wait(0.6)
         yield from self.walk_to(*coop_at(37.5, -35))
         yield from self.fight_cluck()
+        # the can's behind the hen house's hatch
+        yield from self.open_door("hen_door")
+        yield from self.until(lambda: g.world.doors["hen_door"].is_open, 3, "hen house hatch")
         yield from self.interact("st_jerrycan")
         yield from self.interact("tractor")
         yield from self.until(lambda: g.flags.get("tractor_fueled"), 5, "fueled")

@@ -683,7 +683,12 @@ class UI:
         w = max(text_width(ln, 1.05) for ln in lines)
         self.popup_bg.scale = (max(0.3, w + 0.06), 0.034 * len(lines) + 0.025)
         self.popup_bg.enabled = True
+        self._place_popup()
         self.popup_t = dur if dur else max(3.0, 1.5 + n * 0.045)
+
+    def _place_popup(self):
+        """Above the dialogue box while one is up (they used to print over each other)."""
+        self.popup.y = self.popup_bg.y = (self.dlg_top + 0.02 + self.popup_bg.scale_y / 2) if self.dlg.enabled else -0.3
 
     def bark_line(self, text, speaker="Chuck", dur=None):
         body = wrap_to(f"{speaker}: {text}", 1.15, 1.05)
@@ -706,10 +711,12 @@ class UI:
         icon_w = 0.05 if icon and tex("icon_" + icon) else 0.0
         pad = 0.022
         max_text = 0.62
-        if text_width(text) > max_text:
-            text = wrap_to(text, max_text)
+        # measured in the font it's drawn in: the yellow one's wider, and those ran off the side of the screen
+        font = YELLOW_FONT if is_yellow(col or CREAM) else None
+        if text_width(text, font=font) > max_text:
+            text = wrap_to(text, max_text, font=font)
         lines = text.count("\n") + 1
-        tw = max(text_width(ln) for ln in text.split("\n"))
+        tw = max(text_width(ln, font=font) for ln in text.split("\n"))
         w = tw + 2 * pad + icon_w
         h = 0.05 + (lines - 1) * 0.027
         top = self.toast_top
@@ -918,6 +925,7 @@ class UI:
 
     def dlg_show(self, name, text):
         self.dlg.enabled = True
+        self.hot_root.enabled = False       # (nothing in your mouth is any use while you're talking, and it covered the corner)
         self.dlg_name.text = name
         self.dlg_name.color = SPEAKER_COLORS.get(name, CREAM)
         self._dlg_source = text
@@ -973,9 +981,12 @@ class UI:
         self.dlg_hint.text = (f"[Space] next page  {self.dlg_page + 1}/{len(self.dlg_pages)}"
                               if self.dlg_page < len(self.dlg_pages) - 1 else "[Space]")
         self.dlg_top = top
+        self._place_popup()         # (at once: a frame later, it flashed up across the box)
 
     def dlg_hide(self):
         self.dlg.enabled = False
+        self.hot_root.enabled = True
+        self._place_popup()
         self.choice_root.enabled = False
 
     def dlg_revealed(self):
@@ -1993,10 +2004,6 @@ class UI:
                     self.g.audio.play("type", vol=0.08, pitch=1.4)
         if self.dlg.enabled:
             self.dlg_hint.enabled = self.dlg_page_revealed() and not self.choice_root.enabled
-        # popup: above the dialogue box while one is up (they used to print over each other)
-        py = (self.dlg_top + 0.02 + self.popup_bg.scale_y / 2) if self.dlg.enabled else -0.3
-        if abs(self.popup.y - py) > 1e-4:
-            self.popup.y = self.popup_bg.y = py
         if self.popup_t > 0:
             self.popup_t -= dt
             if self.popup_t <= 0:

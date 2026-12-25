@@ -1264,7 +1264,17 @@ def cattle_truck_model(parent=None, **kw):
     part(root.body, mb)
     root.door = Entity(parent=root.body, position=(0, 1.0, -2.95))
     dm = MeshBuilder()
-    dm.box((0, 1.2, 0), (2.4, 2.4, 0.08), color=(0.7, 0.7, 0.72, 1), uv_rect=WHITE)
+    for i in range(6):                                      # boards, a crack between each,
+        dm.box((0, 0.2 + i * 0.4, 0), (2.28, 0.37, 0.05), color=(0.56, 0.42, 0.28, 1) if i % 2 else (0.61, 0.46, 0.31, 1),
+               uv_rect=WHITE)
+    for sx in (-1, 0, 1):                                   # held in an iron frame, on the outside,
+        dm.box((sx * 1.14, 1.2, -0.035), (0.12, 2.4, 0.05), color=(0.6, 0.6, 0.63, 1), uv_rect=WHITE)
+    for y in (0.05, 2.35):
+        dm.box((0, y, -0.035), (2.4, 0.1, 0.05), color=(0.6, 0.6, 0.63, 1), uv_rect=WHITE)
+    for i in range(5):                                      # and battens on the inside, for hooves on the way up it
+        dm.box((0, 0.4 + i * 0.4, 0.045), (1.9, 0.06, 0.05), color=(0.42, 0.3, 0.19, 1), uv_rect=WHITE)
+    for sx in (-1, 1):
+        dm.box((sx * 0.62, 2.2, -0.075), (0.3, 0.06, 0.04), color=DARK, uv_rect=WHITE)
     part(root.door, dm)
     return root
 

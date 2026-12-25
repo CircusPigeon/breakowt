@@ -92,9 +92,13 @@ OAK_MEET = {
     "moozart": (-53.0, 0, -31.8, 140), "mooriarty": (-49.8, 0, -30.8, 180), "moomaw": (-46.9, 0, -38.8, 310),
 }
 POND_VIGIL = {
-    "cowleen": (-38.5, 0, -52.0, 220), "sirloin": (-43.0, 0, -51.2, 190), "moomaw": (-35.2, 0, -56.0, 250),
-    "cowpernicus": (-47.5, 0, -51.8, 160), "mooriarty": (-51.0, 0, -53.5, 140),
+    # in a half circle on the shore, round his circles in the mud, facing the water
+    "cowleen": (-39.0, 0, -50.4, 215), "sirloin": (-44.6, 0, -49.6, 178), "moomaw": (-36.0, 0, -52.2, 240),
+    "cowpernicus": (-47.7, 0, -50.2, 160), "mooriarty": (-49.6, 0, -51.7, 130),
 }
+
+
+VIGIL_WIDE = ((-43.9, 1.9, -61.0), (-43.6, 1.35, -50.0))
 
 
 class DayScripts:
@@ -2627,6 +2631,11 @@ class DayScripts:
         g.complete("back")
 
     def d4_truck(self):
+        # (nobody's horns across the picture: the herd keeps back from the gate, and the crew stand along the fence)
+        with self.g.herd_clear(-27.0, -36.0, 10.0):
+            yield from self._truck()
+
+    def _truck(self):
         g = self.g
         f = g.farmer
         p = g.player
@@ -2641,7 +2650,9 @@ class DayScripts:
         for k, c in g.cows.items():
             if k != "moozart":
                 c.trail_fn = None
-        g.cows["cowleen"].teleport((-31.5, 0, -31.8), 120)
+        for k, x, z, yaw in (("cowleen", -31.5, -31.8, 120), ("sirloin", -35.5, -29.0, 115), ("moomaw", -38.0, -32.5, 100),
+                             ("cowpernicus", -37.5, -41.0, 75), ("mooriarty", -34.5, -44.5, 60)):
+            g.cows[k].teleport((x, 0, z), yaw)
         came, backed = lorry.to_the_gate()
         truck = self.prop("truck", models.cattle_truck_model(position=(lorry.DRIVE, 0, 34), rotation_y=180))
         f.set_routine([])
@@ -2694,14 +2705,17 @@ class DayScripts:
         mz.bubble("MOO. (Twelve. Here.)", 3)
         self.lock_hud_music("music_sad", 0.6, 2.5)
         yield 4.5
-        f.path = []
-        f.face_target = (-10, -30)
-        g.cam_set((-27.5, 1.9, -33.0), (-22, 1.5, -31))
+        # Chuck, turned round to see who that was, and Archimoodes coming in at the gate (neither of them was in the picture)
+        f.teleport((-23.4, 0, -31.8), 105)
+        f.face_target = (-14, -34.6)
+        mz.teleport((-9.0, 0, -31.4), 250)
+        mz.goto((-14.6, 0, -33.6), 1.3)
+        g.cam_set((-27.6, 1.9, -33.6), (-19.6, 1.35, -32.7))
         f.pose = "idle"
         yield 1.5
         yield from g.talk([("chuck", "Well. There you are, twelve. Walkin' right up. Most cows gotta be dragged. You're "
                                      "a real professional.")])
-        mz.teleport((-15.5, 0, -31.5), 250)
+        mz.teleport((-15.0, 0, -33.4), 260)
         mz.path = []
         yield from self.walk_npc(mz, (-19.5, 0, -34.2), 1.4, 6)
         mz.yaw = 270
@@ -2777,6 +2791,10 @@ class DayScripts:
         g.cutscene_end_now()
 
     def d4_vigil(self):
+        with self.g.herd_clear(-43.5, -51.0, 8.0):
+            yield from self._vigil()
+
+    def _vigil(self):
         g = self.g
         p = g.player
         g.set_time("night")
@@ -2811,9 +2829,13 @@ class DayScripts:
         ia.handlers.append(Handler("Look at the hoofprints", look, None, "global"))
         yield lambda: seen["d"]
         g.complete("prints")
-        # the funeral, which goes about as well as everything else on this farm
+        # the funeral, which goes about as well as everything else on this farm. Seen from out over the pond, all of them round
+        # his circles, and you among them. (It used to be seen from behind them, so it was a row of rumps.)
         g.cutscene_start(letterbox=True)
-        g.cam_set((-41.0, 1.9, -46.5), (-42.5, 1.1, -53.0))
+        p.teleport(-41.8, 0, -49.2, 190)
+        for k in POND_VIGIL:
+            g.cows[k].look = (-43.7, -54.0)
+        g.cam_set(*VIGIL_WIDE)
         yield from g.talk([
             ("cowleen", "Okay. We're here for Archimoodes. Moogenes asked to do the eulogy, and I didn't have the energy "
                         "to stop him."),
@@ -2828,7 +2850,7 @@ class DayScripts:
         ])
         g.audio.play("sad_trombone", vol=0.7)
         yield 2.2
-        g.cam_set((-45.5, 1.7, -48.5), (-49.5, 1.1, -53.3))
+        g.cam_set((-41.2, 1.5, -57.2), (-47.6, 1.2, -50.6))
         yield from g.talk([
             ("cowpernicus", "I went over his reasoning all afternoon. The truck, the count, Sunday. I wanted it to be "
                             "wrong, so at least he'd have gone for an arithmetic slip. It isn't wrong. I've never hated a "
@@ -2851,7 +2873,7 @@ class DayScripts:
             ("cowleen", "We've said his name all night. Have you noticed? We've never said one after a Thursday before."),
         ])
         yield 1.5
-        g.cam_set((-41.0, 1.9, -46.5), (-42.5, 1.1, -53.0))
+        g.cam_set(*VIGIL_WIDE)
         yield from g.talk([
             ("mooriarty", "While we're all gathered: I have a strictly limited run of Archimoodes memorabilia. Signed "
                           "circles. Authentic."),
@@ -4080,7 +4102,9 @@ class DayScripts:
         g.audio.play("moo_sirloin_exclaim_0", vol=1.0, group="voice")
         yield from g.talk([("sirloin", "OUT OF MY SUNLIGHT, CHUCK! ALL OF IT! FOREVER!")])
         g.audio.loop("herd", "loop_herd", vol=0.8, pos=(-10, 1, -30), rng=150, group="sfx")
-        g.runner.start(g.cam_move((0, 5, 20), (0, 1, -10), dur=3.0), name="cam", tag="day")
+        # they come up the drive at us (it used to fly there from the pasture, skimming the roof of the tool shed)
+        g.cam_set((-1.5, 4.0, 2.0), (-7, 1, -28))
+        g.runner.start(g.cam_move((0, 5, 20), (-7, 1, -28), dur=3.0, look_to=(0, 1, -10)), name="cam", tag="day")
         yield 3.2
         # Chuck, running out in his underwear
         f.set_visible(True)

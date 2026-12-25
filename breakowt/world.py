@@ -1148,8 +1148,8 @@ class World:
         a0, a1 = (min(x0, x1), max(x0, x1)) if along_x else (min(z0, z1), max(z0, z1))
         n = max(1, int((a1 - a0) / 4))
         post_positions = [a0 + (a1 - a0) * i / n for i in range(n + 1)]
-        for (ga, gb) in skip:
-            post_positions += [ga, gb]
+        for (ga, gb) in skip:       # (none in the gap: one stood in the middle of the pasture gate, and the cows walked through it)
+            post_positions = [a for a in post_positions if not ga < a < gb] + [ga, gb]
         if sag:
             post_positions = [a for a in post_positions if not sag[0] < a < sag[1]] + list(sag)
         for a in post_positions:

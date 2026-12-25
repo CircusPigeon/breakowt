@@ -4,8 +4,8 @@ from __future__ import annotations
 import math
 import random
 
-from panda3d.core import BitMask32
-from ursina import Entity, Text, camera, color, destroy, scene
+from panda3d.core import BitMask32, Point3
+from ursina import Entity, Text, application, camera, color, destroy, scene
 
 from .engine.shading import SHADOW_MASK
 
@@ -47,6 +47,7 @@ class Bubble:
         self.ent = Text(text, parent=parent, position=(0, y, 0), origin=(0, 0), scale=22, billboard=True,
                         color=col or color.rgba(1, 1, 0.95, 1))
         self.ent.hide(SHADOW_MASK)
+        self.y = y
         self.life = life
         self.t = 0.0
         self.alive = True
@@ -81,7 +82,8 @@ class Bubble:
         if not self.alive:
             return
         self.t += dt
-        self.ent.y += dt * 0.12
+        self.y += dt * 0.12
+        self.ent.position = (0, self.y, 0)
         s = 20 * (1 + 0.25 * max(0, 0.15 - self.t) / 0.15)
         # world-space text grows as you get closer; shrink it so a cow next to you doesn't fill the screen
         try:
@@ -90,8 +92,25 @@ class Bubble:
         except Exception:
             pass
         self.ent.scale = s
+        self._keep_in_view()
         if self.t > self.life:
             self.kill()
+
+    def _keep_in_view(self):
+        """All of it on the screen, or none of it: half a "Moo" hung off the side when its cow stood near the edge."""
+        cam = application.base.cam
+        lens = cam.node().getLens()
+        at = cam.getRelativePoint(scene, Point3(*self.ent.world_position))
+        w, h = (at[2] * math.tan(math.radians(f / 2)) for f in (lens.getHfov(), lens.getVfov()))
+        if at[2] < 0.3 or abs(at[0]) > w * 1.02:
+            self.ent.visible = False        # she's behind you, or off to one side
+            return
+        self.ent.visible = True
+        half = self.ent.width * self.ent.world_scale_x / 2
+        x = max(half - 0.97 * w, min(0.97 * w - half, at[0]))
+        y = min(0.74 * h - 0.5 * Text.size * self.ent.world_scale_y, at[1])
+        if abs(x - at[0]) + abs(y - at[1]) > 1e-4:
+            self.ent.world_position = tuple(scene.getRelativePoint(cam, Point3(x, y, at[2])))
 
 
 class Walker:
@@ -127,6 +146,29 @@ class Walker:
     @property
     def moving(self):
         return bool(self.path) or self.trail_fn is not None
+
+    def turn_to_talk(self, dt):
+        """A cow you're talking to turns round to you, stepping, if there's room for the other end of her. Returns how
+        fast her feet go (m/s)."""
+        g = self.g
+        if getattr(g, "talker", None) is not self or self.moving:
+            self._turning = False
+            return 0.0
+        off = ang_diff(math.degrees(math.atan2(g.player.x - self.x, g.player.z - self.z)), self.yaw)
+        if abs(off) < (4 if getattr(self, "_turning", False) else 30):      # (her head does the rest)
+            self._turning = False
+            return 0.0
+        self._turning = True
+        yaw = self.yaw + math.copysign(min(abs(off), max(35.0, min(170.0, abs(off) * 3.2)) * dt), off)
+        a = math.radians(yaw)
+        self.col.enabled = False
+        try:
+            if g.phys.blocked_at(self.x - math.sin(a) * 1.1, self.z - math.cos(a) * 1.1, 0.25, self.y, 1.2):
+                return 0.0
+        finally:
+            self.col.enabled = True
+        self.yaw = yaw
+        return 1.0
 
     def arrived(self, tol=0.8):
         return not self.path
@@ -256,7 +298,7 @@ class NPCCow(Walker):
     def update(self, dt):
         if not self.visible:
             return
-        spd = self._step(dt, self.col)
+        spd = self._step(dt, self.col) or self.turn_to_talk(dt)
         self._apply()
         p = self.g.player
         look = None
@@ -434,7 +476,13 @@ class HerdCow(Walker):
         self.far = d_cam > 80
         self.timer -= dt
         spd = 0.0
-        if self.state == "walk":
+        if getattr(self.g, "talker", None) is self and self.state != "stampede":
+            # (you've stopped her for a word: she stays put, and turns to you)
+            self.path = []
+            self.state = "graze"
+            self.timer = max(self.timer, 3.0)
+            spd = 0.0 if self.lie else self.turn_to_talk(dt)
+        elif self.state == "walk":
             if self.path:
                 spd = self._step(dt, self.col)
             else:

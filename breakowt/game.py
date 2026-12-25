@@ -39,6 +39,8 @@ MOO_BUBBLES = {
     "cowleen": ["Moo.", "Moo!", "Moo?"],
 }
 
+TALK_ROOM = 3.0         # how far you stand from the middle of a cow you're talking to: about a metre and a half off her nose
+
 CAUGHT_LINES = [
     "HEY! How'd you get out here?!",
     "Well, well, well. A cow. Out here. Doin' cow crimes.",
@@ -126,6 +128,7 @@ class Game(Entity):
         self.log = None             # --playtest: notes on where the player gets stuck (playtest.py)
         self.coop = None            # a co-op session (coop.py) while state is "coop"
         self.in_dialogue = False
+        self.talker = None          # the cow you're talking to
         self.cutscene = False
         self.busy = False           # an interaction script is running
         self._advance = False
@@ -629,7 +632,7 @@ class Game(Entity):
             old = q["state"]
             q["state"] = state
             if state == "active" and old == "hidden":
-                self.ui.toast("New favor: " + q["text"], col=BRASS)
+                self.ui.toast("New favor: " + q["text"])
             if state == "done" and old != "done":
                 self.ui.toast("Favor complete!", col=C(0.5, 0.9, 0.45, 1))
                 self.audio.play("ding", vol=0.6)
@@ -959,6 +962,7 @@ class Game(Entity):
         f.susp = 0.0
         f.set_marker("")
         self.in_dialogue = False
+        self._look_goal = self.talker = None
         p.frozen = False
         self.cutscene = False
         yield from self.fade_in(0.8)
@@ -1029,6 +1033,29 @@ class Game(Entity):
                 b = "MOO!" if key != "sirloin" else "MOOOOO!"
             ent.bubble(b)
 
+    def _look_at_speaker(self, ent, up):
+        """Which way to look, (yaw, pitch), to look a speaker in the face: up is how high that is."""
+        p = self.player
+        hx, hy, hz = ent.x, getattr(ent, "y", 0) + up, ent.z
+        if getattr(ent, "pose", None) == "fallen":
+            hx, hy, hz = ent.model.head.world_position      # flat on the ground: down at his face, not over him
+        dx, dz = hx - p.x, hz - p.z
+        return (math.degrees(math.atan2(dx, dz)),
+                -math.degrees(math.atan2(hy - (p.y + p.cam_y), max(0.5, math.hypot(dx, dz)))))
+
+    def _stand_back(self, dt):
+        """Room to talk: you take a step or two back from a cow you're nose to nose with, and she turns round to you
+        (npc.Walker.turn_to_talk). They used to talk to you with their backs turned, or with one eye filling the screen."""
+        c, p = self.talker, self.player
+        dx, dz = p.x - c.x, p.z - c.z
+        d = math.hypot(dx, dz)
+        if 0.05 < d < TALK_ROOM and self.vehicle is None:
+            k = min(TALK_ROOM - d, 2.4 * dt) / d
+            nx, nz = self.phys.move(p.x, p.z, dx * k, dz * k, 0.55, p.y, 1.5, ignore=p.col)
+            if abs(self.phys.ground(nx, nz, p.y)[0] - p.y) < 0.3:       # (not off the edge of the loft)
+                p.x, p.z = nx, nz
+        self._look_goal = self._look_at_speaker(c, 1.35)
+
     def say(self, who, text, choices=None, auto=None, look=True):
         """Show one line. Returns the chosen index if choices are given."""
         name, vkey, ent = self.speaker(who)
@@ -1036,17 +1063,12 @@ class Game(Entity):
         self._advance = False
         p = self.player
         if ent is not None and look and not self.cam_free:
-            hx = ent.x
-            hz = ent.z
-            hy = (ent.y if hasattr(ent, "y") else 0) + (1.6 if who in ("chuck", "dale") else 1.35)
-            if getattr(ent, "pose", None) == "fallen":
-                hx, hy, hz = ent.model.head.world_position      # flat on the ground: down at his face, not over him
-            dx, dz = hx - p.x, hz - p.z
-            want_yaw = math.degrees(math.atan2(dx, dz))
-            want_pitch = -math.degrees(math.atan2(hy - (p.y + p.cam_y), max(0.5, math.hypot(dx, dz))))
-            self._look_goal = (want_yaw, want_pitch)
+            self._look_goal = self._look_at_speaker(ent, 1.6 if who in ("chuck", "dale") else 1.35)
+            self.talker = ent if isinstance(ent, (npc.NPCCow, HerdCow)) else None
         else:
             self._look_goal = None
+            if self.cam_free:
+                self.talker = None
         if ent is not None and hasattr(ent, "look"):
             ent.look = "player"
         self.ui.dlg_show(name, text)
@@ -1085,7 +1107,7 @@ class Game(Entity):
     def end_talk(self):
         self.in_dialogue = False
         self.ui.dlg_hide()
-        self._look_goal = None
+        self._look_goal = self.talker = None
 
     def fade_out(self, dur=1.0, col=(0, 0, 0)):
         a0 = self.ui.fade_alpha
@@ -1136,6 +1158,7 @@ class Game(Entity):
         self.ui.show_hud(True)
         self.in_dialogue = False
         self.ui.dlg_hide()
+        self._look_goal = self.talker = None
 
     def cam_detach(self):
         if not self.cam_free:
@@ -1281,6 +1304,8 @@ class Game(Entity):
         self.world.update(dt)
         # smooth look at speaker during dialogue
         if getattr(self, "_look_goal", None) and not self.cam_free:
+            if self.talker is not None:
+                self._stand_back(dt)
             wy, wp = self._look_goal
             p = self.player
             p.yaw += ((wy - p.yaw + 180) % 360 - 180) * min(1, dt * 5)
