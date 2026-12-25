@@ -12,9 +12,11 @@ from __future__ import annotations
 import math
 import random
 
+import numpy as np
 from PIL import Image, ImageDraw
-from panda3d.core import TransparencyAttrib
+from panda3d.core import ColorBlendAttrib, TransparencyAttrib
 from ursina import Entity, Texture, camera, destroy, scene
+from ursina.shaders import unlit_shader
 
 from .engine.assets import tex
 from .engine.meshbuilder import MeshBuilder
@@ -257,15 +259,34 @@ def _clear_of(x, z, rooms, pad):
     return not any(a - pad <= x <= b + pad and c - pad <= z <= d + pad for (a, b, c, d) in rooms)
 
 
+_glow = None
+
+
+def _glow_texture():
+    """A round light with soft edges, for adding to what's behind it."""
+    global _glow
+    if _glow is None:
+        yy, xx = np.mgrid[0:64, 0:64]
+        r = np.clip(np.hypot(xx - 31.5, yy - 31.5) / 31.0, 0.0, 1.0)
+        v = ((0.45 * (1.0 - r) ** 3 + 0.75 * np.clip(1.0 - r * 2.6, 0.0, 1.0)) * 255).clip(0, 255)
+        _glow = Texture(Image.fromarray(np.dstack([v] * 3 + [np.full_like(v, 255)]).astype(np.uint8), "RGBA"))
+        _glow.filtering = "mipmap"
+    return _glow
+
+
 class Firefly:
     def __init__(self, center, spread, rooms=()):
         self.c = center
         self.spread = spread
         self.ph = random.uniform(0, 6.283)
         self.rate = random.uniform(0.25, 0.6)
-        mb = MeshBuilder().sphere((0, 0, 0), 0.055, color=(0.8, 1.0, 0.35, 1), segs=6, rings=4)
-        self.ent = Entity(model=mb.build(), texture=tex("white"), shader=FARM_SHADER)
-        self.ent.set_shader_input("u_unlit", 1.0)
+        # a soft light, added to the dark behind it. (It was a hard little ball, lit up so far past its own green that it was
+        # plain white when it glowed: a golf ball in the grass.)
+        self.ent = Entity(model="quad", texture=_glow_texture(), shader=unlit_shader, billboard=True)
+        self.ent.setTransparency(TransparencyAttrib.M_none)
+        self.ent.setAttrib(ColorBlendAttrib.make(ColorBlendAttrib.M_add), 2)
+        self.ent.setDepthWrite(False)
+        self.ent.setBin("fixed", 20)
         self.size = 0.0
         # fireflies live outdoors: pick a spot whose whole drift stays clear of every roofed building (a spot by
         # the cowshed used to put a few of them floating about inside it). Chosen once, so it costs nothing a frame.
@@ -285,7 +306,8 @@ class Firefly:
         q = round(glow * 12)
         if q != getattr(self, "_q", None):
             self._q = q
-            self.ent.setShaderInput("u_emissive", 3.5 * q / 12)
+            k = 0.12 + 0.88 * q / 12
+            self.ent.model.setColorScale(0.72 * k, k, 0.28 * k, 1.0)      # (Ursina's models don't take their entity's)
         cx, cy, cz = self.c
         x = cx + self.off[0] + math.sin(t * 0.3 + self.ph) * FIREFLY_SWAY
         y = self.off[1] + math.sin(t * 0.7 + self.ph) * 0.3
@@ -293,7 +315,7 @@ class Firefly:
         self.ent.setPos(x, y, z)
         # it's as big as a grapefruit, to show from across the pasture: nearer than FIREFLY_FULL it never looks any bigger
         # than it does from there, and right in front of your eyes it goes (it was a white ball hanging in the air)
-        s = 0.5 + 1.6 * q / 12
+        s = 0.16 + 0.24 * q / 12
         ex, ey, ez = eye
         dx, dz = x - ex, z - ez
         if -FIREFLY_FULL < dx < FIREFLY_FULL and -FIREFLY_FULL < dz < FIREFLY_FULL:

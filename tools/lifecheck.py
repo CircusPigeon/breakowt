@@ -253,7 +253,7 @@ def main():
             run(0.25)
             eye = camera.getPos(scene)
             for ff in g.life.fireflies:
-                biggest = max(biggest, 0.055 * ff.ent.getSx() / max(0.05, (ff.ent.getPos() - eye).length()))
+                biggest = max(biggest, 0.16 * ff.ent.getSx() / max(0.05, (ff.ent.getPos() - eye).length()))
             for ff in g.life.fireflies:
                 x, y, z = ff.ent.getPos()
                 n += 1
@@ -261,7 +261,7 @@ def main():
                     bad += 1
             seen = max(seen, len(g.life.fireflies))
         check(seen > 0 and bad == 0, f"{label}: {seen} fireflies out, none ever inside a building ({n} samples)")
-        check(biggest < 0.0105, f"{label}: no firefly's a big white ball in front of your eyes ({biggest * 800:.0f} px across "
+        check(biggest < 0.0105, f"{label}: no firefly's a big ball in front of your eyes ({biggest * 800:.0f} px across "
                                 "the middle of a 1600 px window, at most)")
 
     c = start(2)

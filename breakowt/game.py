@@ -217,6 +217,7 @@ class Game(Entity):
                 bits.append((Entity(parent=ent, model=mb.build(solid_rect=models.WHITE), texture=tex("atlas"), shader=FARM_SHADER,
                                     position=stood), stood, lies, turned))
             col = self.phys.add_circle(x, z, 0.45, 0, 1.0, sight=False)
+            self.world.nav_avoid(x, z, 0.45)
             ia = self.ia.add(Interactable(f"knock_{key}", (x, 0.6, z), 0.6, name, None, "Knock over", 2.4))
             k = {"key": key, "ent": ent, "bits": bits, "col": col, "ia": ia, "down": False, "t": 0.0, "x": x, "z": z}
             ia.handlers.append(Handler("Knock over (noisy!)", lambda g, k=k: g.knock(k), lambda g, k=k: not k["down"],

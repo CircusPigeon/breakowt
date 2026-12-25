@@ -1970,7 +1970,7 @@ class UI:
             Entity(parent=r, model=Quad(radius=0.5), color=BRASS if label != "hide" else hide_col,
                    scale=0.014 if label != "hide" else 0.011, position=(px, py, -0.01))
             if label != "hide":
-                taken.append(beside(txt(r, label, 0, 0, 0.7, BRASS), px, py, 0.01))
+                taken.append(beside(txt(r, label, 0, 0, 0.7, BRASS, heading=True), px, py, 0.01))
         map_bottom = my - mw * MAP_H / MAP_W / 2
         if g.flags.get("star_chart"):
             txt(r, "green: hiding spots", mx - mw / 2, map_bottom - 0.02, 0.72, hide_col)
@@ -2006,7 +2006,7 @@ class UI:
                 dots[name] = (Entity(parent=r, model=Mesh(vertices=[(0, 0.55, 0), (0.4, -0.5, 0), (0, -0.25, 0), (-0.4, -0.5, 0)],
                                                           triangles=[(0, 1, 2), (0, 2, 3)], static=True), color=col,
                                      scale=(0.026, 0.03), double_sided=True),
-                              txt(r, name, 0, 0, 0.7, col))
+                              txt(r, name, 0, 0, 0.8, CREAM, heading=True))
             dot, label = dots[name]
             px, py = to_map(x, z)
             dot.position, dot.rotation_z = (px, py, -0.02), yaw

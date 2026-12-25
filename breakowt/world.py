@@ -3407,6 +3407,18 @@ class World:
         self.ramp_ends = (nodes[ib], nodes[it])
         self.nav_edges = edges
 
+    def nav_avoid(self, x, z, r):
+        """Something round that's been stood on the farm since the nav graph was built (a heap of buckets): no edge goes through
+        it any more. Chuck used to walk into the buckets by the tool shed, and round them with his shoulder to them."""
+        N = self.nav_nodes
+        for i, js in self.nav_edges.items():
+            for j in list(js):
+                (ax, ay, az), (bx, by, bz) = N[i], N[j]
+                dx, dz = bx - ax, bz - az
+                k = max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / max(1e-6, dx * dx + dz * dz)))
+                if min(ay, by) < 0.5 and math.hypot(ax + dx * k - x, az + dz * k - z) < r + 0.45:
+                    js.remove(j)
+
     def _segment_clear(self, a, b, r=0.45):
         d = math.dist((a[0], a[2]), (b[0], b[2]))
         steps = max(1, int(d / 0.4))

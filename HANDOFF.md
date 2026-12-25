@@ -62,7 +62,8 @@ shit like what Ive told you today." So every place, prop and story scene was pho
 - The sweep's own finds: a fence post in the pasture gateway, notices running off the right of the screen, moos cut off at the edge, the funeral filmed from behind,
   the truck's blank white tailgate, the sun bleaching a third of the sky, captions flashing over the dialogue box.
 - Bugs the checks found at the end: swapping cows halfway up to the loft froze you for good; a friend's first point never showed; with a controller, "press X"
-  (E's button) was changed a second time, as if it were the X key (`ui.Said` stops that).
+  (E's button) was changed a second time, as if it were the X key (`ui.Said` stops that); three of Chuck's paths ran through the buckets by the tool
+  shed (`World.nav_avoid`); and the bigger fireflies were hard white balls when they glowed (soft green lights now, like the small ones).
 - The grey slate on the hen house (his note, "might be a glitch on M1") was the chicken wire drawn as a flat sheet, on every machine. It's hexagons now.
 - Not in any download yet: `v1.2` is still what the site gives you.
 
