@@ -969,7 +969,10 @@ class CoatLevel(OwnLevel):
         if not gs.get("bo") and self._near(at, BOOTS_AT, 1.9):
             return BOOTS, "[E] Take his boots"
         if gs.get("co") or self._near(at, PEG, 6.0):
-            if self._under(self.c.my_id(), at, self._pile(gs), self._players_now()) is not None:
+            # (looking straight at something on the ground, you mean that: she puts it down right by her, for you to take)
+            t = self.c.target
+            if (t is None or not t.key.startswith(("put_", "coopitem_"))) and \
+                    self._under(self.c.my_id(), at, self._pile(gs), self._players_now()) is not None:
                 return CLIMB, "[E] Climb on her back"
         return None
 
