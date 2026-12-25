@@ -28,6 +28,7 @@ def boot(size=(1280, 720), fps=30):
     # keep test runs away from the player's real save and settings
     import tempfile
     os.environ.setdefault("BREAKOWT_SAVE_DIR", str(Path(tempfile.gettempdir()) / "breakowt_test_saves"))
+    os.environ.setdefault("BREAKOWT_OPENINGS", "0")        # straight into a level after its title (introcheck has them on)
     os.environ.setdefault("BREAKOWT_NET_LOCAL", "1")        # hosting in a test: this computer only, no router
     from breakowt.engine import gpuprobe
     from breakowt.engine.boot import create_app

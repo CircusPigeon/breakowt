@@ -28,7 +28,7 @@ MAX_PACKET = 1400
 
 # what each player's state carries; anything else in a packet is ignored
 STATE_KEYS = ("x", "y", "z", "yaw", "spd", "crouch", "gallop", "bell", "disguise", "day", "name", "moo", "nz", "kn", "bq", "tc",
-              "cl", "at", "pt", "iq", "hb", "on")
+              "cl", "at", "pt", "iq", "hb", "on", "sk")
 NOISE_KINDS = ("thrown", "crash", "hen", "splat", "glass", "pickup", "bell", "squeak")    # co-op: noises a cow made that the host's Chuck should hear
 MAX_NOISE = 200.0      # metres: right across the farm (at 100 a guest's rubber chicken was cut short)
 MAX_GAME_BYTES = 900   # the host's co-op block has to fit in one packet next to the positions
@@ -134,7 +134,7 @@ def clean_state(d):
     for k in ("crouch", "gallop", "bell", "disguise"):
         if k in d:
             out[k] = bool(d[k])
-    for k in ("day", "moo"):
+    for k in ("day", "moo", "sk"):          # (sk: the opening she's seen enough of, by the number of the phase)
         if isinstance(d.get(k), int) and not isinstance(d.get(k), bool) and abs(d[k]) < 1 << 30:
             out[k] = d[k]
     if clean_ms(d.get("at")) is not None:   # when this was, by the sender's own clock (see Glide)

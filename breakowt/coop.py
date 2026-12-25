@@ -29,7 +29,7 @@ import traceback
 
 from ursina import Entity, Text, camera, color, destroy, scene
 
-from . import coopcoat, coophay, coopherd, coopshare, cooptruck, models, netproto
+from . import coopcoat, coophay, coopherd, coopintro, coopshare, cooptruck, models, netproto
 from .cooplevel import OUT_OF_SIGHT
 from .cooptruck import BY_OAK as _BY_OAK, L4_IN, L4_OUT, PLANT_BACK, PLANT_LAMP       # (the checks ask for them here)
 from .interact import Interactable
@@ -426,6 +426,7 @@ class CoopChuck(Walker):
         self.lead_to = None         # he's got a cow on a rope, and this is where he's taking her
         self.down_t = 0.0           # a cow's knocked him flat: how long till he's up
         self.steady = 0.0           # ... and how long till another could
+        self.unseen = None          # what of him was showing, while he isn't (seen)
         self.set_on(False)
 
     def sight(self):
@@ -443,6 +444,19 @@ class CoopChuck(Walker):
             self.mode = "off"
             self.path = []
             self.susp = {}
+
+    def seen(self, on):
+        """Whether he's drawn. What he's up to is another matter (set_on)."""
+        parts = (self.model, self.tagr, self.cone)
+        if not on:
+            if self.unseen is None:
+                self.unseen = [e.enabled for e in parts]
+            for e in parts:
+                e.enabled = False
+        elif self.unseen is not None:
+            for e, was in zip(parts, self.unseen):
+                e.enabled = was
+            self.unseen = None
 
     def place(self, x, z, yaw):
         self.x, self.z, self.yaw = x, z, yaw
@@ -1614,6 +1628,8 @@ class Coop:
         self.level = -1
         self.away, self.away_ents = False, []       # the herd galloping off, once a level's cleared...
         self.away_light = None                      # ...and at night, a light on them
+        self.opening = coopintro.Opening(self)      # what's shown of the farm as a level starts
+        self.open_secs = 0.0                        # (host) how long this time: none of it on a restart
         self.walked_t, self.touching = 0.0, set()   # (_shoulder)
         self.start_lv = 0
         # noises this cow made (rocks, knocked-over cans, a hen hit) and things it knocked over, sent to the host
@@ -1784,6 +1800,7 @@ class Coop:
             return
         self.leaving = True
         g = self.g
+        self.opening.end()
         self._shop_leave()
         self.hang_up()
         self._clear_level()
@@ -3522,6 +3539,8 @@ class Coop:
         if g.ui.modal is not None:
             g._modal_input(key)         # the Esc menu and Settings take their own keys (Esc backs out)
             return
+        if self.opening.key(key):
+            return
         if key == "escape":
             # not over a title card (the level's name, "Level cleared!") or the ending: those go by themselves
             if not self.ending and not self.quiet and g.ui.card_alpha < 0.02:
@@ -3922,7 +3941,8 @@ class Coop:
                         "day": COOP_DAY, "moo": self.moo_n, "bq": self.bq, "at": netproto.ms(self.t),
                         "nz": [e[:5] for e in self.nz_out if self.t - e[5] < 3.0],
                         "kn": [e[:2] for e in self.kn_out if self.t - e[2] < 3.0],
-                        **({"hb": self.hb} if self.hb else {}), **self.share.send(), **(own.send() if own is not None else {})})
+                        **({"hb": self.hb} if self.hb else {}), **self.share.send(), **self.opening.send(),
+                        **(own.send() if own is not None else {})})
         try:
             core.poll()
         except OSError:
@@ -4188,6 +4208,7 @@ class Coop:
         else:
             self.caught_at_level = dict(self.caught)    # what a restart of this level puts the catches back to
         self.lt = 0.0
+        self.open_secs = self.opening.due(lv) if phase == "intro" else 0.0
         self.st = {"gate": 0, "hold": 0.0, "plate": [], "stage": 0,
                    "cams": [{"y": c["yaw"], "seen": 0.0, "al": 0.0, "cd": 0.0, "tt": 0.0, "ty": 0.0, "trips": 0}
                             for c in CAMS.get(lv, [])],
@@ -4838,7 +4859,8 @@ class Coop:
             if n >= 2 and self.phase_t > 1.0:
                 self._host_level(self.start_lv)
         elif self.phase == "intro":
-            if self.phase_t > INTRO_SECS:      # the black title card and its fade back in (_intro_card)
+            # the black title card, the farm if they haven't seen it yet, and the fade back in (_intro_card)
+            if self.phase_t > INTRO_SECS + self.open_secs or (self.open_secs and self.opening.skipped(self.pn, peers)):
                 self._set_phase("play")
         elif self.phase == "clear":
             own = self._own(lv)
@@ -4864,7 +4886,9 @@ class Coop:
                             st["own_seen"][pid] = q[0]
                             own.asked(pid, int(q[4]), p)
                 own.senses(players)
-            self.chuck.host_update(dt, players, self.invuln, self._catch)
+            # (he waits while they're being shown round)
+            if not (self.open_secs and self.phase == "intro" and self.phase_t > CARD_FADE_OUT + CARD_SECS):
+                self.chuck.host_update(dt, players, self.invuln, self._catch)
             rules = own.host if own is not None else (self._level1, self._level2, self._level3)[lv]
             ob, done = rules(dt, players, n, need)
             if self.phase == "play":
@@ -4884,7 +4908,7 @@ class Coop:
             "pl": list(st.get("plate", [])),
             "gt": int(st["gate"] and not st.get("shut")), "g1": int(bool(st["gate"])), "sg": st["stage"],
             "ob": ob,
-            "rs": self.resets, "rn": self.retry_note,
+            "rs": self.resets, "rn": self.retry_note, "op": int(self.phase == "intro" and self.open_secs > 0),
             "kd": [k["key"] for k in self.g.knockables if k["down"]][:8],
             "gl": self.glass, "cl": self.cl, **self.share.host_block(),
             "cm": [[round(s["y"], 1), 4 if s.get("off") else (2 if s["al"] > 0 else
@@ -5047,8 +5071,12 @@ class Coop:
                 self._away_end()            # (back to playing with no title in between: somebody's joined)
             if ph == "intro":
                 self.last_card = titled(lv)
-                g.runner.start(self._intro_card(self.last_card, L["sub"]), name="coop_card")
+                g.runner.start(self._intro_card(self.last_card, L["sub"], lv if gs.get("op") else None), name="coop_card")
             elif ph == "play":
+                if self.opening.on:             # somebody's seen enough
+                    g.runner.stop("coop_card")
+                    g.ui.set_fade(1.0)
+                    g.runner.start(g.fade_in(CARD_FADE_IN), name="coop_fade")
                 self.line_at = self.t + 0.7     # Moocrates speaks once the title's gone, not over it
                 if getattr(self, "join_note", None):
                     g.ui.toast(self.join_note)
@@ -5135,7 +5163,10 @@ class Coop:
             if getattr(self, "stand_text", None) is not None:
                 self.stand_bg.enabled = self.stand_text.enabled = False
             return
-        self.chuck.show(dt, gs.get("ch", []), self.host)
+        if self.opening.on and not self.opening.chuck_too:
+            self.chuck.seen(False)          # (if he's in it, that's another of him)
+        else:
+            self.chuck.show(dt, gs.get("ch", []), self.host)
         if self.chuck.model.enabled and self.chuck.model.tool_name == "flashlight" and g.env.is_dark:
             f = math.radians(self.chuck.yaw)
             c = self.chuck
@@ -5164,7 +5195,7 @@ class Coop:
                 g.ui.set_prompt(None)
         if self.line_at is not None and not quiet and self.t >= self.line_at and ph == "play":
             self.line_at = None
-            self._friend_says(LEVELS[lv]["line"], far=self._friend_far())
+            self._friend_says(self.opening.rest_of(lv), far=self._friend_far())
         # plates, doors, gates and things
         pl_ = g.player
         cows_at = [(pl_.x, pl_.z)] + [(r.x, r.z) for r in self.remotes.values()]
@@ -5400,16 +5431,19 @@ class Coop:
         g.ui.set_lobby("Waiting for another cow", *self._lobby_lines()) if lobby else g.ui.set_lobby()
         g.ui.set_center_text("Waiting for the host to start..." if ph == "wait" and not lobby else "", 0.9)
 
-    def _intro_card(self, big, small):
+    def _intro_card(self, big, small, opens=None):
         """A level's title, the way single player opens a day (Story._run_day): the screen goes black, the title
         sits on the black, then the farm fades in. The host's intro phase lasts as long (INTRO_SECS), so the level
-        starts for everyone as the picture comes back; every copy runs this from the same phase change."""
+        starts for everyone as the picture comes back; every copy runs this from the same phase change.
+        opens: the level to show them round first (coopintro.py), which the host allows for."""
         g = self.g
         g.runner.stop("coop_fade")              # the fade-in from the title screen: this card takes over from it
         if g.ui.fade_alpha < 0.99:
             yield from g.fade_out(CARD_FADE_OUT)
         self._away_end()                        # (the last level's getaway, now nobody can see it stop)
         yield from g.card(big, small, CARD_SECS)
+        if opens is not None:
+            yield from self.opening.play(opens)
         yield from g.fade_in(CARD_FADE_IN)
 
     def _cast(self):

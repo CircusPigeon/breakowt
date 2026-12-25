@@ -153,7 +153,7 @@ class FarmTractor:
     # ---------------------------------------------------------------- the host
     def start(self, st):
         t = self.g.world.tractor
-        st.update(wheel=-1, bumps=None, broke=0, fixed_t=0.0, heard_t=0.0, dive_cd=0.0,
+        st.update(driver=-1, bumps=None, broke=0, fixed_t=0.0, heard_t=0.0, dive_cd=0.0,
                   tc=[*(self.parked or (t.x, t.z, t.rotation_y)), 0.0])
 
     def host(self, dt, players):
@@ -161,9 +161,9 @@ class FarmTractor:
         if tr is None:                          # (the farm's being built this very frame)
             return
         st["fixed_t"] = max(0.0, st["fixed_t"] - dt)
-        w = st["wheel"]
+        w = st["driver"]
         if w not in players:
-            w = st["wheel"] = -1
+            w = st["driver"] = -1
         if w < 0:
             st["tc"][3] = 0.0
             return
@@ -223,19 +223,19 @@ class FarmTractor:
 
     def asked(self, pid, code, p):
         st = self.c.st
-        if code == WHEEL and st["wheel"] < 0 and self._by_it(p):
-            st["wheel"], st["bumps"] = pid, None
-        elif code == DOWN and st["wheel"] == pid and abs(st["tc"][3]) < 1.5:
-            st["wheel"] = -1
+        if code == WHEEL and st["driver"] < 0 and self._by_it(p):
+            st["driver"], st["bumps"] = pid, None
+        elif code == DOWN and st["driver"] == pid and abs(st["tc"][3]) < 1.5:
+            st["driver"] = -1
 
     def caught(self, pid):
-        if self.c.st["wheel"] == pid:
-            self.c.st["wheel"] = -1
+        if self.c.st["driver"] == pid:
+            self.c.st["driver"] = -1
 
     def block(self):
         st = self.c.st
         t = st["tc"]
-        return {"wh": st["wheel"], "tc": [round(t[0], 2), round(t[1], 2), round(t[2] % 360, 1), round(t[3], 2)], "bk": st["broke"]}
+        return {"wh": st["driver"], "tc": [round(t[0], 2), round(t[1], 2), round(t[2] % 360, 1), round(t[3], 2)], "bk": st["broke"]}
 
     # ---------------------------------------------------------------- everyone
     def build(self):

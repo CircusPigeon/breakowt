@@ -1,8 +1,8 @@
 """Co-op menu check: every way into a co-op level from the title screen opens the level it names.
 
-    xvfb-run -a python tools/coopmenu.py [--quick]
+    xvfb-run -a python tools/coopmenu.py [solo|host]          (only the one of them)
 
-Single player (both cows) and Host, every level, both ways in (New game for level 1, and Level select): clicks
+Single player (both cows) and Host: Everybody Out, and every level, both ways in (The six levels for level 1, and Level select): clicks
 through the title pages with the buttons' own handlers, as a click runs them, waits for the level to start and checks that the host state, the level that got built, the
 big title card and the HUD title all name the level that was picked. Also checks that practising alone never
 shows the "waiting for another cow" lobby, that Esc can't open the menu over the level-start title, and that the
@@ -11,9 +11,7 @@ Exit code 0 when all pass. (Joining is checked by coopjoin.py, which runs a real
 """
 from __future__ import annotations
 
-import os
 import sys
-import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,9 +32,8 @@ def click(g, label):
 
 def main():
     import harness
+    from coopjoin import chuck_drawn, rouse          # (first: it finds a save folder of its own for the game to use)
     from breakowt import coop
-    from coopjoin import chuck_drawn, rouse
-    os.environ["BREAKOWT_SAVE_DIR"] = tempfile.mkdtemp(prefix="coopmenu_")
     app, g = harness.boot(size=(960, 540), fps=30)
     g.apply_quality("low")
     g.story.start(0)
@@ -44,15 +41,18 @@ def main():
     fails = []
     n = 0
     # (i is its place in LEVELS; no, the number the player sees, is its place in the order they're played)
-    runs = [(m, lab, i, way) for m, lab in (("solo", "Single player"), ("host", "Host a game"))
-            for i in coop.ORDER for way in (("new", "select") if i == 0 else ("select",))]
+    runs = [(m, lab, i, way) for m, lab in (("solo", "Single player"), ("host", "Host a game")) if m in (sys.argv[1:] or ("solo", "host"))
+            for i in [coop.HERD_LV, *coop.ORDER]
+            for way in (("open",) if i == coop.HERD_LV else ("new", "select") if i == 0 else ("select",))]
     for mode, label, i, way in runs:
-            L, no = coop.LEVELS[i], coop.level_no(i)
+            L, no = coop.LEVELS[i], 0 if way == "open" else coop.level_no(i)
             n += 1
             g.story.open_title("coop")
             harness.step(app, 2)
-            if way == "new":
-                click(g, "New game")
+            if way == "open":
+                click(g, L["name"])
+            elif way == "new":
+                click(g, "The six levels")
             else:
                 click(g, "Level select")
                 harness.step(app, 2)
@@ -93,7 +93,7 @@ def main():
                 fails.append(f"{mode} level {no}: co-op never started")
                 continue
             gs = c.gs
-            want = f"Level {no}: {L['name']}"
+            want = coop.titled(i)
             got = []
             if gs.get("lv") != i:
                 got.append(f"host state lv={gs.get('lv')}")
@@ -104,7 +104,7 @@ def main():
                     got.append("showed the waiting lobby")
                 if menu_over_card:
                     got.append("Esc opened the menu over the level title")
-                if g.ui.day_text.text != L["name"] or not g.ui.day_sub.text.startswith(f"Level {no}: "):
+                if g.ui.day_text.text != L["name"] or (no and not g.ui.day_sub.text.startswith(f"Level {no}: ")):
                     got.append(f"HUD title {g.ui.day_text.text!r} / {g.ui.day_sub.text!r}")
                 if c.last_card != want:
                     got.append(f"title card {c.last_card!r}")

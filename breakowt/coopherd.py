@@ -373,7 +373,7 @@ class HerdLevel(OwnLevel):
                     st["open"] = 0.5
         is_open = st["open"] > 0 or bool(st["broke"] & MAIN_GATE)
         laid = st["laid"][NORTH]
-        if laid and st["wheel"] >= 0:           # the tractor doesn't stop for hay
+        if laid and st["driver"] >= 0:           # the tractor doesn't stop for hay
             x, z, yaw, _ = st["tc"]
             if abs(x) < 3.5 and 77.0 < z < 88.0:
                 self._unlay(NORTH, [(-3.4, 77.6), (3.4, 77.6)])
@@ -899,7 +899,7 @@ class HerdLevel(OwnLevel):
             self.dawn = rows
             farmer.animate(dt, 0.0, "look" if t < 4.0 else "shrug")
             k = t / T
-            g.cam_set((6.4 + 2.2 * k, 2.3 + 2.6 * k, 129.0 + 13.0 * k), (0.0, 1.5, z0 - 6.0))
+            g.cam_set((6.4 + 2.2 * k, 2.3 + 2.6 * k, 129.0 + 13.0 * k), (0.0, 5.2, z0 - 6.0))      # (looking over them: the words go in the sky)
             if not said and t > 1.4:
                 said = True
                 g.runner.start(g.card(title, c.tally.note, 7.5, sting=False), name="coop_cleared")

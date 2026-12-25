@@ -153,6 +153,14 @@ class NetTests(unittest.TestCase):
         self.assertEqual(s["nz"], [[1, 2.5, -3.0, 15.0, "thrown"], [3, 0.0, 0.0, 200.0, "hen"]])
         self.assertEqual(s["kn"], [[1, "trashcan"], [3, "y" * 16]])
 
+    def test_clean_state_headbutts_and_backs(self):
+        s = netproto.clean_state({"hb": [2, 1, -3.5, 90, 1], "on": [103, 0.25, -0.5]})
+        self.assertEqual((s["hb"], s["on"]), ([2, 1.0, -3.5, 90.0, 1], [103, 0.25, -0.5]))
+        for bad in ([0, 1, 1, 1, 1], [1, 1, 1, 1], [1, "x", 1, 1, 1], [1, float("inf"), 1, 1, 1], "hb"):
+            self.assertNotIn("hb", netproto.clean_state({"hb": bad}))
+        for bad in ([-1, 0, 0], [1.5, 0, 0], [1, 9, 0], [1, 0], [1, 0, float("nan")], [5000, 0, 0], None):
+            self.assertNotIn("on", netproto.clean_state({"on": bad}))
+
     def test_clean_state_e_request(self):
         # a guest's E on a bale or the cutters reaches the host (it used to be dropped: guests couldn't pick up)
         s = netproto.clean_state({"bq": [3, 1, 19.5, 2.9, 90]})

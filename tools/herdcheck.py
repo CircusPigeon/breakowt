@@ -49,9 +49,9 @@ def finish():
 
 
 def hay(c, g, own, run, go, walk, shot):
-    from breakowt import coopherd, herdmind as hm
+    from breakowt import coopherd
     p, st, ch = g.player, c.st, c.chuck
-    at = [t[:2] for t in st["things"][1:]]
+    at = [st["things"][i][:2] for i in coopherd.BALES]
     check(len(at) == 4, f"four bales behind the barn: {at}", True)
     p.teleport(44.0, 0.0, -4.0, 270.0)
     run(0.2)
@@ -244,7 +244,7 @@ def tractor(app, c, g, own, run, go, walk, shot):
     run(0.6)
     c.input("e")
     run(0.5)
-    check(not p.driving and st["wheel"] == -1 and math.hypot(p.x - tr.x, p.z - tr.z) < 3.4, "E, and she's down beside it")
+    check(not p.driving and st["driver"] == -1 and math.hypot(p.x - tr.x, p.z - tr.z) < 3.4, "E, and she's down beside it")
     check(bool(st["main"]), "the gate stays open: it's off its hinges")
     c._host_level(c.level)
     for _ in range(4000):
@@ -257,7 +257,7 @@ def tractor(app, c, g, own, run, go, walk, shot):
 
 
 def end(app, c, g, own, run, go, walk, shot):
-    p, st, md = g.player, c.st, g.moodals
+    p, md = g.player, g.moodals
     herd = own.herd
 
     def out(n):
@@ -304,7 +304,7 @@ def end(app, c, g, own, run, go, walk, shot):
 def back(app, c, g, own, run, go, walk, shot):
     from ursina import held_keys
     from breakowt import coopride
-    p, st, o, ph = g.player, c.st, c.core.other, g.phys
+    p, st, o = g.player, c.st, c.core.other
     c.follow = False
 
     def aside(name, x, z):
@@ -574,7 +574,6 @@ def rope(c, g, own, run, shot):
     check(ch.mode != "down" and ch.model.tool_name == "flashlight", f"he gets up again, torch in hand ({ch.mode})")
 
     check(caught(), "caught again", True)
-    held = c.my_id()
     beside(lambda: (c.core.other["x"], c.core.other["z"]), (0.0, -1.8))
     check(st["rope"] < 0 and ch.mode != "down", "butt her instead, and she's off the rope")
     check(caught(), "caught again", True)
