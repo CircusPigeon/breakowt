@@ -33,7 +33,7 @@ from . import coopcoat, coophay, coopshare, cooptruck, models, netproto
 from .cooplevel import OUT_OF_SIGHT
 from .cooptruck import BY_OAK as _BY_OAK, L4_IN, L4_OUT, PLANT_BACK, PLANT_LAMP       # (the checks ask for them here)
 from .interact import Interactable
-from .items import ITEMS
+from .items import ITEMS, the
 from .engine.meshbuilder import MeshBuilder
 from .engine.shading import SHADOW_MASK
 from .npc import Walker, ang_diff
@@ -4954,9 +4954,9 @@ class Coop:
             if t.key.startswith("rockpile"):
                 g.ui.set_prompt("[E] Take a rock")
             elif t.key.startswith(("coopitem_", "put_")):
-                g.ui.set_prompt(f"[E] Pick up the {t.name.lower()}")
+                g.ui.set_prompt(f"[E] Pick up {the(t.name)}")
             else:
-                g.ui.set_prompt(f"[E] Knock over the {t.name.lower()}")
+                g.ui.set_prompt(f"[E] Knock over {the(t.name)}")
         else:
             g.ui.set_prompt(None)
         self._show_chuck_doings(dt, gs)

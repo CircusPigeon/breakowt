@@ -124,6 +124,61 @@ def chuck_drawn(app, g, harness, save=None):
     return frac > 0.01, f"{frac * 100:.1f}% of the screen is Chuck"
 
 
+from breakowt import coopshare  # noqa: E402
+
+
+def until(app, cond, secs=8.0):
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < secs:
+        if cond():
+            return True
+        app.step()
+    return bool(cond())
+
+
+def hand_over(app, g, c, note):
+    """Point at the ground ahead (T), then put a boot down (G); what was pointed at and where it lies goes in the note."""
+    p = g.player
+    if not g.inv.has("boot"):
+        g.inv.add("boot", 1, silent=True)
+    g.inv.select_key("boot")
+    p.pitch = 20.0
+    harness_steps(app, 3)
+    c.input("t")
+    c.input("g")
+    until(app, lambda: c.share.here)
+    put(note, json.dumps({"pt": c.share.pt[1:], "gone": not g.inv.has("boot"), "at": [p.x, p.z]}))
+
+
+def take_it(app, g, c, said, pid, whose, check):
+    """What the other one's pointed at shows here, and what she's put down can be picked up with E."""
+    boots = lambda: [k for i, (k, _) in c.share.here.items() if coopshare.KINDS[k] == "boot"]      # noqa: E731
+    until(app, lambda: pid in c.share.marks and boots())
+    m = c.share.marks.get(pid)
+    check(f"{whose} pointing shows here", m is not None and max(abs(a - b) for a, b in zip(m.at, said["pt"])) < 0.05,
+          f"{m and m.at} / {said['pt']}")
+    check(f"{whose} boot's out of her mouth and on the ground here", said["gone"] and len(boots()) == 1, str(c.share.here))
+    if not boots():
+        return
+    key = next(key for k, key in c.share.here.values() if coopshare.KINDS[k] == "boot")
+    for k in list(g.ia.items.values()):            # (what she threw earlier has landed about here too: only the boot's in reach)
+        if k.key != key and k.key.startswith("put_"):
+            k.enabled = False
+    x, _, z = g.ia.get(key).pos
+    g.player.teleport(x - 0.9, 0.0, z, 90.0)
+    g.player.pitch = 50.0
+    harness_steps(app, 5)
+    said_e = g.ui.prompt.text
+    c.input("e")
+    got = until(app, lambda: g.inv.has("boot"))
+    check(f"E picks {whose} boot up", got and said_e == "[E] Pick up Chuck's rubber boot", repr(said_e))
+
+
+def harness_steps(app, n):
+    for _ in range(n):
+        app.step()
+
+
 def player(role, lv, tmp, shots, size):
     import harness
     from breakowt import coop
@@ -166,7 +221,7 @@ def player(role, lv, tmp, shots, size):
     menu_over_card = False
     t0 = time.monotonic()
     started = False
-    lobby = ""
+    lobby = ("", (), "")
     while time.monotonic() - t0 < 240:
         app.step()
         c = g.coop
@@ -175,7 +230,7 @@ def player(role, lv, tmp, shots, size):
         if c is None:
             continue
         if role == "host" and gs_of(c).get("ph") == "wait":
-            lobby = g.ui.center_text.text
+            lobby = getattr(g.ui, "_lobby", ("", (), ""))
         if g.ui.card_alpha > 0.5 and not menu_over_card:
             c.input("escape")
             if g.ui.modal is not None:
@@ -186,7 +241,8 @@ def player(role, lv, tmp, shots, size):
             break
     check("level starts", started)
     if role == "host":
-        check("the lobby shows a join code", "Join code:" in lobby and len(c.join_code()) == 14, repr(lobby))
+        check("the lobby shows a join code", bool(lobby[0]) and [len(code) for code, _ in lobby[1]] in ([4], [8], [4, 8], [8, 4]),
+              repr(lobby))
     if not started:
         put(tmp / f"{role}_res.json", json.dumps(res))
         os._exit(1)
@@ -295,6 +351,12 @@ def player(role, lv, tmp, shots, size):
                 after = guest_at()
                 check(f"host caught ({n}): the guest stayed put", math.hypot(after[0] - before[0], after[1] - before[1]) < 0.3)
             check("catches counted for each cow", c.caught.get(gid, 0) == 2 and c.caught.get(0, 0) == 2, str(c.caught))
+            put(tmp / "share_go", "1")
+            if wait_file(tmp / "share_put", 60, app):
+                said = json.loads((tmp / "share_put").read_text())
+                take_it(app, g, c, said, gid, "the guest's", check)
+                hand_over(app, g, c, tmp / "share_back")
+                check("the guest took it back", wait_file(tmp / "share_end", 60, app) and until(app, lambda: not any(k == coopshare.KINDS.index("boot") for k, _ in c.share.here.values())))
         put(tmp / "host_res.json", json.dumps(res))
         put(tmp / "host_done", "1")
     else:
@@ -338,8 +400,13 @@ def player(role, lv, tmp, shots, size):
             print("DEBUG join kn_out", c.kn_out, "t", round(c.t, 2), flush=True)
         put(tmp / "join_threw", json.dumps({"knocked": kk["key"] if kk else None, "at": [p.x, p.z]}))
         t1 = time.monotonic()
-        while time.monotonic() - t1 < 60 and not (tmp / "host_done").exists():
+        while time.monotonic() - t1 < 90 and not (tmp / "host_done").exists():
             app.step()              # keep sending: the host hears about it in this copy's updates
+            if (tmp / "share_go").exists() and not (tmp / "share_put").exists():
+                hand_over(app, g, c, tmp / "share_put")
+                if wait_file(tmp / "share_back", 60, app):
+                    take_it(app, g, c, json.loads((tmp / "share_back").read_text()), 0, "the host's", check)
+                put(tmp / "share_end", "1")
         put(tmp / "join_res.json", json.dumps(res))
     ok = all(v[0] for v in res.values())
     os._exit(0 if ok else 1)

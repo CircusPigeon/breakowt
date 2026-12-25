@@ -2,7 +2,7 @@
 
     xvfb-run -a -s "-screen 0 1280x720x24" python -B tools/uicheck.py [WIDTH HEIGHT]
 
-  * the compass shows only in co-op, and the letter at the top of the dial is the way the camera faces (+z is north,
+  * the compass shows whenever you're playing, and the letter at the top of the dial is the way the camera faces (+z is north,
     world.py), with east to its right, as the camera turns;
   * the top-right counter line sits under the compass, and toasts under both, without overlapping;
   * the bottom-left key hints in each mode (single player, co-op practice) name keys that do what they say, the
@@ -295,7 +295,7 @@ def main():
         if free > 30:
             break
     check(g.controls_enabled(), "single player: the day starts and the cow can move")
-    check(not ui.compass.enabled and not ui.compass_on, "single player: no compass")
+    check(ui.compass.enabled and visible(ui.compass), "single player: the compass shows")
     check(ui.keys_hint.enabled and ui.keys_hint.text == G.KEYS_HINT,
           f"single player: the bottom-left key hint is {G.KEYS_HINT!r} ({ui.keys_hint.text!r})")
     sp_rows = {k: raw for k, _, raw in G.CONTROLS}
@@ -415,14 +415,16 @@ def main():
     check(ui.compass.enabled and visible(ui.compass), "co-op: the compass shows")
     check(ui.keys_hint.enabled and ui.keys_hint.text == coop.SOLO_HINT,
           f"co-op practice: the key hint is {coop.SOLO_HINT!r} ({ui.keys_hint.text!r})")
-    check("Tab" not in coop.COOP_HINT and "F]" not in coop.COOP_HINT,
-          "co-op online: the key hint names no practice-only keys (Tab, F, G)")
-    co_rows = {k: raw for k, _, raw in coop.COOP_CONTROLS + coop.SOLO_CONTROLS}
+    check(not any(f"[{k}]" in coop.COOP_HINT for k, _, _ in coop.SOLO_CONTROLS) and
+          not any(f"[{k}]" in coop.SOLO_HINT for k, _, _ in coop.FRIEND_CONTROLS),
+          "co-op: the key hint names no practice-only keys online, and no friends-only ones practising")
+    rows = coop.COOP_CONTROLS + coop.FRIEND_CONTROLS + coop.SOLO_CONTROLS
+    co_rows = {k: raw for k, _, raw in rows}
     for hint in (coop.COOP_HINT, coop.SOLO_HINT):
         for k in hint_keys(hint):
             check(k in co_rows or k == "Esc", f"co-op: hint key [{k}] is on the controls list (or Esc, the menu)")
     listed = set()
-    for _, _, raw in coop.COOP_CONTROLS + coop.SOLO_CONTROLS:
+    for _, _, raw in rows:
         listed |= set(raw or ())
     taken = handled_keys(Coop.input) - GLOBAL_KEYS
     missing = sorted(k for k in taken if k not in listed and k not in ("scroll up",))
@@ -545,7 +547,7 @@ def main():
     layout_check("co-op HUD (level 2)", [ui.hud], extra=[("compass", ui_box(ui.compass))], skip=(ui.compass,))
     c.leave()
     steps(30)
-    check(not ui.compass.enabled, "back from co-op: the compass is gone")
+    check(g.state != "title" or not visible(ui.compass), "back from co-op: no compass over the title")
     check(ui.keys_hint.text == G.KEYS_HINT, "back from co-op: single player's key hint is back")
     print(f"\n{len(FAILS)} failure(s)" + "".join(f"\n  - {f}" for f in FAILS), flush=True)
     os._exit(1 if FAILS else 0)

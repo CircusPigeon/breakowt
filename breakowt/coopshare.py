@@ -88,7 +88,8 @@ class Share:
     def _marks_update(self, dt, peers, hide):
         for pid, st in peers.items():
             pt = st.get("pt")
-            if not pt:
+            if not pt:                                      # (hasn't pointed yet, so her first one's news)
+                self.pt_seen[pid] = 0
                 continue
             if pid not in self.pt_seen or pt[0] < self.pt_seen[pid]:
                 self.pt_seen[pid] = pt[0]                   # (what she pointed at before you came in is old news)

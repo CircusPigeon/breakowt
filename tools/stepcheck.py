@@ -316,6 +316,18 @@ def main():
         check(c.cutters_fp is not None and c.cutters_fp.enabled and not ce.enabled,
               "L1 the cow carrying the cutters sees them low in her view")
         shot("L1_cutters_carried")
+        # G puts them down for the other cow to take (Ethan: "can you drop items so your players can take them?")
+        g.input("g")
+        run(0.8)
+        ca = st()["cut_at"]
+        check(st()["cut_by"] == -1 and ce.enabled and math.hypot(ca[0] - p.x, ca[1] - p.z) < 2.6,
+              f"L1 G puts the cutters down in front of her ({ca[0]:.1f}, {ca[1]:.1f}; she's at {p.x:.1f}, {p.z:.1f})")
+        shot("L1_cutters_put_down")
+        place("me", ca[0], ca[1] - 0.6)
+        run(0.4)
+        g.input("e")
+        run(0.8)
+        check(st()["cut_by"] == c.my_id(), "L1 and E takes them up again")
         g.input("x")
         run(0.5)
         oo = o()

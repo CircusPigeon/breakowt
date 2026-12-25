@@ -53,6 +53,15 @@ class TextTest(unittest.TestCase):
                 bad = [x for x in drawable(c, font) if not font_has(font, x)]
                 self.assertFalse(bad, f"the {role} font can't draw {c!r}")
 
+    def test_names_in_the_middle_of_a_sentence(self):
+        from breakowt.items import ITEMS, the
+        for name, said in (("Rubber Chicken", "the rubber chicken"), ("Chuck's Rubber Boot", "Chuck's rubber boot"),
+                           ("Big Ajax's Lucky Horseshoe", "Big Ajax's lucky horseshoe"), ("Your Old Cowbell", "your old cowbell"),
+                           ("Archimoodes' Plan", "Archimoodes' plan")):
+            self.assertEqual(the(name), said)
+        for v in ITEMS.values():
+            self.assertNotRegex(the(v[0]), r"the (chuck|your|big ajax's|archimoodes)")
+
     def test_chuck_yells_about_what_he_throws(self):
         from breakowt.combat import BOSS_THROW
         for kind, lines in BOSS_THROW.items():

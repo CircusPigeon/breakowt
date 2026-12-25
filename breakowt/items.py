@@ -1,6 +1,17 @@
 """Item catalog and inventory."""
 from __future__ import annotations
 
+import re
+
+
+def the(name):
+    """A thing's name in the middle of a sentence: "the rubber chicken", but "Chuck's rubber boot"."""
+    if name.startswith("Your "):
+        return name.lower()
+    m = re.match(r"(.*?\w(?:'s|s'))\s+(.+)", name)
+    return f"{m[1]} {m[2].lower()}" if m else f"the {name.lower()}"
+
+
 # key: (label, description, icon, stackable, throwable, holdable)
 # Every item earns its keep, and every one is on the hotbar. Q uses the one in your mouth: throws it, fires it,
 # sets it down, puts it on. Keys and the like work by themselves (walk up to the lock); "holdable" only decides

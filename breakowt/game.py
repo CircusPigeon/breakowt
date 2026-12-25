@@ -19,7 +19,7 @@ from .engine.script import ScriptRunner
 from .engine.shading import Environment, FARM_SHADER
 from .engine.meshbuilder import MeshBuilder
 from .interact import Handler, InteractionSystem, Interactable
-from .items import ITEMS, SLOT_KEYS, Inventory
+from .items import ITEMS, SLOT_KEYS, Inventory, the
 from .npc import FRIENDS, HerdCow, Hen, NPCCow
 from .pad import JOIN, MENU, PLAY, PLAY_COOP, PLAY_SOLO, TALK, WHEEL, Devices, Pad, spin
 from .farmer import Farmer
@@ -680,7 +680,7 @@ class Game(Entity):
             self.examine(lines[ia.text_i % len(lines)])
             ia.text_i += 1
             return
-        self.examine(f"It's a {ia.name.lower()}. You stare at it, as cows do.")
+        self.examine(f"It's {the(ia.name)}. You stare at it, as cows do.")
 
     def _wrap_busy(self, gen):
         try:

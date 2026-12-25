@@ -62,33 +62,33 @@ def main():
     check(ui.day_text.enabled and ui.day_text.text == "The Truck" and ui.day_sub.text ==
           "Level 6: out the main gate before the truck", f"as it starts: the name and the goal ({ui.day_sub.text})")
 
-    def plain(what):
-        """No marks, no indents, one font and one colour."""
+    def tidy(what):
+        """The plan first, then what's done and what's to do, each with its box: one font, one edge, cream for what's
+        still to do and grey for the rest."""
         ts = [t for t in ui.obj_texts if t.enabled and t.text]
-        bad = [t.text for t in ts if t.text[0] in "-[ " or t.text.startswith("Goal")]
-        check(not bad and len({round(t.x, 4) for t in ts}) <= 1 and len({str(t.color) for t in ts}) <= 1 and
-              len({str(t.font) for t in ts}) <= 1, f"{what}: plain lines, all alike {[t.text for t in ts]}" + (f" not {bad}" if bad else ""))
-    plain("as it starts")
+        said = [" ".join(t.text.split()) for t in ts]
+        check(said and said[0] == " ".join(coop.LEVELS[3]["plan"].split()), f"{what}: the plan's at the top {said[:1]}")
+        todo = [t for t in ts if t.text.startswith("[ ] ")]
+        done = [t for t in ts if t.text.startswith("[x] ")]
+        check(todo and len(done) <= 1, f"{what}: what's to do, and only the last thing done ({len(todo)}, {len(done)})")
+        check(len({round(t.x, 4) for t in ts}) == 1 and len({str(t.font) for t in ts}) == 1 and
+              len({round(t.scale_x, 3) for t in ts}) == 1, f"{what}: one font, one size, one edge")
+        check(len({str(t.color) for t in ts}) <= 3 and len({str(t.color) for t in todo}) == 1 and
+              str(ts[0].color) != str(todo[0].color), f"{what}: cream for what's to do, grey for the rest")
+        check(ui.obj_box[0] < ui.L + 0.03 + ui.OBJ_W + 0.02 and ui.obj_box[1] > -0.12, f"{what}: it keeps to its corner {ui.obj_box}")
+    tidy("as it starts")
     wide = max(t.width * t.scale_x for t in (ui.day_text, ui.day_sub))
     left = ui.header_rule.x - ui.header_rule.scale_x / 2
     check(abs(ui.header_rule.scale_x - wide) < 0.01 and abs(left - ui.day_text.x) < 0.005,
           f"the line under them is as long as they are ({ui.header_rule.scale_x:.2f}, {wide:.2f})")
     shot("1_full")
-    until(lambda: c.gs["tm"] > coop.HUD_FULL)
+    until(lambda: c.gs["tm"] > 14)
     steps(25)
-    slim = shown()
-    check(not ui.day_text.enabled and not ui.day_sub.enabled, "then the name and the goal go")
-    plain("after that")
-    check(len(slim) == 2 and "incident" in slim[0] and "till the truck comes" in slim[1],
-          f"and there's the step you're on, and how long there is {slim}")
-    check(any(x["text"].startswith("Goal: ") for x in g.objectives), "(the whole list's still kept)")
-    shot("2_slim")
-    c.say_q = []
-    g.input("h")
-    steps(20)
-    check(ui.day_text.enabled, "H brings the name and the goal back")
-    until(lambda: not ui.day_text.enabled, 30 * (coop.HUD_FULL + 3))
-    check(not ui.day_text.enabled, "for ten seconds")
+    check(ui.day_text.enabled and ui.day_sub.enabled, "the name and the goal stay up (Ethan: \"It should still say the level name etc\")")
+    tidy("after that")
+    later = shown()
+    check(later[0] == full[0] and any("till the truck comes" in t for t in later), f"with the plan, and how long there is {later[1:]}")
+    shot("2_later")
 
     r = next(iter(c.remotes.values()))
     o = c.core.other
@@ -111,7 +111,7 @@ def main():
     check(not r.thin.on, "and she's drawn the ordinary way again afterwards")
     c.leave()
     steps(40)
-    check(not ui.slim, "leaving co-op, the story's list is the whole one")
+    check(not ui.hud.enabled or not any(t.startswith(("[ ] ", "[x] ")) for t in shown()), "leaving co-op, its list isn't left up")
     shop = lambda: sum("Epicowrus sells" in t for t in told)        # noqa: E731
     first = shop()
     coop.begin(g, "solo", level=0)
