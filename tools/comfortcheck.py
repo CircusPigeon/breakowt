@@ -31,7 +31,7 @@ def main():
     g.cutscene = g.cam_free = g.in_dialogue = False
     ui.set_fade(0)
     ui.title_card("")
-    g.day_title, g.day_sub = "MONDAY", "The Fence · 6 days until steak"
+    g.day_title, g.day_sub = "MONDAY", "The Fence\n6 days until steak"
     for key in list(ITEMS)[:18]:
         g.inv.add(key, silent=True)
     g.objective_lines = lambda: [("Meet Moocrates and find a way out of the pasture.", True),

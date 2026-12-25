@@ -151,9 +151,6 @@ class Walker:
         """A cow you're talking to turns round to you, stepping, if there's room for the other end of her. Returns how
         fast her feet go (m/s)."""
         g = self.g
-        if getattr(g, "talker", None) is not self or self.moving:
-            self._turning = False
-            return 0.0
         off = ang_diff(math.degrees(math.atan2(g.player.x - self.x, g.player.z - self.z)), self.yaw)
         if abs(off) < (4 if getattr(self, "_turning", False) else 30):      # (her head does the rest)
             self._turning = False
@@ -298,7 +295,10 @@ class NPCCow(Walker):
     def update(self, dt):
         if not self.visible:
             return
-        spd = self._step(dt, self.col) or self.turn_to_talk(dt)
+        if getattr(self.g, "talker", None) is self:
+            spd = self.turn_to_talk(dt)         # (on her way somewhere or not: she stops for you, and goes on after)
+        else:
+            spd = self._step(dt, self.col)
         self._apply()
         p = self.g.player
         look = None

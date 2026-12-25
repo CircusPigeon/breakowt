@@ -141,7 +141,7 @@ def main():
                     g.input("e")
                     harness.step(app, 3)
                     check(not box(), f"L{lv + 1} {name}: ... and E")
-            g.input("tab")
+            g.input("x")        # (X swaps cows: Tab is the map now)
             harness.step(app, 5)
             back = c._spawn(lv, 1 - c.my_id())      # the cow you've left goes back out of the way
             c.core.other.update(x=back[0], z=back[2])

@@ -884,7 +884,7 @@ def s_card_coop_how(d, clip, n):
 
 
 def s_end_card(d, clip, n):
-    card(d, clip, n, "BREAKOWT", "Seven Days to Steak  ·  Free on GitHub")
+    card(d, clip, n, "BREAKOWT", "Seven Days to Steak\nFree on GitHub")
 
 
 ALL = [

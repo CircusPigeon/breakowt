@@ -102,19 +102,18 @@ def in_pond(x, z, pad=0.0):
 
 
 DEFAULT_TEXT = {
-    "oak": ["The Old Oak. Every calf on the farm has tried to climb it. None of them managed, being cows.",
-            "Carved into the bark: 'A + H, 1998'. Ajax and Heifercleitus. Two cows who could carve."],
-    "trough": ["The trough. Today's water has a leaf in it. And a sock. Whose sock?",
-               "You drink. It tastes like trough."],
-    "saltlick": ["A salt lick. The closest thing this farm has to a nightclub."],
-    "scarecrow": ["'Cardboard Chuck.' A life-size cutout of the farmer, placed here so you always feel watched.",
-                  "The new calves salute it. You don't have the heart to tell them."],
-    "hay_bed": ["Somebody else's bed. It smells like somebody else."],
-    "cowshed_sign": ["COWSHED. Chuck named it himself. He was very proud."],
+    "oak": ["The Old Oak. Every calf on the farm has tried to climb it.",
+            "Somebody's carved 'A + H' in the bark, with a horn by the look of it. Ajax and Heifercleitus."],
+    "trough": ["The trough. There's a leaf in the water today, and a sock.",
+               "You drink. It tastes of sock."],
+    "saltlick": ["The salt lick. There's usually a queue."],
+    "scarecrow": ["'Cardboard Chuck.' He's a life-size cutout, put up here so you'll think you're being watched.",
+                  "The new calves salute him."],
+    "hay_bed": ["Somebody else's bed. It smells of her."],
+    "cowshed_sign": ["COWSHED. Chuck painted the sign himself."],
     "stall_sign": ["Stall 47. Chuck painted the number himself and got the 4 backwards the first time."],
-    "shed_door": ["The tool shed door. Padlocked, and the padlock is newer than the door."],
-    "generator": ["The generator. Everything runs off it: the fence, the house, the light in here. It hums a low "
-                  "note all day and all night."],
+    "shed_door": ["The tool shed. The padlock's newer than the door."],
+    "generator": ["The generator. The fence, the house and the light in here all run off it."],
     "fuse_box": ["Three fat fuses, three of Chuck's masking-tape labels, and a note. Cables come off the top: two of "
                  "them go sideways into the wall together, and one climbs the wall and runs off across the ceiling."],
     "fuse_note": ["A sticky note on the fuse box, in Chuck's capitals: 'ELECTRICIAN SAYS EVERY LABEL ON HERE IS "
@@ -122,64 +121,64 @@ DEFAULT_TEXT = {
     "fuse_0": ["A fat ceramic fuse. Chuck's masking tape under it says FENCE."],
     "fuse_1": ["A fat ceramic fuse. Chuck's masking tape under it says HOUSE."],
     "fuse_2": ["A fat ceramic fuse. Chuck's masking tape under it says SHED LIGHT."],
-    "workbench": ["Chuck's workbench. Every tool is labeled 'MINE'."],
-    "poster": ["EMPLOYEE OF THE MONTH: CHUCK. Every month since 1987. The only employee since 1987."],
+    "workbench": ["Chuck's workbench. He's written MINE on every tool, and he lives alone."],
+    "poster": ["EMPLOYEE OF THE MONTH: CHUCK. He's won it every month since 1987. Nobody else works here."],
     "trophy": ["A bowling trophy. The plaque reads: 'CHUCK. 1998. HIGH SCORE: 117'."],
-    "tractor": ["A JOHN STEER tractor. Chuck polishes it on Sundays. He has never once polished a cow."],
-    "windmill": ["The windmill creaks in a key you almost recognize. B-flat minor, maybe."],
+    "tractor": ["A JOHN STEER. Chuck polishes it on Sundays."],
+    "windmill": ["The windmill. It squeaks once every turn. Chuck's been meaning to oil it."],
     "silo": ["The silo. Chuck climbed it in 2004 and the fire brigade had to talk him down."],
-    "processing_door": ["The big door is locked. It smells of bleach from here."],
-    "deer_stand": ["A deer stand. Chuck has sat up there twice and never seen a deer. There's a green tin on the "
-                   "platform, well out of reach. A sign nailed to the leg says 'DO NOT SHAKE. -C'."],
-    "plant_board": ["'THIS PLANT HAS GONE 4,212 DAYS WITHOUT AN INCIDENT.' You start the arithmetic on how many "
-                    "cows that is. Then you stop."],
-    "plant_hooks": ["A rail of steel hooks running the length of the room. All empty. All very clean. It's very clean "
-                    "in here. That's the worst part."],
+    "processing_door": ["The big door's locked. You can smell the bleach from here."],
+    "deer_stand": ["A deer stand. Chuck's been up it twice and never seen a deer. There's a green tin on the "
+                   "platform, well out of reach, and a sign nailed to the leg: 'DO NOT SHAKE. -C'."],
+    "plant_board": ["'THIS PLANT HAS GONE 4,212 DAYS WITHOUT AN INCIDENT.' You start working out how many cows "
+                    "that is, and stop."],
+    "plant_hooks": ["Steel hooks on a rail, the whole length of the room. Somebody's washed them all."],
     "plant_note": ["A sticky note under the keypad, in Chuck's handwriting: 'BACK DOOR CODE: the year of the best "
                    "day of my life! -C'"],
-    "ammo_tin": ["A green ammo tin, right at the edge of the platform. Out of reach. Way out of reach."],
-    "plant_drain": ["A drain in the floor. The whole floor slopes toward it, gently, like it's been designed by "
-                    "someone who thought about it a lot and then stopped thinking about it."],
-    "processing_sign": ["'Happy Cows Come From Happy Acres!' You have never seen a cow come back from in there."],
+    "ammo_tin": ["A green ammo tin, right at the edge of the platform. You can't reach it from down here."],
+    "plant_drain": ["There's a drain in the middle, and the whole floor slopes down to it."],
+    "processing_sign": ["'Happy Cows Come From Happy Acres!' It doesn't say where they go."],
     "pickup": ["Chuck's pickup. There's a bumper sticker: 'I BRAKE FOR BARBECUE'."],
-    "mailbox": ["The mailbox. A catalog: 'GRILLS & MORE'. Chuck has circled everything."],
-    "road_sign": ["'FREEDOM 12'. The next town over is called Freedom. It's twelve miles up the road."],
-    "doghouse": ["A tiny doghouse. 'BISCUIT'. There's a food bowl, and it's been empty for a long time."],
-    "main_gate": ["The main gate. Chained and padlocked. The road starts on the other side."],
-    "cattle_grid": ["A cattle grid. Metal bars over a pit. Hooves slip right through.",
-                    "Humanity's second most diabolical invention, after the hamburger."],
-    "tv": ["The TV is on: 'BEEF TONIGHT with Cooking Carl'. You change the channel with your nose. It's also beef."],
-    "couch": ["The couch has a Chuck-shaped dent in it, and a TV dinner tray wedged down the side."],
-    "rug": ["A cowhide rug. Black and white. Large. Bull-sized.", "...You'd rather not think about who this was."],
-    "fireplace": ["The fireplace. A stocking hangs from it, labeled 'CHUCK'. Only the one."],
-    "fridge": ["The fridge. Milk. Cheese. Butter. Yogurt. You feel extremely conflicted.",
-               "There's a steak in the freezer. You close the door very gently."],
-    "stove": ["The stove. There's a cast-iron pan on it the size of a manhole cover."],
-    "cookbook": ["'101 WAYS TO COOK A COW'. Recipe 47 is dog-eared. Of course it is."],
-    "calendar": ["A calendar. Sunday is circled in red and labeled 'BBQ!!!'. Next to it, a doodle of a cow. It's crying. No wait, it's laughing. No, crying."],
-    "dentures": ["Chuck's spare dentures, in a glass. They're smiling at you."],
-    "desk": ["Chuck's desk. Bills, a cold coffee, and a stapler shaped like a cow. Oh no."],
-    "filing": ["FILING CABINET. Drawers labeled 'BILLS', 'TAXES', and 'COWS I HAVE KNOWN'. That last one is locked."],
+    "mailbox": ["There's a catalog in the mailbox, 'GRILLS & MORE'. Chuck's circled all of it."],
+    "road_sign": ["'FREEDOM 12'. That's the next town, twelve miles up the road."],
+    "doghouse": ["A tiny doghouse with BISCUIT painted over the door. The food bowl's been empty a long time."],
+    "main_gate": ["The main gate, with a chain and a padlock on it. The road starts on the other side."],
+    "cattle_grid": ["A cattle grid: metal bars over a pit. A hoof goes straight through.",
+                    "It isn't deep. It doesn't need to be."],
+    "tv": ["The TV's on: 'BEEF TONIGHT with Cooking Carl'. You change the channel with your nose, and it's more "
+           "beef."],
+    "couch": ["There's a Chuck-shaped dent in the couch, and a TV dinner tray down the side of it."],
+    "rug": ["A cowhide rug, black and white. It's about the size of a bull.", "You walk round it."],
+    "fireplace": ["There's one stocking hanging from the fireplace. It says CHUCK."],
+    "fridge": ["Milk, cheese, butter and yogurt. You may know who some of it came from.",
+               "There's a steak in the freezer. You shut the door quietly."],
+    "stove": ["The stove, with a cast-iron pan on it the size of a manhole cover."],
+    "cookbook": ["'101 WAYS TO COOK A COW'. The corner of the page is turned down at number 47."],
+    "calendar": ["A calendar. Sunday's circled in red, 'BBQ!!!', and he's drawn a cow next to it, smiling."],
+    "dentures": ["Chuck's spare teeth, in a glass."],
+    "desk": ["Chuck's desk: bills, a cold coffee, and a stapler shaped like a cow."],
+    "filing": ["Three drawers: BILLS, TAXES, and COWS I HAVE KNOWN. The last one's locked."],
     "bed_farmer": ["Chuck's bed. The sheets have tractors on them."],
-    "wardrobe": ["A wardrobe full of plaid. Seven identical shirts. One is labeled 'SUNDAY BEST'. It's also plaid."],
+    "wardrobe": ["Seven plaid shirts, all the same. One has a label on it that says SUNDAY BEST."],
     "toilet": ["A human toilet. You understand it in principle."],
-    "mirror": ["You look in the mirror. There's hay in your ear. There's always hay in your ear."],
-    "duck": ["A rubber duck. Squeak. It's the only one on this farm who's ever been happy."],
-    "bathtub": ["A bathtub. There's a ring. There's always a ring."],
+    "mirror": ["There's a cow in the mirror with hay in her ear. You shake your head, and she's still got it."],
+    "duck": ["A rubber duck. It squeaks."],
+    "bathtub": ["There's a ring round the bath. It's a wide one."],
     "chimes": ["Wind chimes made of seashells. Chuck has never been to the sea."],
-    "flowerpot": ["A flowerpot. Petunias. Wilting. Chuck waters them with coffee."],
-    "doormat": ["WELCOME, it says. You don't believe it."],
-    "front_door": ["Chuck's front door. Locked."],
-    "back_door": ["The back door. Locked. It has a little doggy flap, much too small for you."],
+    "flowerpot": ["Petunias, not doing well. Chuck waters them with cold coffee."],
+    "doormat": ["It says WELCOME."],
+    "front_door": ["Chuck's front door. It's locked."],
+    "back_door": ["The back door. It's locked. There's a dog flap in it, much too small for you."],
     "woodpile": ["A pile of lumber. Offcuts, mostly, and a couple of good long planks."],
-    "coop": ["The chicken coop. Twelve hens and one rooster, and the rooster is in charge."],
+    "coop": ["The hen house. Twelve hens live here, and one rooster, and it's his."],
     "hens": ["A hen. She stares at you without blinking."],
-    "barn_door": ["The big barn doors. Closed."],
-    "lamp": ["A bare light bulb on a wire. There are moths in it."],
+    "barn_door": ["The big barn doors. They're shut."],
+    "lamp": ["A bare bulb on a wire, with moths round it."],
     "rockpile": ["A pile of good throwing rocks."],
-    "gun_cabinet": ["A gun cabinet. Locked. Inside, Chuck's shotgun, 'Ol' Bessie'. You know three Bessies. None of them would approve."],
-    "computer": ["Chuck's computer. ChuckOS 95. The fan sounds like a tractor with asthma."],
-    "alarm_clock": ["An alarm clock shaped like a rooster. Cluckydides would be furious."],
+    "gun_cabinet": ["Chuck's gun cabinet, locked. His shotgun's in it. He calls her Ol' Bessie. You know three "
+                    "Bessies."],
+    "computer": ["Chuck's computer. It runs ChuckOS 95, and the fan sounds like the tractor."],
+    "alarm_clock": ["An alarm clock shaped like a rooster. Nobody's told Cluckydides."],
     "nightstand": ["A nightstand. The drawer is shut."],
     "grinder": ["A grinding wheel on a stand. The dirt around it is full of little burn marks."],
     "truck": ["The truck. 'PROCESSING TRANSPORT'. Its engine is still warm."],
@@ -1468,8 +1467,8 @@ class World:
             h = random.uniform(1.0, 1.6)
             cattail(self.mb("white"), px, pz, h)
         self.add_ia("pond", (cx, 0.3, cz), 3.0, "The pond", text_key=None, reach=4.0).text = [
-            "The pond. Green, still, and home to a frog named Gerald (you assume).",
-            "You see your reflection. You look like someone with six days left."]
+            "The pond. There's a frog in there somewhere.",
+            "You can see yourself in the water, a bit wobbly."]
         # trough
         tx, tz = -30, -22
         # a real one, with an inside: four sides, a rail round the top, and the water a hand's breadth down. (It was a solid
@@ -3225,7 +3224,7 @@ class World:
         self.doors["pasture_gate"] = Door(self, "pasture_gate", (gx, gz0), gz1 - gz0, along="z", sign=1, height=1.45,
                                           texture="white", open_angle=100, model_fn=gate_model)
         self.add_ia("pasture_gate", (gx + 0.3, 1.0, gz1 - 0.6), 0.7, "Pasture gate", text_key=None).text = [
-            "The pasture gate. The bolt is on the outside, where cows can't reach it. Clever, Chuck. Clever."]
+            "The pasture gate. The bolt's on the outside, where a cow can't reach it."]
         # shed door (east wall, hinge at south end)
         self.doors["shed_door"] = Door(self, "shed_door", (SHED[1], -22.8), 1.6, along="z", sign=1, height=2.3,
                                        texture="wood_dark", open_angle=100, trim=1)

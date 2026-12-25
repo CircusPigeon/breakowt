@@ -84,7 +84,7 @@ def main():
     g.ui.set_boss("", 0, False)
     g.ui.set_health(0, 0, False)
     g.ui.letterbox(True)
-    g.runner.start(g.card("THURSDAY", "The Truck  ·  3 days until steak", 3.0), name="card")
+    g.runner.start(g.card("THURSDAY", "The Truck\n3 days until steak", 3.0), name="card")
     harness.step(app, 30)
     harness.shot(app, "ui_card")
     harness.step(app, 80)

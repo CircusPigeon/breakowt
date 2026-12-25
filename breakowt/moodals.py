@@ -18,7 +18,7 @@ from .world import OAK, in_pond
 # id, name, how to earn it, clover reward, hidden until earned
 MOODALS = [
     ("moo_50", "Moo-sical Talent", "Moo 50 times.", 1, False),
-    ("hop_30", "Olympic Hopeful", "Hop 30 times. Cows can't jump. You hop anyway.", 1, False),
+    ("hop_30", "Olympic Hopeful", "Hop 30 times, which cows can't do.", 1, False),
     ("gallop_2k", "Marathon Moo-ver", "Gallop 2 km in total.", 2, False),
     ("trip_5", "Gravity's Little Helper", "Watch Chuck fall over 5 times.", 2, False),
     ("knock_all", "Bull in a China Shop", "Knock over every bucket stack, milk can, feed bin and trash can.", 3, False),
@@ -31,7 +31,7 @@ MOODALS = [
     ("birds_10", "Bird Brain", "Scatter 10 flocks of birds.", 1, False),
     ("wade_60", "Pond Life", "Spend a full minute wading in the pond.", 1, False),
     ("ghost_day", "Ghost Cow", "Get through a whole day (Tuesday on) without being caught.", 2, False),
-    ("caught_10", "Frequent Flyer", "Get marched back to the pasture 10 times. Winning, at something.", 1, False),
+    ("caught_10", "Frequent Flyer", "Get marched back to the pasture 10 times.", 1, False),
     ("mirror", "Know Thyself", "Look in the bathroom mirror.", 1, True),
     ("cookbook", "Required Reading", "Read '101 Ways to Cook a Cow'.", 1, True),
     ("trough_5", "Hydration Station", "Drink from the trough 5 times.", 1, False),

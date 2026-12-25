@@ -49,9 +49,13 @@ def _stir(n: int, bits: int, back=False) -> int:
     mask, mul, half = (1 << bits) - 1, 0x9E3779B1, (bits + 1) // 2
     if back:
         mul = pow(mul, -1, 1 << bits)
-    n = n * mul & mask
-    n ^= n >> half
-    return n * mul & mask
+    for _ in range(2):                  # (twice: once left a wrong first letter nowhere near the check at the other end)
+        if back:
+            n = (n ^ n >> half) * mul & mask
+        else:
+            n = n * mul & mask
+            n ^= n >> half
+    return n
 
 
 def _letters(n: int, count: int) -> str:

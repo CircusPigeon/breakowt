@@ -71,40 +71,37 @@ def shop_entries(shop, stock, owned):
 # the herd's chatter, Monday to Wednesday: it's all weather
 HERD_LINES = [
     "Moo. (The truck comes, someone goes, the grass grows back. It's like weather. You don't argue with weather.)",
-    "Moo. (Chuck counted us last night. It's nice to be counted. It means you matter. Numerically.)",
+    "Moo. (Chuck counted us last night. It's nice to be counted. He got a different number, but it's nice.)",
     "Moo. (Somebody's on the list this week. We don't say who. It's polite.)",
     "Moo. (The grass by the fence tastes the same as the other grass. I keep checking. That's empiricism.)",
-    "Moo. (Chuck scratched my ears yesterday, then looked at my rump for a really long time. Kindness with an "
-    "invoice.)",
-    "Moo. (Four stomachs. I've processed more than any philosopher alive. Mostly grass. Some regret.)",
+    "Moo. (Chuck scratched my ears yesterday, then looked at my rump for a really long time.)",
+    "Moo. (Four stomachs, and I've still got yesterday's argument going round in the third one.)",
     "Moo. (Moogenes says he's descended from royalty. So is everyone, if you go back far enough. Also from "
     "bacteria.)",
     "Moo. (The rooster's writing a history of the coop. Eight volumes. The hens are in none of them. The hens "
     "are an oral tradition.)",
     "Moo. (I'm going to stand here, then over there. Zeno says I'll never arrive. Zeno has never met a salt "
     "lick.)",
-    "Moo. (Epicowrus sold me a 'Golden Clover'. It was a regular clover, painted. Value is a shared "
-    "hallucination.)",
-    "Moo. (My mother said 'you are what you eat'. Then she got eaten. The syllogism was grim for everyone.)",
+    "Moo. (Epicowrus sold me a 'Golden Clover'. It was a regular clover, painted. It came off on my tongue.)",
+    "Moo. (My mother always said 'you are what you eat'. So I'm grass. I think about that when Chuck gets the "
+    "mower out.)",
     "Moo. (Moothagoras won't eat meat. Very brave. We're cows. He keeps saying that's not the point.)",
 ]
 # Thursday on, after the first funeral the farm has ever had
 HERD_LINES_LATE = [
-    "Moo. (I said 'it's like weather' for nine years. I've stopped saying it. It sounds different out loud.)",
+    "Moo. (I said 'it's like weather' for nine years. I tried to say it this morning and it wouldn't come out.)",
     "Moo. (They held a funeral. For Archimoodes, the one with the circles. I didn't know we were allowed to have "
     "those. Nobody ever said we weren't.)",
-    "Moo. (I went to say a name I'd stopped saying. It came straight back. Names do that.)",
-    "Moo. (Chuck calls us 'the girls'. Then 'the inventory'. The distance between those words is the whole "
-    "industry.)",
-    "Moo. (Moothagoras has said it for years: one soul in all of us, even Chuck. I used to laugh. He never "
-    "stopped saying it. I stopped laughing.)",
+    "Moo. (I went to say a name I'd stopped saying. It came straight back. I'd thought it would be harder.)",
+    "Moo. (Chuck calls us 'the girls' to our faces and 'the inventory' on the phone.)",
+    "Moo. (Moothagoras has said it for years: one soul in all of us, even Chuck. I used to laugh at that.)",
     "Moo. (Epicowrus says death is nothing to us. Fine. It's everything before it I'd like to discuss.)",
     "Moo. (They named the bull after a floor cleaner. Heifercleitus told me. I keep thinking about who gets to "
     "do the naming.)",
     "Moo. (If you see Echo, don't tell her anything. Not even this. By supper the whole herd will think it was "
     "their idea.)",
     "Moo. ('Free range.' I've ranged for years. None of it was free.)",
-    "Moo. (I'm not scared of Sunday. I'm scared of Dale. Nobody's seen Dale. Dale is a Platonic horror.)",
+    "Moo. (I'm not scared of Sunday. I'm scared of Dale. Nobody's ever seen Dale. He could be anything.)",
 ]
 
 
@@ -123,7 +120,7 @@ HERD_SAYS = {
     "Echo": "Moo. (...barbecue. Barbecue! That's what Chuck keeps saying. I don't know what it means. Everybody "
             "says it, so it must be nice.)",
     "Io": "Moo. (In the old story a god turns a girl into a heifer, and everyone agrees it's the worst thing that "
-          "could happen to her. I've been a heifer all my life. Honestly? The grass is good.)",
+          "could happen to her. I've been a heifer all my life. I like the grass.)",
     "Hera": "Moo. (The poets called the queen of the gods 'cow-eyed'. It was a compliment. Chuck calls me 'a good "
             "eater'. Also a compliment, I'm told.)",
     "Cassandra": "Moo. (Every other Thursday the truck comes and takes one of us. I say so every time. I'm right "
@@ -132,8 +129,8 @@ HERD_SAYS = {
             "You never arrive. I proved it, so I stopped walking. It's very restful.)",
     "Achilles": "Moo. (Zeno says I could never catch a tortoise. Fine. I've never needed to. Nobody here's going "
                 "anywhere.)",
-    "Plato": "Moo. (Everything here's a shadow of a perfect Form. Somewhere there's a perfect pasture and a perfect "
-             "cow, and the perfect cow never gets eaten. I find that very comforting. About her.)",
+    "Plato": "Moo. (Everything here's a shadow of a perfect Form. Somewhere there's a perfect pasture and a "
+             "perfect cow, and nobody ever eats her. I'd like to meet her. I'd like to ask how.)",
     "Aristotle": "Moo. (Nature makes nothing without a purpose. Grass is for cows, cows are for people. It's all "
                  "very orderly. Don't look at me like that.)",
     "Homer": "Moo. (There's an old poem where sailors eat the Sun's cattle, and the gods drown every one of them "
@@ -940,9 +937,9 @@ class Story(DayScripts):
                 g.examine("You take the moustache off. You're a cow again.")
             elif g.inv.has("hat"):
                 p.set_disguise(True)
-                g.examine("Moustache on, hat on. You are Dale now. Walk like Dale. Dale does not gallop.")
+                g.examine("Moustache on, hat on. As far as Chuck can tell, you're Dale. Dale doesn't gallop.")
             else:
-                g.examine("A moustache on its own just makes you a cow with a moustache. You need a straw hat too. "
+                g.examine("With only the moustache you're a cow in a moustache. You need a straw hat too, and "
                           "Chuck keeps spares in his wardrobe.")
             return True
         uses = {
@@ -950,10 +947,10 @@ class Story(DayScripts):
             "photo": "Chuck and Big Ajax, Best in Show 2009. Big Ajax looks like he's planning something. Heifercleitus "
                      "would want this.",
             "plank": "It's a plank. The cattle grid wants three of them.",
-            "sparkplug": "It smells of vinegar and Chuck's dentures. It goes in the tractor.",
+            "sparkplug": "It smells of vinegar. It goes in the tractor.",
             "jerrycan": "Diesel. It goes in the tractor, not in you.",
-            "glasses": "Everything's blurry and huge. So this is how Chuck sees you. Moothagoras wants these.",
-            "bucket": "A rusty bucket. Moogenes wants it. Moogenes wants to WEAR it.",
+            "glasses": "Everything goes huge and blurry. Moothagoras wants these.",
+            "bucket": "Moogenes wants a home nobody can sell, and he's seen you with this.",
         }
         if sel in uses:
             g.examine(uses[sel])
@@ -968,7 +965,7 @@ class Story(DayScripts):
             lvl = min(getattr(self, "hint_level", 0), len(h) - 1)
             self.hint_level = lvl + 1
             return h[lvl] + ("  [H again for more]" if lvl < len(h) - 1 else "")
-        return h or "Nothing to do right now but chew. Talk to the others, or explore."
+        return h or "There's nothing you have to do right now. Talk to the others, or have a look round."
 
     def markers(self):
         """The places that still want you, (x, z, label) each."""
@@ -1095,11 +1092,10 @@ class Story(DayScripts):
                             "ever sold a bucket with a cow in it. The market won't touch it."),
                 ("sirloin", "There. I live in it now."),
                 ("you", "Moo. (It's on your head.)"),
-                ("sirloin", "A house is a thing you live in. I live in this. Show me the flaw."),
+                ("sirloin", "A house is a thing you live in, and I live in this."),
                 ("you", "Moo. (You're going to walk into the fence wearing that.)"),
                 ("sirloin", "Then the fence will learn something about property."),
-                ("sirloin", "...It smells like old paint and Chuck's feet. I've never been happier. Happiness is "
-                            "very stupid and I recommend it."),
+                ("sirloin", "...It smells like old paint and Chuck's feet. I've never been happier."),
             ])
             g.side_quest("helm", state="done")
             self.save_progress()
@@ -1112,13 +1108,12 @@ class Story(DayScripts):
             g.cows["cowpernicus"].model.set_acc("glasses")
             yield from g.talk([
                 ("cowpernicus", "Are those... reading glasses? Plus two-point-five?"),
-                ("cowpernicus", "Oh. Oh no. The stars are points. I had a whole cosmology based on them being "
-                                "smudges. Four years of work. Falsified in one second. This is what science feels "
-                                "like. It's awful. It's wonderful."),
+                ("cowpernicus", "Oh no. The stars are points. I had a whole cosmology based on them being smudges. "
+                                "That's four years' work."),
                 ("cowpernicus", "And now I can see where Chuck CAN'T see. His blind spots are fixed geometry: every "
                                 "bale, every clump of tall grass. Hold still, I'm charting it."),
-                ("cowpernicus", "Done. Every hiding spot on the farm, on your map. Tab. The glasses did twenty "
-                                "percent. I did eighty. I'd show you the working, but you'd feel inadequate."),
+                ("cowpernicus", "Done. That's every hiding spot on the farm, on your map. Tab. I'd show you the "
+                                "working, but it's nearly all triangles."),
             ])
             g.side_quest("specs", state="done")
             g.ui.toast("Hiding spots marked on your map, in this playthrough and every one after", "glasses",
@@ -1129,21 +1124,17 @@ class Story(DayScripts):
             g.inv.remove("photo")
             self.setf("sq_photo")
             yield from g.talk([
-                ("moomaw", "Oh. Look at him. That big dumb handsome face. Two thousand pounds of not knowing "
-                           "he was a product."),
-                ("moomaw", "Best in Show, 2009. He ate half the ribbon. Then the judge's hat. He understood "
-                           "prizes better than anyone: they're just things people give you before they take the "
-                           "rest."),
-                ("moomaw", "Chuck's standing next to him like they were friends. Ajax bit him ten minutes after this. "
-                           "You can see Chuck's hand is already worried. That hand was right."),
+                ("moomaw", "Oh, look at him. That big daft handsome face."),
+                ("moomaw", "Best in Show, 2009. He ate half the ribbon, and then he ate the judge's hat."),
+                ("moomaw", "Chuck's standing next to him like they were friends. Ajax bit him ten minutes after "
+                           "this. You can see the hand's already worried about it."),
                 ("moomaw", "You know the story of the other Ajax, the hero? One night he went mad and slaughtered a "
                            "field of cattle, sure they were his enemies."),
                 ("moomaw", "In the morning he saw what he'd done, and the shame of it killed him. Cattle, dear. By "
                            "mistake. Nobody has ever died of shame for doing it on purpose."),
-                ("moomaw", "Here. His lucky horseshoe. He wore it on a string. It didn't work. Luck is a story "
-                           "survivors tell."),
-                ("moomaw", "But if Chuck grabs you, drop it at his feet. He's tripped on it twice. The man cannot "
-                           "handle a horseshoe. Or grief. Or accountability."),
+                ("moomaw", "Here, have his lucky horseshoe. He wore it on a string. It can't have been a very good "
+                           "one."),
+                ("moomaw", "If Chuck grabs you, though, drop it at his feet. He's tripped over it twice."),
             ])
             g.inv.add("horseshoe")
             g.moodals.add_perk("horseshoe")
@@ -1211,7 +1202,7 @@ class Story(DayScripts):
             "Psst. Over here. Take a look. Don't touch unless you're buying.",
             "Back again. I knew you would be. I know things.",
             "Golden Clovers only. Don't ask me where the merchandise comes from. Or where the clovers go.",
-            "Every Moo-dal you earn, a clover finds its way to you. I don't make the rules. I sell the rules.",
+            "Every Moo-dal you earn, a clover finds its way to you. Don't ask me how. I'd only make something up.",
         ]))])
         reopen()
         yield lambda: done["d"]

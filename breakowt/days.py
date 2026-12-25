@@ -364,7 +364,7 @@ class DayScripts:
         g.on("pasture_gate", "Close the gate", lambda gg: self._toggle_door("pasture_gate", 8),
              cond=lambda gg: gg.world.doors["pasture_gate"].is_open, scope="day")
         g.on("pasture_gate", "Examine the gate",
-             lambda gg: gg.examine("Padlocked now. Chuck's learning."),
+             lambda gg: gg.examine("There's a padlock on it now."),
              cond=lambda gg: gg.flags.get("gate_locked") and not gg.world.doors["pasture_gate"].is_open, scope="day")
 
         # the farmhouse
@@ -375,12 +375,12 @@ class DayScripts:
                     gg.inv.remove("house_key")
                     gg.audio.play("blip_hi", vol=0.5)
                     self._toggle_door("front_door", 4)
-                    gg.examine("The spare key turns. You leave it in the lock, like Chuck does, like an idiot.")
+                    gg.examine("The spare key turns. You leave it in the lock, the way Chuck does.")
                 elif self.day >= 5:
-                    gg.examine("Locked. There's always a spare key somewhere. Try the doormat.")
+                    gg.examine("Locked. He'll have a spare key somewhere. Try the doormat.")
                 else:
                     # before Friday the house is off limits: don't send anyone hunting for a key that isn't there yet
-                    gg.examine("Locked. Chuck's in and out of there all day. The house can wait until he's gone.")
+                    gg.examine("Locked. Chuck's in and out of there all day. Leave the house till he's gone.")
                 return
             self._toggle_door("front_door", 4)
         g.on("front_door", lambda gg: ("Close the front door" if gg.world.doors["front_door"].is_open else
@@ -397,17 +397,18 @@ class DayScripts:
                                        ("Open the back door" if gg.player.x < HOUSE[1] else "Try the back door")),
              back, scope="day")
         g.on("barn_door", "Push the barn doors",
-             lambda gg: gg.examine("The big doors are barred from the inside. The side door, though, never is."),
+             lambda gg: gg.examine("The big doors are barred from the inside. The side door's never locked."),
              scope="day")
         g.on("shed_door", "Try the shed door",
-             lambda gg: gg.examine("Padlocked. The back of the shed might be another story."),
+             lambda gg: gg.examine("Padlocked. You could have a look round the back of the shed."),
              cond=lambda gg: not gg.flags.get("board_broken"), scope="day")
         g.on("main_gate", "Push the main gate",
-             lambda gg: gg.examine("Chained and padlocked. It rattles. It does not open. Something big and green could fix that."),
+             lambda gg: gg.examine("It's chained and padlocked. You'd need something a lot bigger than a cow to "
+                                   "get through that. Something green, say."),
              scope="day")
         g.on("generator", "Look at the generator",
-             lambda gg: gg.examine("It hums. Everything on the farm runs off it. The fuse box on the wall beside it "
-                                   "has three fuses and a note from Chuck. Not yet. Sunday."),
+             lambda gg: gg.examine("It hums. Everything on the farm runs off it. There's a fuse box on the wall "
+                                   "beside it, with three fuses and a note from Chuck. Leave it till Sunday."),
              cond=lambda gg: gg.day < 7, scope="day")
 
     def register_globals(self):
@@ -426,7 +427,7 @@ class DayScripts:
                     gg.examine(self.GNOME_LOOKS[kind])
             g.on(f"gnome_{i}", "Look at the gnome", look, scope="day")
             g.ia.get(f"gnome_{i}").on_headbutt = (lambda gg: gg.examine(
-                "Clonk. The gnome wobbles and settles. He's been knocked about before.")) if self.day < 5 else None
+                "Clonk. The gnome wobbles and settles.")) if self.day < 5 else None
 
         def hide(gg):
             gg.flags["_hiding"] = True
@@ -444,7 +445,7 @@ class DayScripts:
             gg.audio.play("door_close", vol=0.4)
         def hat(gg):
             gg.inv.add("hat")
-            gg.examine("A spare straw hat. With a moustache, you'd pass for Dale. From a distance. In bad light.")
+            gg.examine("A spare straw hat. With that and a moustache, Chuck might take you for Dale.")
         g.on("wardrobe", "Hide in the wardrobe", hide, cond=lambda gg: not gg.flags.get("_hiding"), scope="day")
         g.on("wardrobe", "Borrow a spare straw hat", hat,
              cond=lambda gg: gg.inv.has("moustache") and not gg.inv.has("hat") and not gg.flags.get("_hiding"),
@@ -492,7 +493,7 @@ class DayScripts:
                 gg.audio.play("wood_crack", vol=0.7, pos=(22, L + 0.8, 4.1), rng=40)
                 gg.noise((22, L, 4.1), 10.0, "crash")
                 gg.runner.start(wobble(), name="rail_wobble", tag="day")
-                gg.ui.popup_sub("CRACK. The twine creaks. It wouldn't take much more.", 3)
+                gg.ui.popup_sub("CRACK. The twine's going. It won't take much more.", 3)
                 return
             self.flags["rail_broken"] = True
             w.colliders["loft_rail"].enabled = False
@@ -501,8 +502,8 @@ class DayScripts:
             gg.audio.play("wood_crack", vol=1.0, pos=(22, L, 4.1), rng=50)
             gg.noise((22, L, 4.1), 22.0, "crash")
             gg.runner.start(self._rail_falls(), name="rail_fall", tag="day")
-            gg.ui.popup_sub("The whole stretch of railing goes over the edge and lands on the barn floor. The "
-                            "tractor is right there, two metres down.", 4)
+            gg.ui.popup_sub("The whole railing goes over the edge and lands on the barn floor. The tractor's right "
+                            "there, two metres down.", 4)
         ia.on_headbutt = butt
 
     def _rail_falls(self):
@@ -523,8 +524,7 @@ class DayScripts:
         p.teleport(fl.x0 - 0.75, 0, min(fl.z1, max(fl.z0, p.z)), p.yaw)
         g.audio.play("thump", vol=0.8)
         p.shake = 0.3
-        g.ui.popup_sub("You land on the tractor, skid off the hood, and meet the floor. Undignified. Educational, "
-                       "though.", 4)
+        g.ui.popup_sub("You land on the tractor, slide off the hood and end up on the floor.", 4)
 
     FUSE_X = (-9.15, -8.7, -8.25)       # the three fuses, left to right: labelled FENCE, HOUSE, SHED LIGHT
 
@@ -596,20 +596,20 @@ class DayScripts:
             gg.noise((x, 0, z), 12, "crash")
             gg.runner.start(sway(), name="deer_sway", tag="day")
             if self.flags.get("shells_found"):
-                gg.examine("The stand creaks and sways. There's nothing left up there to fall.")
+                gg.examine("The stand creaks. There's nothing left up there to fall.")
                 return
             n = self.flags.get("tin_stage", 0) + (2 if getattr(gg, "last_charge", False) else 1)
             self.flags["tin_stage"] = n
             if n < 3:
                 tin.position = (-0.3, 3.62, self.TIN_Z[n])
                 tin.rotation_x = 14 if n >= 2 else 0
-                gg.ui.popup_sub("The whole stand groans. Up top, something metal slides toward the edge." if n == 1
-                                else "It's teetering right on the edge now.", 3)
+                gg.ui.popup_sub("The whole stand rocks. Something metal slides towards the edge up there." if n == 1
+                                else "It's right on the edge now.", 3)
                 return
             gg.runner.start(self._tin_falls(), name="tin_fall", tag="day")
         g.ia.get("deer_stand").on_headbutt = shake
         tin_ia.on_rock = lambda gg, pt: gg.examine(
-            "Tink. Whatever's in that tin is too heavy for a rock to shift. The whole stand would have to move.")
+            "Tink. Whatever's in that tin is too heavy for a rock to shift. You'd have to rock the whole stand.")
 
     def _tin_falls(self):
         g = self.g
@@ -654,7 +654,7 @@ class DayScripts:
 
         def keypad(gg):
             if self.flags.get("plant_unlocked"):
-                gg.examine("The light on the keypad is green. It's been green since you got the code right.")
+                gg.examine("The light on the keypad's still green.")
                 return
             r = yield from self.combo(4, "Keypad")
             if r == "2009":
@@ -664,8 +664,7 @@ class DayScripts:
                 open_door(gg)
             elif r == "1998":
                 gg.audio.play("blip_lo", vol=0.6)
-                gg.examine("BZZT. Red light. 1998 is the bowling trophy. Close, then: that's the second-best day of "
-                           "his life.")
+                gg.examine("BZZT. Red light. 1998 was the bowling trophy. He must have had a better day than that.")
             elif r:
                 gg.audio.play("blip_lo", vol=0.6)
                 gg.examine("BZZT. Red light. The best day of Chuck's life was some other year.")
@@ -677,8 +676,7 @@ class DayScripts:
                 for k in PLANT_LAMPS:
                     w.set_lamp(k, True)
                 gg.audio.play("blip_hi", vol=0.3, pitch=0.6)
-                gg.ui.popup_sub("The lights flicker on. Motion sensor. Somebody wanted to see every corner of this "
-                                "room.", 4)
+                gg.ui.popup_sub("The lights come on by themselves as you walk in.", 4)
 
         def try_door(gg):
             if self.flags.get("plant_unlocked") or door.is_open:
@@ -720,24 +718,22 @@ class DayScripts:
                     gg.refresh_hotbar()
                     left = sum(1 for j in range(len(self.CLOVERS)) if not gg.moodals.clover_found(f"plant_{j}"))
                     if left == 0:
-                        gg.examine("Five Golden Clovers, growing in the one patch of grass nobody on this farm has "
-                                   "ever wanted to stand in. Epicowrus did say they grow where nobody's looked.")
+                        gg.examine("Five Golden Clovers, in the one patch of grass nobody on this farm wants to "
+                                   "stand in. Epicowrus did say they grow where nobody's looked.")
             self.item(f"clover{i}", "clover", (cx, 0.25, cz), "Golden Clover", "Pick the Golden Clover", take,
                       spin=True, bob=True, glow=0.5, radius=0.3)
 
     GNOME_LOOKS = {
-        "fish": "A garden gnome with a fishing rod, and a little painted fish on the end of his line. Twenty years in "
-                "a flowerbed, and he caught one.",
-        "empty": "A garden gnome with a fishing rod and a bare hook. Twenty years in a flowerbed. Not a bite.",
-        "lantern": "A garden gnome holding up a lantern, looking for something. Twenty years, and he hasn't found it "
-                   "either.",
+        "fish": "A garden gnome with a fishing rod, and a little painted fish on the end of the line.",
+        "empty": "A garden gnome with a fishing rod. There's nothing on the hook.",
+        "lantern": "A garden gnome holding up a lantern.",
     }
 
     def flush(self):
         g = self.g
         g.audio.play("flush", vol=1.0, pos=(66.8, 1, 47), rng=40)
         g.noise((66.8, Y, 47.0), 24, "flush")
-        g.examine("WHOOSH. Very satisfying. Very loud.")
+        g.examine("WHOOSH. You can hear it going down the pipes all over the house.")
 
     def radio_use(self, sel):
         """Q with the radio: set it down playing. Chuck can't resist checking on it."""
@@ -764,7 +760,7 @@ class DayScripts:
                        lambda gg: self._radio_pickup(), radius=0.4)
         self.radio_on = {"pos": pos, "t": 0.5}
         g.audio.loop("radio", "loop_radio", vol=0.8, pos=pos, rng=35, group="sfx")
-        g.examine("You nose the radio on. Country music, loud. Someone's going to come and see about that.")
+        g.examine("You nose the radio on, loud. Somebody's going to come and see about that.")
         return True
 
     def _radio_pickup(self):
@@ -780,8 +776,8 @@ class DayScripts:
         Chuck stomps over to the pasture gate to shut them up: a distraction you can use from anywhere."""
         g = self.g
         if g.env.time < self._hum_ready:
-            g.examine("The herd is still arguing about the last reading. Moogenes has started a splinter faction. "
-                      "Give it a minute.")
+            g.examine("They're still arguing about the last reading. Moogenes has started a splinter faction. Give "
+                      "it a minute.")
             return True
         self._hum_ready = g.env.time + 45.0
         g.audio.play("moo_player_medium_0", vol=0.8, group="voice")
@@ -1019,8 +1015,8 @@ class DayScripts:
             return False
         self.hook("headbutt", headbutt)
         g.on("oak", "Look up at the page",
-             lambda gg: gg.examine("The page is snagged way up in the branches. A good headbutt to the trunk might "
-                                   "shake it loose. (Left click)"))
+             lambda gg: gg.examine("The page is caught way up in the branches. Headbutt the trunk (left click), "
+                                   "and it might come loose."))
         yield lambda: hit["d"]
         g.complete("oak")
         g.audio.play("headbutt", vol=1.0)
@@ -1188,7 +1184,8 @@ class DayScripts:
             yield from g.talk([
                 ("mooriarty", "Psst. In here. Welcome to the Garden."),
                 ("you", "Moo. (It's a pile of hay bales.)"),
-                ("mooriarty", "It's a philosophy. Friends, simple food, no fear. Also a shop."),
+                ("mooriarty", "It's a philosophy. You have friends, you eat simply, and you're not afraid of "
+                              "anything. It's also a shop."),
                 ("you", "Moo. (Chuck's going to eat me on Sunday.)"),
                 ("mooriarty", "Then have the best thing I sell, free: death is nothing to us. Where death is, you aren't, "
                               "and where you are, it isn't. You never actually meet it. Nobody does."),
@@ -1255,8 +1252,8 @@ class DayScripts:
                         "I'd like to stop it."),
             ("cowleen", "And I'd like to know why we should. We've eaten Chuck's grass all our lives. Slept in his shed, "
                         "drunk his water. You can't take the grass for years and then refuse the truck."),
-            ("moozart", "He didn't give us the grass, Moocrates. He invested it. A loan you pay back with your own body "
-                        "isn't hospitality. It's a mortgage."),
+            ("moozart", "He didn't give us the grass, Moocrates, he invested it. When you pay for a thing with "
+                        "your own body, bit by bit, till there's none left, that's a mortgage."),
             ("cowleen", "...I'll need to think about that."),
             ("moomaw", "It'll still be Thursday when you've thought about it, dear."),
             ("moozart", "That'll do. The fence runs off the generator in the tool shed: no current, no fence. The main "
@@ -1305,14 +1302,14 @@ class DayScripts:
             f.susp = 0.0
             f.set_marker("")
             f.resume_routine()
-            g.ui.popup_sub("He saw you coming. Circle round behind him and crouch.")
+            g.ui.popup_sub("He saw you coming. Go round behind him, and crouch.")
             return True
         self.hook("caught", shooed)
         got = {"d": False}
 
         def steal(gg):
             if not self.behind_chuck():
-                gg.examine("Not from the front. He'd see you. Circle round behind him.")
+                gg.examine("Not from the front: he'd see you. Go round behind him.")
                 return
             if not gg.player.crouching:
                 # a cow standing at full height, breathing on his neck: he notices
@@ -1340,7 +1337,7 @@ class DayScripts:
             p.teleport(f.x + dx / d * 10, 0, f.z + dz / d * 10, p.yaw)
             f.say("From the top. One...", force=True)
             f.resume_routine()
-            g.ui.popup_sub("He felt you breathing down his neck. Crouch (C or Ctrl) before you reach for it.", 6)
+            g.ui.popup_sub("He felt you breathing on him. Crouch (C or Ctrl) before you reach for it.", 6)
             return True
         self.hook("after_caught", grabbed)
         self.chuck_ia("Take his pencil", steal)
@@ -1421,8 +1418,8 @@ class DayScripts:
             ia = self.item("radio", "radio", RADIO_SPOT, "Chuck's radio", "Take the radio", radio, rot=200,
                            cond=lambda gg: gg.player.y > 0.5)
             ia.handlers.append(Handler("Look at the radio", lambda gg: gg.examine(
-                "Chuck's radio, on top of the cabinet. From down here you can admire it. From something a bit "
-                "taller, you could have it."), lambda gg: gg.player.y <= 0.5, "global"))
+                "Chuck's radio, on top of the cabinet. You can't reach it from the floor. You could if you stood "
+                "on something."), lambda gg: gg.player.y <= 0.5, "global"))
 
         def glasses(gg):
             self.remove_item("glasses")
@@ -1593,7 +1590,7 @@ class DayScripts:
                 self.faint["asked"] = True
                 if g.world.doors["pasture_gate"].is_open:
                     self.faint["armed"] = True
-                yield from g.talk([("cowleen", "Watch. I've been rehearsing. Turns out I have range.")])
+                yield from g.talk([("cowleen", "Watch. I've been rehearsing.")])
             else:
                 g.end_talk()
             return True
@@ -1616,13 +1613,13 @@ class DayScripts:
                 self.flags["board_hits"] = hits["n"]
                 gg.audio.play("wood_crack", vol=0.5, pos=pos, rng=20)
                 if hits["n"] < 3:
-                    gg.ui.popup_sub("CRACK. The engine swallowed it." if hits["n"] == 1 else
-                                    "CRACK. It's nearly through.", 3)
+                    gg.ui.popup_sub("CRACK. Nobody heard that over the engine." if hits["n"] == 1 else
+                                    "CRACK. Nearly through.", 3)
             else:
                 gg.audio.play("wood_crack", vol=1.0, pos=pos, rng=60)
                 gg.noise(pos, 24, "crash")
-                gg.ui.popup_sub("WHAM. The board gives a little, and the whole farm heard it. Something louder "
-                                "would cover that.", 4)
+                gg.ui.popup_sub("WHAM. The board gives a little, but the whole farm heard that. Do it when "
+                                "something louder's going.", 4)
         ia.on_headbutt = butt
         yield lambda: hits["n"] >= 3
         ia.on_headbutt = None
@@ -1651,19 +1648,18 @@ class DayScripts:
                 opened["d"] = True
                 gg.audio.play("blip_hi", vol=0.6)
             elif r == "300":
-                gg.examine("300 is a perfect game. Chuck has never bowled a perfect game. Chuck has bowled a game he "
-                           "considers perfect. Those are different numbers.")
+                gg.examine("300 is a perfect game. Chuck has never bowled one, and the note says HIS perfect score.")
             elif r:
-                gg.examine("The lock doesn't budge. Chuck wrote his combination down somewhere. Chuck writes "
-                           "everything down somewhere.")
+                gg.examine("The lock doesn't budge. Chuck will have written the combination down somewhere.")
         g.on("toolbox", "Try the combination lock", toolbox)
         yield lambda: opened["d"]
         g.complete("toolbox")
         g.inv.add("pliers")
         yield from g.talk([
             ("you", "Moo. (Pliers.)"),
-            ("you", "Moo. (Four years I've worn this bell. I thought it was jewellery. It's an inventory system.)"),
-            ("you", "Moo. (Hold still. I'm removing myself from the inventory.)"),
+            ("you", "Moo. (Four years I've worn this bell. I thought it was jewellery. It's so he can count me in "
+                    "the dark.)"),
+            ("you", "Moo. (Well. Now he can't.)"),
         ])
         g.audio.play("metal_clang", vol=0.5, pitch=1.6)
         yield 0.4
@@ -1671,7 +1667,7 @@ class DayScripts:
         self.setf("bell_off")
         g.inv.add("cowbell", silent=True)
         g.ui.toast("Cowbell off. You're quiet now.", "cowbell")
-        g.ui.popup_sub("No more jingling. You can still throw the bell to make a noise somewhere else. [Q]", 6)
+        g.ui.popup_sub("No more jingling. You've still got the bell: throw it (Q) and it rings somewhere else.", 6)
         yield lambda: g.inv.has("radio")
         self.setf("radio_taken")
 
@@ -1707,8 +1703,8 @@ class DayScripts:
                 r = self.radio_on
                 if r:
                     self.mark((r["pos"][0], r["pos"][2], "Chuck's radio"))
-                g.ui.popup_sub("You've left Chuck's radio out there, and Archimoodes asked for it. Go back and get "
-                               "it. Moocrates will shut the gate once you're in with it.", 6)
+                g.ui.popup_sub("Chuck's radio's still out there, and Archimoodes asked for it. Go back and get it, "
+                               "and Moocrates will shut the gate once you're in.", 6)
             return False
 
         def hint():
@@ -1807,7 +1803,7 @@ class DayScripts:
         pos = self.radio_on["pos"]
         g.audio.stop_loop("radio", 0.05)
         g.audio.loop("radio", "loop_radio", vol=0.9, pos=pos, rng=35, group="sfx")
-        g.examine("The static clears. Two kilometres of electric fence make a very good aerial. A man with a "
+        g.examine("The static clears. Two kilometres of electric fence makes a very good aerial. A man with a "
                   "lovely voice is reading out cattle prices.")
         # Archimoodes comes over to listen
         ox, oz = (1.6 if pos[0] < -48 else -1.6), (1.6 if pos[2] < -35 else -1.6)
@@ -1825,21 +1821,21 @@ class DayScripts:
         yield from g.talk([
             ("moozart", "Live cattle, up four cents. Hides, steady. 'Lean trim', up. Lean trim is us, ground. Every part "
                         "of you has a price, and every part of you went up this morning."),
-            ("moozart", "So that's what we are to him: a number that goes up while he feeds us, and gets paid out when "
-                        "he stops. He isn't cruel. He's a man who can read a market report and not much else."),
+            ("moozart", "So that's what we are to him: a number that goes up while he feeds us, and gets paid out "
+                        "when he stops. He isn't cruel. He can read a market report, and that's as far as he's got."),
         ])
         self._radio_pickup()
         self.unduck()
         yield from g.talk([
             ("you", "Moo. (How are you so calm about it?)"),
-            ("moozart", "I'm not calm. I'm busy. You can't panic and draw a straight line at the same time. I've tried."),
-            ("moozart", "Keep the radio. Chuck can't stand that station: it ran the ad for his divorce lawyer. Set it "
-                        "down playing anywhere and he'll cross the whole farm to switch it off. A man who always walks "
-                        "toward the same noise is a man you can steer."),
+            ("moozart", "I'm busy. You can't panic and draw a straight line at the same time. I've tried."),
+            ("moozart", "Keep the radio. Chuck can't stand that station: it ran the ad for his divorce lawyer. Set "
+                        "it down playing anywhere and he'll cross the whole farm to switch it off. You can steer a "
+                        "man like that."),
         ])
         g.cutscene_end_now()
-        g.ui.popup_sub("The radio's yours. [Q] sets it down playing: Chuck comes to switch it off. Pick it up "
-                       "again after.", 7)
+        g.ui.popup_sub("The radio's yours now. [Q] puts it down playing, and Chuck comes to switch it off. You can "
+                       "pick it up again after.", 7)
 
     def d2_ram(self):
         g = self.g
@@ -1852,13 +1848,13 @@ class DayScripts:
             yield from g.talk([
                 ("cowpernicus", "Archimoodes has been grinning at that radio all afternoon. He only grins when something's "
                                 "true and awful."),
-                ("cowpernicus", "I've watched the tractor all day. Four tons. He calls it a lever. I call it four, the number "
-                                "of justice: equal times equal. I'm not saying the universe is on our side. I'm saying it has a "
-                                "sense of humour."),
+                ("cowpernicus", "I've watched the tractor all day. Four tons. He calls it a lever. Four's the "
+                                "number of justice, you know: equal times equal. I'd like to think somebody "
+                                "planned that."),
                 ("cowpernicus", "Chuck calls it 'baby'. He has never called a living thing 'baby'. He loves the machine and "
                                 "prices the cow, and none of us ever thought that was odd."),
-                ("cowpernicus", "Someone has to find out what it needs to run. Not me. I can't see past the fence. I can "
-                                "barely see the fence. I've been apologising to a post for a week. It's a very forgiving post."),
+                ("cowpernicus", "Somebody has to find out what it needs to run. It can't be me. I can't see past "
+                                "the fence. I can barely see the fence. I've been apologising to a post all week."),
             ])
             done["d"] = True
             return True
@@ -1959,14 +1955,14 @@ class DayScripts:
 
         def look(gg):
             if gg.player.y > L + 0.5:
-                gg.examine("Nearly. It's just above your nose. A hop would do it.")
+                gg.examine("Nearly. It's just above your nose. Try a hop.")
             else:
-                gg.examine("The tractor key, tied to a nail on the rafter with twine. Well out of reach. Cows don't "
-                           "climb. Cows do stand on things, though.")
+                gg.examine("The tractor key, tied to a nail on the rafter with twine. It's well out of reach. "
+                           "You'd have to stand on something.")
         ia.handlers.append(Handler("Look at the key", look, None, "global"))
         ia.on_rock = lambda gg, hit: gg.examine(
-            "Tink. The rock bounces off. The key's tied to the nail. Somebody would have to get up there and bite "
-            "through the twine.")
+            "Tink. The rock bounces off. The key's tied on, so somebody will have to get up there and bite through "
+            "the twine.")
 
     def _rafter_grab(self):
         """A hop from on top of something, with your head up by the key: you bite it off the nail."""
@@ -2011,12 +2007,13 @@ class DayScripts:
         yield from self.step("d3_parts", self.d3_parts, hint=(
             "A nail nobody can reach, and a feather on the fuel cap. Cows can't climb, but they can stand on "
             "things, and they can hop. What could go under the key?",
-            "The key's tied to the rafter over the hayloft. Headbutt the loft crate until it's under the key, hop up "
-            "onto it, then hop again to bite the key off. The diesel's in the chicken run, guarded by "
-            "Cluckydides; Chuck naps on the porch around midday."))
+            "The key's tied to the rafter over the hayloft. Headbutt the loft crate until it's under the key, hop "
+            "up onto it, then hop again to bite the key off. The diesel's in the hen house: get past Cluckydides, "
+            "then nudge the hatch open. Chuck naps on the porch around midday."))
         yield from self.step("d3_trough", self.d3_trough, hint=(
             "Archimoodes is waiting at the trough. And what's he got that a trough could wash?",
-            "Use the trough while Archimoodes is drinking: dunk his muddy ear tag."))
+            "Wait till Archimoodes has his head down at the trough, then get close and nudge him in (E). A "
+            "headbutt does it too."))
         yield from self.step("d3_sleep", self.sleep_step, hint="Bed. Stall 47.")
         yield from self._run_day(4)
 
@@ -2075,8 +2072,8 @@ class DayScripts:
                 gg.ui.flash((1, 0.95, 0.4), 0.3)
                 gg.player.shake = 0.5
                 gg.player.vx -= 6
-                gg.ui.popup_sub("ZAP. Every hair you own is now standing up. Something else touches the wire, "
-                                "then. Something that doesn't mind.", 4)
+                gg.ui.popup_sub("ZAP. All your hair's standing on end. You'll want something that doesn't carry a "
+                                "current.", 4)
                 gg.stats["zapped"] = gg.stats.get("zapped", 0) + 1
                 if "rubber" not in gg.objective_keys():
                     gg.add_objective("rubber", "Find something that won't carry current")
@@ -2087,8 +2084,8 @@ class DayScripts:
             gg.world.colliders["moohole"].enabled = False
             self.moohole_prop(item)
             gg.audio.play("zap", vol=0.3, pitch=1.5)
-            gg.ui.popup_sub("You wedge it under the bottom wire and push. The wire lifts. There's a gap now. "
-                            "A cow-sized gap.", 5)
+            gg.ui.popup_sub("You wedge it under the bottom wire and push, and the wire lifts far enough for a cow "
+                            "to get under.", 5)
             done["d"] = True
         g.on("moohole", lambda gg: "Prop up the wire" if rubber() else "Squeeze under the wire", prop_it)
         yield lambda: done["d"]
@@ -2124,8 +2121,8 @@ class DayScripts:
                              "small, angry-looking feather."),
                 ("narrator", "There's a hole where the spark plug should be. A note taped to the engine says: "
                              "'PLUG SOAKING IN VINEGAR (KITCHEN). DO NOT DRINK. -C'"),
-                ("you", "Moo. (Key, fuel, spark plug. The plug's in the house. The other two are somewhere on this "
-                        "farm. Grand theft tractor. Mom would be proud. Mom was a hamburger. A proud one, I assume.)"),
+                ("you", "Moo. (Key, fuel, spark plug. The plug's in the house, and the other two are somewhere on "
+                        "this farm. I've never stolen a tractor before.)"),
             ])
             done["d"] = True
         g.on("tractor", "Look the tractor over", look)
@@ -2237,8 +2234,8 @@ class DayScripts:
                 p.teleport(coop_at(31.5, -35)[0], 0, coop_at(31.5, -35)[1], 270)
                 yield from g.fade_in(0.6)
                 g.cutscene_end_now()
-                g.ui.popup_sub("Cluckydides stands on your head for a while, doing a little victory dance, then "
-                               "lets you go. 'Come back when you've got a spine, cow. Or a beak.'", 6)
+                g.ui.popup_sub("Cluckydides does a little victory dance on your head, then lets you go. 'Come back "
+                               "when you've got a spine, cow. Or a beak.'", 6)
             return
         g.stats["cluck_beaten"] = 1
         yield 1.0
@@ -2257,8 +2254,8 @@ class DayScripts:
         boss._apply()
         g.cam_set((boss.x + dx / d * out, 1.5, boss.z + dz / d * out), (boss.x, 0.8, boss.z))
         yield from g.talk([
-            ("cluck", "Bawk... okay. Okay. Hard head, cow. Harder than the goose. In this analogy the goose was "
-                      "Melos, and I've just become Melos too. Embarrassing."),
+            ("cluck", "Bawk... okay. Okay. Hard head, cow. Harder than the goose. The goose was Melos, in the "
+                      "book. I'll have to put myself in as Melos now. That's embarrassing."),
             ("cluck", "What do you want with Chuck's diesel?"),
             ("you", "Moo. (We're driving his tractor through the main gate on Sunday. All of us are leaving.)"),
             ("cluck", "...All of you? Cows have never done anything. That's why there's no history of cows. I "
@@ -2489,8 +2486,8 @@ class DayScripts:
             ("cowleen", "When he's thinking hard he counts primes out loud. Chuck will hear that. If he starts, moo at him."),
             ("moozart", "I don't count primes out loud."),
             ("cowleen", "You're doing it now."),
-            ("moozart", "Two, three, five, seven... That's not counting. That's listing the numbers nobody can divide. It's "
-                        "soothing. Nobody on this farm is indivisible."),
+            ("moozart", "Two, three, five, seven... That isn't counting. It's a list of the numbers nobody can "
+                        "divide. I find it soothing."),
         ])
         g.cutscene_end_now()
 
@@ -2512,8 +2509,7 @@ class DayScripts:
                     mz.bubble("...")
                     g.ui.popup_sub(random.choice(["Archimoodes stops. \"Sorry. Thirty-seven. Where was I.\"",
                                                   "Archimoodes stops. \"Fine. I'll count in my head. It's less accurate.\"",
-                                                  "Archimoodes stops. \"Silence isn't the absence of numbers. It's just "
-                                                  "numbers you can't hear.\""]), 3)
+                                                  "Archimoodes stops. \"Was that out loud?\""]), 3)
                 else:
                     mz.bubble("?")
                 return True
@@ -2538,7 +2534,7 @@ class DayScripts:
                             f.walk_speed = 4.4
                             f.susp = max(f.susp, 0.85)
                             f.set_marker("!")
-                            g.ui.popup_sub("Chuck heard that. He's coming. Hide, or he'll have you both.", 4)
+                            g.ui.popup_sub("Chuck heard that, and he's coming. Hide, or he'll have you both.", 4)
                         st["t"] = random.uniform(10, 16)
                 else:
                     st["t"] -= dt
@@ -2613,8 +2609,8 @@ class DayScripts:
             ("moozart", "Read it to the herd if you ever need a distraction. They'll argue for an hour about whether to "
                         "bother, very loudly. They'll still be arguing about it on the road."),
             ("you", "Moo. (Why write it down? You'll be there.)"),
-            ("moozart", "Plans that live in one cow's head have a habit of ending on a Thursday. Go on, Moodysseus, "
-                        "before Chuck counts. I'll stay up here and squeeze my circle."),
+            ("moozart", "It's a Thursday. Go on, Moodysseus, before Chuck counts. I'll stay up here and squeeze my "
+                        "circle."),
         ])
         p.frozen = False
         g.cutscene_end_now()
@@ -2936,8 +2932,8 @@ class DayScripts:
                 self.setf("photo_taken")
                 self.save_progress()
             ia.handlers.append(Handler("Look at the photo", lambda gg: gg.examine(
-                "A framed photo: 'Me & Big Ajax, Best in Show 2009.' Chuck has his arm round a huge, unimpressed bull. "
-                "Chuck is beaming. It's the only photo in the house."), None, "global"))
+                "A framed photo: 'Me & Big Ajax, Best in Show 2009.' Chuck has his arm round a huge bull, and he's "
+                "beaming. The bull isn't. It's the only photo in the house."), None, "global"))
             ia.handlers.append(Handler("Take the photo (for Heifercleitus)", take, lambda gg: "photo" in gg.side_quests,
                                        "global"))
         if not self.done("shoes_taken") and not self.done("d5_return"):
@@ -3024,7 +3020,8 @@ class DayScripts:
         g.player.look_at_point((c.x, 1.3, c.z))
         yield from g.fade_in(0.8)
         yield from g.talk([
-            ("cowleen", "He's gone till late. Bowling: you roll something heavy at things standing in a row. Very on brand."),
+            ("cowleen", "He's gone till late. Bowling. You roll something heavy at things standing in a row. I "
+                        "can see why he'd like it."),
             ("cowleen", "The house is empty. The spark plug's in there somewhere. And Archimoodes always said Chuck writes "
                         "everything down. This time he typed it. I'd like to know what's on that computer."),
             ("cowleen", "Back before dark, Forty-Seven. I'd like to go to fewer funerals."),
@@ -3084,11 +3081,10 @@ class DayScripts:
             gg.audio.play("crash", vol=0.8, pos=(gx, 0.4, gz), rng=30)
             if kind == "empty":
                 gg.inv.add("house_key")
-                gg.ui.popup_sub("Gary topples over and cracks open. The spare key falls out. You pick it up in your "
-                                "teeth.", 5)
+                gg.ui.popup_sub("Gary falls over and cracks open, and the spare key drops out. You pick it up in "
+                                "your teeth.", 5)
             else:
-                gg.ui.popup_sub("The gnome topples over and cracks open. Nothing inside but more gnome. That wasn't "
-                                "Gary.", 4)
+                gg.ui.popup_sub("The gnome falls over and cracks open. There's nothing in him. That wasn't Gary.", 4)
             self.save_progress()
 
         def smash(gg, i):
@@ -3189,7 +3185,7 @@ class DayScripts:
         f = g.farmer
         w = g.world
         p = g.player
-        g.ui.popup_sub("Tyres on the gravel. Chuck's pickup is coming back up the drive.", 5)
+        g.ui.popup_sub("There are tyres on the gravel. Chuck's pickup is coming back up the drive.", 5)
         g.audio.loop("pickup", "loop_truck", vol=0.8, pos=(0, 1, 90), rng=90, group="sfx", pitch=1.3)
         self.objectives(("escape", "Get out of the house without being seen"))
         self.mark((-26, -64, "Pasture"))
@@ -3376,9 +3372,8 @@ class DayScripts:
             ("cowpernicus", "Then the plan. His plan: I've only done the sums. It's in the dirt. Moogenes, please."),
             ("sirloin", "I've moved."),
             ("cowpernicus", "You've moved onto a different bit of it. Anyway."),
-            ("cowpernicus", "Sunday, dawn. Cluckydides crows. The fence goes dead: it runs off the generator in the "
-                            "shed, and somebody pulls the fuse. Not with their face. The face is an organ, not a "
-                            "tool."),
+            ("cowpernicus", "Sunday, dawn. Cluckydides crows. The fence goes dead: it runs off the generator in "
+                            "the shed, and somebody pulls the fuse. Not with their face, please."),
             ("cowpernicus", "Forty-Seven drives the tractor through the main gate. Forty-eight cows follow it to the "
                             "road."),
             ("cowpernicus", "What we haven't solved: the tractor still has a hole where its spark plug goes. The "
@@ -3476,12 +3471,11 @@ class DayScripts:
         g.player.look_at_point((c.x, 1.3, c.z))
         yield from g.fade_in(1.2)
         yield from g.talk([
-            ("cowleen", "Hear that? He's sharpening knives by the barn. Since six. Whistling. He isn't cruel. He's "
-                        "cheerful. I can't decide which is worse."),
-            ("cowleen", "Upside: the grinder's loud. Near it, he can't hear a thing. Downside: the reason it's "
-                        "loud."),
-            ("cowleen", "Today we close what's still open: the tractor, the cattle grid, the herd. Tonight, the "
-                        "shotgun. Tomorrow we find out what a plan's worth once Chuck's awake."),
+            ("cowleen", "Hear that? He's sharpening knives by the barn. He's been at it since six, and he's "
+                        "whistling. I could stand it better if he weren't whistling."),
+            ("cowleen", "It's a loud thing, that grinder. While he's stood at it he can't hear anything else."),
+            ("cowleen", "That leaves three things: the tractor, the cattle grid and the herd. Then the shotgun, "
+                        "tonight, once he's asleep."),
             ("cowleen", "The herd won't take it from me. I ask questions. They hear my voice and lie down. And you're "
                         "Sunday's barbecue: you'd say anything."),
             ("cowleen", "They'd believe Zeno. Zeno proved there's no such thing as walking, and hasn't moved since. If "
@@ -3540,7 +3534,8 @@ class DayScripts:
             self.save_progress()
         g.on("tractor", "Screw in the spark plug", plug, cond=lambda gg: gg.inv.has("sparkplug"))
         g.on("tractor", "Look at the tractor",
-             lambda gg: gg.examine("Key: you have it. Diesel: full. Spark plug: in. Ready for tomorrow."),
+             lambda gg: gg.examine("You've got the key, there's diesel in it, and the spark plug's in. It's ready "
+                                   "for tomorrow."),
              cond=lambda gg: gg.flags.get("sparkplug_in"))
 
         # the lumber pile has two planks long enough to span the grid; the third is the board you knocked out of
@@ -3565,8 +3560,8 @@ class DayScripts:
             if enough(gg):
                 return
             if self.flags.get("pile_taken", 0) >= pile_max:
-                gg.examine("Only short offcuts left: nothing that would span the grid. You need one more long, flat "
-                           "board. You've seen one lying on a floor this week. You put it there.")
+                gg.examine("There are only short bits left. You need one more long, flat board, and there was one "
+                           "lying on a floor somewhere this week.")
                 return
             self.flags["pile_taken"] = self.flags.get("pile_taken", 0) + 1
             got_plank(gg)
@@ -3579,8 +3574,8 @@ class DayScripts:
             self.remove_prop("board_fallen")
             gg.ia.get("shed_plank").enabled = False
             got_plank(gg)
-            gg.examine("The board you knocked out of the wall on Tuesday. Long, flat, and exactly as wide as a hoof "
-                       "needs. Chuck never put it back. Chuck never puts anything back.")
+            gg.examine("The board you knocked out of the wall on Tuesday. It's long, it's flat, and Chuck hasn't "
+                       "got round to putting it back.")
         g.on("shed_plank", "Take the board", take_board,
              cond=lambda gg: planks["n"] < 3 and not self.done("shed_plank_taken"))
 
@@ -3597,8 +3592,8 @@ class DayScripts:
             self.save_progress()
         g.on("cattle_grid", "Lay a plank across the grid", lay, cond=lambda gg: gg.inv.has("plank"))
         g.on("cattle_grid", "Look at the cattle grid", lambda gg: gg.examine(
-            "Steel bars over a pit, each gap exactly one hoof wide. A floor laid across it would fix that. Something "
-            "long and flat. Three of something long and flat."),
+            "Steel bars over a pit, with gaps exactly one hoof wide. It needs something long and flat laid across "
+            "it. Three of them, by the look of it."),
             cond=lambda gg: not gg.inv.has("plank") and planks["n"] < 3)
 
         self.hook("herd_talk", phone.talk)
@@ -3665,13 +3660,13 @@ class DayScripts:
             gg.inv.add("shotgun")
             gg.complete("gun")
             if not gg.flags["shells"]:
-                gg.ui.popup_sub("She's empty. No shells in the cabinet either. Chuck keeps the ammunition somewhere "
-                                "separate, like a responsible man. It's the only responsible thing in the house.", 7)
+                gg.ui.popup_sub("She's empty, and there are no shells in the cabinet either. Chuck keeps those "
+                                "somewhere else.", 7)
             self.save_progress()
         g.on("gun_cabinet", "Unlock the cabinet and take Ol' Bessie", cabinet,
              cond=lambda gg: gg.inv.has("cabinet_key"))
-        g.on("gun_cabinet", "Try the gun cabinet", lambda gg: gg.examine("Locked. A small brass keyhole, and "
-                                                                         "Ol' Bessie behind the glass."),
+        g.on("gun_cabinet", "Try the gun cabinet", lambda gg: gg.examine("Locked. It takes a small brass key. You "
+                                                                         "can see Ol' Bessie through the glass."),
              cond=lambda gg: not gg.inv.has("cabinet_key") and not gg.inv.has("shotgun"))
         yield lambda: g.inv.has("shotgun")
 
@@ -3723,22 +3718,20 @@ class DayScripts:
         g.player.shake = 0.4
         yield 0.8
         yield from g.talk([
-            ("you", "Moo. (Ow. I hit the gate. It's a tree. The map was not the territory.)"),
+            ("you", "Moo. (Ow. I hit the gate. The gate's a tree.)"),
             ("cowleen", "You were supposed to STOP at the tree. The tree is the gate. You don't hit the gate "
                         "until Sunday."),
             ("sirloin", "The herd is also in disarray. The herd has run into the trough."),
             ("moomaw", "Ajax's plan went better than this, dears, and Ajax's plan was a hamburger."),
             ("cowpernicus", "It's fine. A bad dress rehearsal predicts a good opening night."),
             ("cowleen", "Is that true?"),
-            ("cowpernicus", "No. It's survivorship bias. The theatres whose opening nights went badly don't tell "
-                            "the story. But it's comforting, and comfort was not in Archimoodes' plan, so I'm adding "
-                            "it."),
+            ("cowpernicus", "No. You only ever hear it from the ones whose opening night went well. But it's "
+                            "comforting, and Archimoodes didn't leave us anything comforting, so I'm putting it in."),
             ("cowleen", "Bed. Everyone. Tomorrow it's real. Nobody practise anything else tonight."),
             ("sirloin", "Understood."),
         ])
         g.audio.play("thump", vol=0.8, pos=(-53.6, 0.5, -36.5), rng=40)
-        yield from g.talk([("sirloin", "That was the trough again. I'm fine. The trough and I have an understanding. "
-                                       "Goodnight.")])
+        yield from g.talk([("sirloin", "That was the trough again. I'm fine. Goodnight.")])
         yield from g.fade_out(2.0)
         g.cutscene_end_now()
         self.unlock_music()
@@ -3847,16 +3840,16 @@ class DayScripts:
                     gg.ui.flash((1, 0.95, 0.5), 0.4)
                     gg.audio.stop_loop("fence", 0.2)
                     gg.inv.remove("pliers")
-                    gg.examine("A fat blue spark, a smell like burnt toast, and outside, the fence's ticking stops. "
-                               "The pliers are welded open now. They died doing what they loved.")
+                    gg.examine("There's a fat blue spark and a smell of burnt toast, and outside, the fence stops "
+                               "ticking. The pliers have welded themselves open.")
                     done["d"] = True
                 elif what == "shed":
                     w.set_lamp("shed", False)
-                    gg.examine("Pop. The shed goes dark. Not the fence, then. Which leaves one.")
+                    gg.examine("Pop. The shed goes dark. That one was the light.")
                 else:
                     w.set_lamp("porch", False)
-                    gg.examine("Pop. Nothing happens in here. Across the yard the porch light goes out, and somewhere "
-                               "in the farmhouse a freezer stops humming.")
+                    gg.examine("Pop. Nothing happens in here. Across the yard the porch light goes out, and the "
+                               "freezer stops humming in the farmhouse.")
                     if not self.done("chuck_up"):
                         g.runner.start(self._chuck_fixes_house(lambda: pulled.discard(i)), name="chuck_fix",
                                        tag="day")
@@ -3865,8 +3858,8 @@ class DayScripts:
         def bare(gg):
             gg.audio.play("zap", vol=0.5, pitch=1.6, pos=GEN, rng=20)
             gg.ui.flash((1, 0.95, 0.5), 0.15)
-            gg.examine("You put your lips near it. It bites back. Your whole face is buzzing. Something insulated, "
-                       "then: the pliers from Chuck's toolbox would do it.")
+            gg.examine("You put your lips near it, and your whole face buzzes. You'd want something with rubber "
+                       "handles, like the pliers from Chuck's toolbox.")
         for i in range(3):
             g.on(f"fuse_{i}", "Pull the fuse with the pliers", pull(i),
                  cond=lambda gg, i=i: gg.inv.has("pliers") and i not in pulled)
@@ -3886,7 +3879,7 @@ class DayScripts:
                   "Hnnh? Not today, forty-seven. Today's your big day. Go get marinated.")
         yield lambda: done["d"]
         g.complete("fuse")
-        yield from g.talk([("narrator", "The fence ticks once more, then goes quiet. Somewhere, forty-eight cows "
+        yield from g.talk([("narrator", "The fence ticks once more and stops. Out in the pasture, forty-eight cows "
                                         "lean on it at the same time, just to see.")])
         yield 1.0
         if self.done("chuck_up"):
@@ -3951,18 +3944,18 @@ class DayScripts:
         started = {"d": False}
 
         g.on("tractor", "Look at the tractor", lambda gg: gg.examine(
-            "The seat's up there and you're a cow. Cows don't climb. Cows do, however, fall."),
+            "The seat's too high to climb up to. You could drop into it from somewhere higher, though."),
              cond=lambda gg: gg.inv.has("tractor_key") and not started["d"])
         g.on("tractor", "Look at the tractor", lambda gg: gg.examine(
-            "No key, no tractor. You can't hotwire it: you're a cow."),
+            "It won't start without the key."),
              cond=lambda gg: not gg.inv.has("tractor_key"))
 
         def landing(dt):
             # dropped onto the tractor from the hayloft: that's you in the seat
             if not started["d"] and g.inv.has("tractor_key") and self.on_tractor():
                 started["d"] = True
-                g.ui.popup_sub("You land in the seat. Mostly. Hooves on the pedals, chin on the wheel, and the key "
-                               "goes in.", 4)
+                g.ui.popup_sub("You land in the seat, more or less, with your hooves on the pedals and your chin "
+                               "on the wheel. The key goes in.", 4)
             self.base_update(dt)
         smashed = {"barn": False, "main": False}
         while True:
@@ -4478,14 +4471,14 @@ class DayScripts:
             g.player.hold(None)
             if loaded:
                 yield from g.talk([
-                    ("you", "Moo. (Stay down and we'll call it even. You get to live, Chuck. And think about it. "
-                            "Ask any of us: that's the hard part.)"),
+                    ("you", "Moo. (Stay down and we'll call it even. You get to live, Chuck, and you get to think "
+                            "about it.)"),
                 ])
             else:
                 yield from g.talk([
                     ("chuck", "She ain't loaded."),
-                    ("you", "Moo. (And you're still down. We can leave without another shot. You get to live, Chuck. "
-                            "And think about it. Ask any of us: that's the hard part.)"),
+                    ("you", "Moo. (And you're still down. We can leave without another shot. You get to live, "
+                            "Chuck, and you get to think about it.)"),
                 ])
             g.ui.set_fade(1.0, (0, 0, 0))
             yield 2.0
@@ -4721,10 +4714,7 @@ DATE    TAG    LIVE WT    GRADE     NOTES
 05/18   #11    1,370      Choice
 06/01   #26    1,290      Choice
 THU     #12    1,190      -         lean trim
-EOM     'the rest' - see Dale's cousin
-
-There are columns for the date, the number, the weight
-and the grade. There isn't a column for anything else."""
+EOM     'the rest' - see Dale's cousin"""
 
 DALE_REPLY = """TO: Dale
 RE: sunday!!!
@@ -4738,15 +4728,15 @@ Dale, BBQ's off. I've gone vegetarian. Also I've always hated your potato salad.
 # ----------------------------------------------------------------------
 # once a friend has said everything they had for today
 BRUSH_OFF = {
-    "cowleen": ["I've told you everything I know. It didn't take long. That's rather my point.",
+    "cowleen": ["I've told you everything I know. It didn't take long.",
                 "Go on. I'll be here, asking questions nobody likes."],
     "moozart": ["Not now, Moodysseus. I'm thinking. It looks a lot like standing still.",
                 "Later. I'm halfway round a circle and I'd hate to lose my place."],
-    "sirloin": ["I've said my piece. I don't keep spares. I don't keep anything.",
+    "sirloin": ["I've said my piece. I don't keep spares.",
                 "Still here. Still not for sale."],
     "cowpernicus": ["Shh. I'm counting. Don't make me start again.",
                     "Come back later. Souls go round. So do conversations."],
-    "mooriarty": ["That's today's philosophy. Tomorrow's is also free. I'm told it's a terrible business model."],
+    "mooriarty": ["That's today's philosophy. There'll be more tomorrow, also free. It's no way to run a shop."],
     "moomaw": ["I've said it, dear. Saying it twice won't make the river run any faster.",
                "Off you go, dear. The river doesn't wait, and neither do I."],
 }
@@ -4763,9 +4753,10 @@ CHATTER = {
                      "sure we haven't got one."]],
         "sirloin": [["I live like a dog. I eat in public, I sleep where I drop, and I bark at authority. The authority "
                      "is mostly the fence."]],
-        "cowpernicus": [["Press Tab for your journal. Writing things down is how you find out you were wrong in a "
-                         "way you can check."]],
-        "mooriarty": [["Pleasure is the absence of pain. Clovers are the presence of clovers. I deal in both."]],
+        "cowpernicus": [["Press Tab for your journal. Write a thing down and you can go back and check whether you "
+                         "were wrong."]],
+        "mooriarty": [["Pleasure's nothing but the absence of pain. You can have that one free. Everything else "
+                       "is clovers."]],
         "moomaw": [["Ajax won Best in Show in '09. Chuck cried. Said it was the best day of his life. Six years later "
                     "he ate him. Everything flows, dear. Mostly into Chuck."]],
     },
@@ -4773,21 +4764,20 @@ CHATTER = {
         "cowleen": [["The page. The oak. Go on, Forty-Seven."],
                     ["Tell the others, then the oak at sundown. And don't tell Echo. Echo repeats whatever she "
                      "heard last to whoever's nearest. She thinks 'Processing' is a spa, because Chuck said so."]],
-        "moozart": [["Chuck counts us every night and loses his place around forty. He's never noticed. That's not "
-                     "an insult. It's the most useful thing I know about him."]],
+        "moozart": [["Chuck counts us every night and loses his place around forty. He's never noticed. I can't "
+                     "think of anything more useful to know about a man."]],
         "sirloin": [["A dog should be ready to die anywhere, I've always said. I assumed I'd get to pick the "
                      "anywhere."]],
         "cowpernicus": [["Fifty cows. Fifty is the sum of two squares in two different ways. A very stable number. "
                          "Chuck makes it less stable every other Thursday."]],
         "mooriarty": [["Sunday, huh? Death is nothing to us, Forty-Seven. It's the Saturday I'd worry about. "
                        "That's when he marinates."]],
-        "moomaw": [["Chuck never hurt a fly, you know. Flies aren't on the menu. That's his whole ethics: the menu."],
+        "moomaw": [["Chuck never hurt a fly, you know. They're not on the menu."],
                    ["Ajax won Best in Show in '09. Chuck cried. Said it was the best day of his life. He kept the "
                     "ribbon, and then he kept Ajax, in the freezer. Chuck's a keeper."]],
     },
     2: {
-        "cowleen": [["He does the feed run, then revs the tractor. Over and over. It's the most intimate "
-                     "relationship on the farm and it's with an engine."],
+        "cowleen": [["He does the feed run, then he revs the tractor, over and over. I don't think it needs revving."],
                     ["I've watched him leave that gate open a thousand times and never once thought it was for me. "
                      "I'm still not sure it is."]],
         "moozart": [["The radio, if you find it. I want the farm report. Chuck's world is mostly prices, and I'd like "
@@ -4796,9 +4786,9 @@ CHATTER = {
                      "the market. Nobody sells buckets with dogs in them."],
                     ["I'm in, you know. Not to escape. I'd just like to see Chuck's face when his gate comes down.",
                      ("you", "Moo. (That's it?)"),
-                     "That's plenty. A man who's never been surprised by a cow. You can't buy that at any price."]],
-        "cowpernicus": [["The toolbox has a three-digit lock. Humans write their codes down. A species that invented "
-                         "cryptography and then wrote the key next to the lock."],
+                     "That's plenty. He's never once been surprised by a cow. I want to be stood where I can see it."]],
+        "cowpernicus": [["The toolbox has a three-digit lock. He'll have written the number down and stuck it up "
+                         "next to it. They always do."],
                         ["I don't eat beans. Beans have souls. The herd says grass has souls too. I've asked the "
                          "grass. It hasn't objected."],
                         ["I'm doing the numbers on Archimoodes' plan. Four tons of tractor, two hinges, one chain. "
@@ -4806,27 +4796,25 @@ CHATTER = {
                          ("you", "Moo. (Will it work?)"),
                          "It won't change anything. Souls go round: out on Thursday, back in a calf by spring. But "
                          "nice problems are rare, and I'd hate to waste one."]],
-        "mooriarty": [["The loose board on the back of the shed? I loosened it. Years ago. You plan for "
-                       "opportunities that don't exist yet. It's the only kind of planning that's any fun."]],
-        "moomaw": [["You're so quiet without that bell. It's nice. A bell is a leash that sings."],
+        "mooriarty": [["The loose board on the back of the shed? I loosened it, years ago. I thought it might come "
+                       "in for somebody."]],
+        "moomaw": [["You're so quiet without that bell, dear. I keep thinking you've gone."],
                    ["Ajax won Best in Show in '09. Chuck cried. Said it was the best day of his life. He still "
                     "says it, every time he's had a beer. Usually to Ajax's photo."]],
     },
     3: {
-        "cowleen": [["He's got a toothache. Slow and cranky. He naps on the porch around noon. Peak of "
-                     "civilisation."],
+        "cowleen": [["He's got a toothache, so he's slow, and he's cross. He'll nap on the porch around noon."],
                     ["Moogenes says it's custom. Epicowrus says it's harmless. Heifercleitus says it's a river. "
                      "Archimoodes says it's a mortgage. I'm the only one still asking, and I'm not sure I want the "
                      "answer."]],
         "moozart": [["Key, diesel, spark plug. Three things between us and a lever. That isn't many things."],
                     ["The mud? It's a look. I'm told it's very rustic."]],
-        "sirloin": [["The rooster? I've fought the rooster. We agreed it was a draw. He did not agree. History is "
-                     "written by whoever can reach the coop wall with a beak."]],
-        "cowpernicus": [["Not your nose. Moogenes is the control group for 'nose'. Don't join him."]],
-        "mooriarty": [["Rubber chicken's in stock. It squeaks, it flies, it insulates. It's the most useful object "
-                       "on this farm, and it's a joke. Remember that about the world."]],
-        "moomaw": [["Chuck's dentist is Dale's cousin. The one at the plant. Teeth and beef. Same tools, different "
-                    "customer."],
+        "sirloin": [["The rooster? I've fought the rooster. We agreed it was a draw. He's put it "
+                     "up on the coop wall as a win."]],
+        "cowpernicus": [["Not your nose. Moogenes has already done that experiment."]],
+        "mooriarty": [["Rubber chicken's in stock. It squeaks, it flies, and electricity doesn't bother it. You "
+                       "laugh now. They all come back for one."]],
+        "moomaw": [["Chuck's dentist is Dale's cousin, the one at the plant. He does both jobs with the same pliers."],
                    ["Ajax won Best in Show in '09. Best day of Chuck's life, he says. Ajax didn't rank it. Ajax ate "
                     "the ribbon."],
                    ["Ajax had a plan too, you know. 'Headbutt the truck.' One step. Very elegant.",
@@ -4836,42 +4824,41 @@ CHATTER = {
     },
     4: {
         "cowleen": [["Stay low. He can't see much in the rain. He can still see a black cow counting primes."],
-                    ["If Archimoodes starts counting out loud, moo at him. He'll resent it. Resentment is quieter."]],
+                    ["If Archimoodes starts counting out loud, moo at him. He'll sulk, but he sulks quietly."]],
         "moozart": [["Two, three, five, seven, eleven... sorry. Habit. Lead on, Moodysseus."]],
-        "sirloin": [["If the truck comes, I will stand in front of it. Probably. Adjacent to it. In its general "
-                     "moral vicinity."]],
-        "cowpernicus": [["Rain cuts his sight short. I measured. The error bars are also wet."]],
-        "mooriarty": [["Truck's due at dusk. I know the driver's name. It doesn't help. Knowing a name has never "
-                       "once stopped a truck."]],
-        "moomaw": [["Go on, dear. Get him somewhere safe. And if there's nowhere safe, get him somewhere quiet."]],
+        "sirloin": [["If the truck comes, I'll stand in front of it. Or near it. Somewhere the driver can see me."]],
+        "cowpernicus": [["Rain cuts his sight short. I measured it. I got very wet."]],
+        "mooriarty": [["Truck's due at dusk. I know the driver's name. I thought that would help, and it hasn't."]],
+        "moomaw": [["Go on, dear. Get him somewhere safe, and see that he keeps his hooves dry."]],
     },
     5: {
-        "cowleen": [["House. Spark plug. Computer. Back by dark. Don't sit on his couch. It remembers him."],
-                    ["Last night was the first funeral this farm has ever had. This morning everyone's acting like "
-                     "it was normal. It wasn't. It was the first normal thing we've ever done."]],
-        "sirloin": [["I miss Archimoodes. He used to correct my logic until it was just silence. It was the most right "
-                     "I've ever been."],
-                    ["Chuck has a little tower in the corner by the gate. He sits up it to shoot deer. There are no "
-                     "deer. I respect a man committed to a premise."]],
+        "cowleen": [["House, spark plug, computer, and back by dark. Don't sit on his couch. You'll never get out "
+                     "of it."],
+                    ["Last night was the first funeral this farm has ever had. This morning everybody's acting as "
+                     "if we do it every week."]],
+        "sirloin": [["I miss Archimoodes. He used to correct my arguments until there was nothing left of them. "
+                     "Nobody's corrected me since Thursday."],
+                    ["Chuck has a little tower in the corner by the gate. He sits up it to shoot deer. There are "
+                     "no deer. I've thought about wearing antlers, to give him something to do."]],
         "cowpernicus": [["Computers have passwords. Humans use the name of whatever they love most. Try his truck. "
                          "Or himself. Or the one thing on this farm he ever called a friend."],
                         ["Forty-nine now. Seven sevens. Chuck will still write fifty. I keep checking it, like it "
                          "might change."]],
-        "mooriarty": [["Chuck keeps the spare key where everybody keeps a spare key. Security through assuming "
-                       "nobody else has ever owned a doormat."],
+        "mooriarty": [["Chuck keeps the spare key where everybody keeps the spare key. He thinks he's the first "
+                       "man ever to own a doormat."],
                       ["Death is nothing to us. Still true. I've stopped selling it to cows, though. It was only ever "
                        "a comfort to the other side."]],
-        "moomaw": [["If you're in the office, look for Ajax. He's the handsome one. Chuck's the one who looks like "
-                    "a boiled ham that found religion."]],
+        "moomaw": [["If you're in the office, look for Ajax. He's the handsome one. Chuck's the other one."]],
     },
     6: {
-        "cowleen": [["Plug, grid, herd. Then tonight, the shotgun. Then tomorrow, the part where it matters."],
-                    ["Every SHING of that grinder is a cut of meat he's already picturing. I counted forty. I "
-                     "stopped. Archimoodes wouldn't have."]],
+        "cowleen": [["Plug, grid, herd. Then the shotgun tonight, and the gate tomorrow. I keep saying it over in "
+                     "case one falls out."],
+                    ["Every SHING of that grinder is a cut of meat he's already picturing. I counted forty and "
+                     "stopped. Archimoodes wouldn't have stopped."]],
         "sirloin": [["Tomorrow I charge. I've been practising on the trough. The trough has lost every time. It's "
                      "starting to feel unsporting."]],
-        "cowpernicus": [["Three planks across the grid. Two and somebody breaks a leg. One and somebody breaks two. "
-                         "Zero is just a hole with good intentions."]],
+        "cowpernicus": [["Three planks across the grid. With two, somebody breaks a leg. With one, somebody breaks "
+                         "two."]],
         "mooriarty": [["Bessie's no use empty. Chuck hid the shells from himself after the last barbecue. Where "
                        "does a man hide things from himself? Somewhere he swore he'd go and never does."]],
         "moomaw": [["Eleven years I said the river only runs one way. Then a black cow drew some circles in the "
@@ -4882,8 +4869,7 @@ CHATTER = {
         "cowleen": [["Go. We're right behind you. Well. Behind the fence. Then behind you."]],
         "sirloin": [["The fuse, Forty-Seven! Then the tractor! Then glory! Then possibly a nap!"]],
         "cowpernicus": [["Fuse, tractor, gate. In that order. He wrote it down. I've read it eleven times."]],
-        "mooriarty": [["Don't look at me. Go. I was never here. Plausible deniability is a lifestyle."]],
-        "moomaw": [["Go on, sweetheart. You can't step in the same river twice. You can absolutely drive through "
-                    "the same gate once."]],
+        "mooriarty": [["Don't look at me. I was never here."]],
+        "moomaw": [["Go on, sweetheart. You can't drive through the same gate twice, but you only need the once."]],
     },
 }

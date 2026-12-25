@@ -113,17 +113,16 @@ NO_THANKS = [
 ]
 # once they've been told: one each
 RALLY_LINES = [
-    "Moo! (Sunday at dawn? I'll be up. I haven't slept since the truck. Sleep is a luxury for the uneaten.)",
+    "Moo! (Sunday at dawn? I'll be up. I haven't slept since the truck.)",
     "Moo. (Count me in. What are we doing? Doesn't matter. Anything is better than being an ingredient.)",
     "Moo! (The road! My whole family went down that road. In a truck. Facing backwards. I'll face forwards.)",
     "Moo. (Archimoodes once told me my circles were 'nearly round'. Best thing anyone's ever said to me. I'm "
     "coming.)",
     "Moo! (Tell Moogenes I'll follow him. Not too close. He swings his head about when he's being profound.)",
     "Moo. (I've told the others. Quietly. Not Echo. Echo has never had a thought she didn't hear first.)",
-    "Moo! (The road. The actual road. Okay. Okay okay. I'm not scared. I'm recalibrating.)",
-    "Moo. (Funny. Last week I'd have said the truck was just how things are. I don't know what I'd say now. That's "
-    "new.)",
-    "Moo. (Dale can eat his own potato salad. With the raisins. Alone. In the dark. Like he deserves.)",
+    "Moo! (The road. The actual road. Okay. Okay okay okay.)",
+    "Moo. (Funny. Last week I'd have said the truck was just how things are.)",
+    "Moo. (Dale can eat his own potato salad. Raisins and all.)",
 ]
 
 CROWD = ("Echo", "Plato", "Achilles", "Homer", "Hera")

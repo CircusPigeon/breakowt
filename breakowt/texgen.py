@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from . import itemmodels
 
-TEX_VERSION = "33"
+TEX_VERSION = "34"
 _rng = np.random.default_rng(1987)
 
 FONT_DIRS = [r"C:\Windows\Fonts", "/usr/share/fonts/truetype/dejavu", "/Library/Fonts",
@@ -919,7 +919,7 @@ def tex_sign_farm():
     b.words((80, 48, b.w - 72, 378), "HAPPY ACRES", PAINTED, 330, b.RED)
     b.ring(330, 560, 184, "bell")
     mid = 1330
-    b.ribbon(mid, 424, 590, 112, "FAMILY FARM  \u00b7  Est. 1987", 80)
+    b.ribbon(mid, 424, 590, 112, "FAMILY FARM, EST. 1987", 80)
     b.words((640, 566, 2040, 722), "\u201cWhere Every Cow Is Family\u201d", SLOGAN, 98, b.DARK, stroke=1)
     return b.done(87)
 
@@ -1025,7 +1025,7 @@ def tex_tape(text):
 def tex_trophy_plaque():
     img, d = _fine((256, 128), (60, 45, 30), 4)
     d.rectangle([10, 10, 246, 118], fill=(210, 175, 70), outline=(120, 90, 30), width=4)
-    centered(d, (10, 10, 246, 118), "CHUCK \u00b7 1998\nHIGH SCORE: 117", font(BOLD, 26), (60, 40, 10))
+    centered(d, (10, 10, 246, 118), "CHUCK, 1998\nHIGH SCORE: 117", font(BOLD, 26), (60, 40, 10))
     return img
 
 

@@ -86,10 +86,12 @@ for lv in levels:
     check(not out, f"level {coop.level_no(lv)} ({coop.LEVELS[lv]['name']}): no way through the fence from {n} spots {out[:6]}")
     if lv == 1:
         # laying each step with her standing in every part of where it goes (and the other cow with her)
-        worst = []
+        worst, missed = [], []
         for k in range(coop.L2_NEED):
             for x in (77.2, 77.8, 78.4, 79.0, 79.3):
                 for z in (4.6, 5.4, 6.0, 6.7, 7.4):
+                    c._clear_level()            # (as a restart does: the last one's bales are still there otherwise)
+                    c._build_level(1)
                     c._host_level(1, "play")
                     steps(4)
                     c.chuck.set_on(False)
@@ -107,8 +109,11 @@ for lv in levels:
                     steps(2)
                     g.input("e")
                     steps(8)
+                    if k < coop.L2_NEED - 1 and c.steps_laid != k + 1:
+                        missed.append((k + 1, x, z))
                     if k < coop.L2_NEED - 1 and outside(p.x, p.z):
                         worst.append((k + 1, x, z, round(p.x, 2), round(p.y, 2)))
+        check(not missed, f"level 2: every one of those bales went down ({len(missed)} didn't: {missed[:3]})")
         check(not worst, f"level 2: a bale laid where she's standing doesn't put her out of the farm {worst[:4]} ({len(worst)})")
         # and put down anywhere along the inside of the fence, or against the pasture's
         worst = []

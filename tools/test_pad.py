@@ -205,11 +205,11 @@ class WordsTest(unittest.TestCase):
             for (was, _), (now, _) in zip(rows, held(style).rows(rows)):
                 self.assertNotEqual(was, now)
         # what a row says its button is, is what the button does
-        for lists in (CONTROLS, COOP_CONTROLS + SOLO_CONTROLS):
+        for lists, does in ((CONTROLS, PLAY), (COOP_CONTROLS, pads.PLAY_COOP), (SOLO_CONTROLS, pads.PLAY_SOLO)):
             for key, _, keys in lists:
                 m = re.fullmatch(r"\{(\w+)\}", pads.ROWS[key])
                 if m and keys:
-                    self.assertIn(PLAY[m.group(1)], keys, key)
+                    self.assertIn(does[m.group(1)], keys, key)
 
 
 if __name__ == "__main__":

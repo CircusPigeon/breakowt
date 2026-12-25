@@ -6,61 +6,62 @@ from __future__ import annotations
 # sets it down, puts it on. Keys and the like work by themselves (walk up to the lock); "holdable" only decides
 # whether a new one goes straight into your mouth when you pick it up.
 ITEMS = {
-    "page": ("Soggy Planner Page", "Chuck's week, in his own handwriting. You're on it. Sunday. Next to 'buy charcoal'.",
+    "page": ("Soggy Planner Page", "A page out of Chuck's planner. Your number's down for Sunday, and so is "
+                                   "charcoal.",
              "page", False, False, True),
-    "pencil": ("Chuck's Pencil", "Stolen mid-headcount. Chewed at both ends. Archimoodes has been eyeing it: you can't "
-               "write anything down in mud.", "pencil", False, False, False),
-    "rock": ("Rock", "A good throwing rock. [Q] to throw. Makes noise where it lands.", "rock", True, True, True),
-    "pliers": ("Pliers", "Snipped your bell off. Insulated handles, so they're also good for grabbing things that "
-               "would very much like to electrocute you.", "pliers", False, False, False),
-    "cowbell": ("Your Old Cowbell", "[Q] to throw it: anyone listening goes to look where it lands. Pick it up again "
-                "after.", "cowbell", False, True, True),
-    "radio": ("Chuck's Radio", "Plays one station: Country Songs About Trucks. [Q] sets it down playing. Chuck can't "
-              "leave it alone: he'll come and turn it off. Pick it up again after.", "radio", False, False, True),
-    "glasses": ("Spare Reading Glasses", "Chuck's backup glasses. +2.5. Somebody nerdy would love these.", "glasses",
+    "pencil": ("Chuck's Pencil", "Chuck's, chewed at both ends. He can't keep count without it, and Archimoodes "
+                                 "wants it for the plan.", "pencil", False, False, False),
+    "rock": ("Rock", "[Q] throws it, and it makes a noise where it lands.", "rock", True, True, True),
+    "pliers": ("Pliers", "They got your bell off. The handles are rubber, so you can get hold of a live wire with "
+                         "them.", "pliers", False, False, False),
+    "cowbell": ("Your Old Cowbell", "[Q] throws it, and anyone who hears it goes to look where it landed. You can "
+                                    "pick it up again.", "cowbell", False, True, True),
+    "radio": ("Chuck's Radio", "It only gets one station, and it's country songs about trucks. [Q] puts it down "
+                               "playing, and Chuck comes over to switch it off. You can pick it up again after.", "radio", False, False, True),
+    "glasses": ("Spare Reading Glasses", "Chuck's spare pair, +2.5. Moothagoras has been squinting at things for "
+                                         "years.", "glasses",
                 False, False, True),
-    "bucket": ("Rusty Bucket", "A rusty bucket. Moogenes wants a home nobody can sell him. He isn't fussy about the size.",
+    "bucket": ("Rusty Bucket", "Rusty, with a handle. Moogenes is looking for a home nobody can sell, and he "
+                               "isn't fussy about the size.",
                "bucket", False, False, True),
-    "boot": ("Chuck's Rubber Boot", "Size 13. Rubber doesn't conduct electricity. Also: [Q] to throw it. It lands "
-             "like a dead goose.", "boot", False, True, True),
-    "rubber_chicken": ("Rubber Chicken", "Non-conductive. Deeply squeaky. [Q] to throw.", "rubber_chicken", False,
+    "boot": ("Chuck's Rubber Boot", "Size 13, and rubber, so it won't carry a current. [Q] throws it.", "boot", False, True, True),
+    "rubber_chicken": ("Rubber Chicken", "It squeaks, and rubber won't carry a current. [Q] throws it.", "rubber_chicken", False,
                        True, True),
-    "tractor_key": ("Tractor Key", "The key to the JOHN STEER. Keychain says 'WORLD'S OKAYEST FARMER'. Works from "
-                    "the journal: climb on the tractor and it's in.", "tractor_key", False, False, False),
-    "jerrycan": ("Jerry Can (Diesel)", "Full of diesel. The fumes make your eyes water.", "jerrycan", False, False,
+    "tractor_key": ("Tractor Key", "The key to the JOHN STEER, on a 'World's Okayest Farmer' key ring. You needn't "
+                                   "hold it: just climb onto the tractor.", "tractor_key", False, False, False),
+    "jerrycan": ("Jerry Can (Diesel)", "Full of diesel. It goes in the tractor.", "jerrycan", False, False,
                  True),
-    "egg": ("Egg", "Fresh. Throwable. Splattery. [Q] to throw.", "egg", True, True, True),
-    "sparkplug": ("Spark Plug", "The tractor's missing spark plug. It was soaking in vinegar next to Chuck's teeth.",
+    "egg": ("Egg", "One of the hens'. [Q] throws it.", "egg", True, True, True),
+    "sparkplug": ("Spark Plug", "For the tractor. It was soaking in vinegar in Chuck's kitchen, next to his teeth.",
                   "sparkplug", False, False, True),
-    "house_key": ("Spare House Key", "Found inside a garden gnome, as all keys eventually are. Opens the front door.",
+    "house_key": ("Spare House Key", "It was inside Gary, who was a garden gnome. It opens the front door.",
                   "house_key", False, False, False),
-    "score": ("Archimoodes' Plan", "The plan, in Archimoodes' neat pencil on the back of Chuck's planner page: fence, "
-              "signal, tractor, gate, road. A small circle in the margin, trapped between two fractions. [Q] to read "
-              "it out: the herd starts arguing about whether to bother, loudly, and Chuck stomps over to the "
-              "pasture to shut them up.", "score", False, False, True),
-    "photo": ("Photo of Big Ajax", "'Me & Big Ajax, Best in Show 2009.' Heifercleitus should have this.", "photo", False,
+    "score": ("Archimoodes' Plan", "The plan, in pencil on the back of Chuck's planner page: fence, signal, "
+                                   "tractor, gate, road. There's a small circle in the margin. [Q] reads it out to "
+                                   "the herd, and they argue about it so loudly that Chuck comes over to shut them "
+                                   "up.", "score", False, False, True),
+    "photo": ("Photo of Big Ajax", "'Me & Big Ajax, Best in Show 2009.' Heifercleitus would like to have it.", "photo", False,
               False, True),
-    "horseshoe": ("Big Ajax's Lucky Horseshoe", "If Chuck catches you, maybe he trips on it instead. Once.",
+    "horseshoe": ("Big Ajax's Lucky Horseshoe", "If Chuck catches you he trips over it, and you get away. It "
+                                                "works once.",
                   "horseshoe", False, False, False),
-    "moustache": ("Fake Moustache", "Wear it with a straw hat and Chuck sees Dale. [Q] to put it on. Don't gallop. "
-                  "Dale doesn't gallop. Dale hasn't hurried since 1994.", "moustache", False, False, True),
-    "hat": ("Chuck's Spare Straw Hat", "From the wardrobe. Wear with a moustache to become 'Dale'.", "hat", False,
+    "moustache": ("Fake Moustache", "[Q] puts it on. With a straw hat as well, Chuck takes you for Dale, as long "
+                                    "as you don't gallop.", "moustache", False, False, True),
+    "hat": ("Chuck's Spare Straw Hat", "Out of his wardrobe. With a moustache as well, Chuck takes you for Dale.", "hat", False,
             False, False),
-    "coffee": ("Suspiciously Strong Coffee", "Gallop twice as long today. Your heart is doing something new.",
+    "coffee": ("Suspiciously Strong Coffee", "You can gallop twice as long today.",
                "coffee", False, False, False),
-    "tincan": ("Mysterious Tin Can", "Nothing in it. Rattles anyway. [Q] to throw: the loudest thing on the farm. "
-               "Epicowrus was right. No refunds.", "tincan", False, True, True),
-    "shoes": ("Chuck's Bowling Shoes", "Red and blue, and damp inside. [Q] to throw them somewhere Chuck will go "
-              "looking.", "shoes", False, True, True),
-    "cabinet_key": ("Gun Cabinet Key", "Small and brass. Opens Chuck's gun cabinet: just walk up to it.",
+    "tincan": ("Mysterious Tin Can", "There's nothing in it, and it rattles anyway. [Q] throws it, and nothing "
+                                     "else on the farm is as loud.", "tincan", False, True, True),
+    "shoes": ("Chuck's Bowling Shoes", "Red and blue, and damp inside. [Q] throws them, and Chuck goes after them.", "shoes", False, True, True),
+    "cabinet_key": ("Gun Cabinet Key", "A small brass one. It opens the gun cabinet in Chuck's office.",
                     "cabinet_key", False, False, False),
-    "shotgun": ("Shotgun ('Ol' Bessie')", "Ol' Bessie. [Q] fires, if you've found her any shells. You carry her "
-                "very carefully.", "shotgun", False, False, True),
-    "shells": ("Shotgun Shells", "Shells for Ol' Bessie. Chuck hid them from himself. [Q] with Bessie fires one.",
+    "shotgun": ("Shotgun ('Ol' Bessie')", "Chuck's. [Q] fires it, if you've found any shells.", "shotgun", False, False, True),
+    "shells": ("Shotgun Shells", "For Ol' Bessie, one a shot. Chuck hid them from himself.",
                "shells", True, False, False),
-    "plank": ("Plank", "A long plank. Three of these could bridge a cattle grid.", "plank", True, False, True),
+    "plank": ("Plank", "It's long enough to go across the cattle grid. Three of them would do it.", "plank", True, False, True),
     "chimes": ("Wind Chimes", "Seashells on strings.", "chimes", False, False, True),
-    "bottle": ("Glass Bottle", "Empty. Chuck's. [Q] to throw: it smashes, and Chuck has to sweep up every bit.",
+    "bottle": ("Glass Bottle", "[Q] throws it. It smashes, and Chuck stops to sweep up every bit.",
                "bottle", False, True, True),
 }
 

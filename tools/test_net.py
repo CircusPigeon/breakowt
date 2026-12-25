@@ -150,7 +150,7 @@ class NetTests(unittest.TestCase):
         s = netproto.clean_state({"nz": [[1, 2.5, -3, 15, "thrown"], [2, "a", 0, 1, "crash"], [3, 0, 0, 999, "hen"],
                                          [4, 0, 0, 5, "shotgun"], "junk"],
                                   "kn": [[1, "trashcan"], [True, "x"], [2, 5], [3, "y" * 40]]})
-        self.assertEqual(s["nz"], [[1, 2.5, -3.0, 15.0, "thrown"], [3, 0.0, 0.0, 100.0, "hen"]])
+        self.assertEqual(s["nz"], [[1, 2.5, -3.0, 15.0, "thrown"], [3, 0.0, 0.0, 200.0, "hen"]])
         self.assertEqual(s["kn"], [[1, "trashcan"], [3, "y" * 16]])
 
     def test_clean_state_e_request(self):

@@ -43,7 +43,7 @@ class TextTest(unittest.TestCase):
         for f in (ROOT / "breakowt").glob("*.py"):
             if f.name != "texgen.py":           # (signs are painted by PIL, in fonts of their own)
                 used |= {c for c in f.read_text(encoding="utf-8") if ord(c) > 126}
-        self.assertIn("\u00b7", used)
+        self.assertNotIn("\u00b7", used)        # (Ethan: "I dont like the circle title breaks")
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(assets, "FONT_DIR", Path(tmp)):
             fonts = {role: DynamicTextFont(Filename.fromOsSpecific(str(Path(tmp) / f)), 0)
                      for role, f in assets.setup_fonts().items()}

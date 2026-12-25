@@ -1341,7 +1341,7 @@ class UI:
         txt(r, prompt, -0.3, 0.07, 1.2, CREAM, origin=(-0.5, 0))
         Entity(parent=r, model="quad", color=C(1, 1, 1, 1), scale=(0.6, 0.06), y=0.0, z=-0.005)
         t = txt(r, "", -0.29, 0.0, 1.3, C(0.05, 0.05, 0.05, 1), origin=(-0.5, 0), font=self.fonts.get("body"))
-        msg = txt(r, "(You type with your nose. Slowly. Carefully.)", 0, -0.1, 0.9, CREAM, origin=(0, 0))
+        msg = txt(r, "(You type with your nose.)", 0, -0.1, 0.9, CREAM, origin=(0, 0))
         txt(r, "Enter to log in   Esc to give up", 0, -0.22, 0.85, DIM, origin=(0, 0))
         self._modal_state = {"text": "", "t": t, "msg": msg, "result": None}
 

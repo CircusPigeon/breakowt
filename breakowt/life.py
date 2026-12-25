@@ -455,9 +455,9 @@ class Life:
         self.sc_spin = 1.0
         self.sc_from = self.scarecrow.rotation_y % 360 if self.scarecrow is not None else 0.0
         g.event("scarecrow")
-        g.examine(random.choice(["Cardboard Chuck spins like a weathervane. Deeply satisfying.",
+        g.examine(random.choice(["Cardboard Chuck spins right round on his post.",
                                  "You headbutt Cardboard Chuck. He takes it better than the real one would.",
-                                 "Cardboard Chuck wobbles, and comes back. He always comes back."]))
+                                 "Cardboard Chuck leans right over, and swings back up again."]))
 
     # ------------------------------------------------------------------
     def ring(self, pos, size=1.0):

@@ -53,11 +53,11 @@ CAUGHT_LINES = [
     "Where d'you think you're goin'? There's nothin' out there for a cow but traffic and vegans.",
 ]
 CAUGHT_AFTER = [
-    "Chuck marched you back to the pasture. He's added 'fix fence' to his to-do list. Again.",
-    "Chuck escorted you home with a long lecture about 'boundaries'. You understood every word. He didn't.",
-    "Back in the pasture. Chuck is counting fence posts, suspiciously.",
-    "Chuck returned you to the pasture and gave you a little pat on the rump. Then he squeezed it. Thoughtfully.",
-    "Chuck walked you back, explaining the difference between chuck and brisket. He didn't see the irony.",
+    "Chuck marched you back to the pasture, and put 'fix fence' on his list again.",
+    "Chuck walked you home and lectured you about boundaries the whole way.",
+    "You're back in the pasture, and Chuck's out there counting the fence posts.",
+    "Chuck put you back in the pasture and gave your rump a pat. Then he gave it a squeeze.",
+    "Chuck walked you back and explained the difference between chuck and brisket.",
 ]
 
 
@@ -692,7 +692,7 @@ class Game(Entity):
     def take_rock(self):
         cap = 6 if self.flags.get("rock_pouch") else 3
         if self.inv.count("rock") >= cap:
-            self.examine(f"You can only carry {cap} rocks in your mouth. It's a big mouth, but still.")
+            self.examine(f"You can only carry {cap} rocks in your mouth.")
             return
         self.inv.add("rock", 1, silent=True)
         self.inv.select_key("rock")
@@ -792,9 +792,9 @@ class Game(Entity):
             return
         if self.farmer.boss is None:
             self.examine(random.choice([
-                "You line Ol' Bessie up, then think about it. A gunshot now brings Chuck running, and the plan "
-                "says Sunday. You lower her.",
-                "Not yet. One shot and the farm becomes a crime scene before it becomes an exit.",
+                "You line Ol' Bessie up, and think about it. A shot now would bring Chuck running, and the plan's "
+                "for Sunday. You put her down.",
+                "Not yet. He'd hear it from anywhere on the farm, and the plan's for Sunday.",
             ]))
             return
         shells = self.inv.count("shells")

@@ -141,18 +141,34 @@ NO_UPNP = ("127.0.0.1", 9)      # nothing answers there: the UPnP search finds n
 
 class JoinCodeTests(unittest.TestCase):
     def test_round_trip(self):
-        for ip, port in (("203.0.113.7", 47474), ("192.168.1.20", 47474), ("10.0.0.5", 50000), ("1.2.3.4", 1)):
-            code = netfind.make_code(ip, port)
-            self.assertRegex(code, r"^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$")
-            self.assertEqual(netfind.read_code(code), (ip, port))
-            self.assertEqual(netfind.read_code(code.lower().replace("-", " ")), (ip, port))
+        far, near, long = r"^[0-9A-Z]{3}-[0-9A-Z]{4}$", r"^[0-9A-Z]{4}$", r"^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$"
+        for ip, port, is_near, looks in (
+                ("203.0.113.7", 47474, False, far), ("192.168.1.20", 47474, False, far), ("255.255.255.255", 47474, False, far),
+                ("0.0.0.1", 47474, False, far), ("192.168.1.20", 47474, True, near), ("10.0.255.1", 47474, True, near),
+                ("10.0.0.5", 50000, True, long), ("1.2.3.4", 1, False, long)):
+            code = netfind.make_code(ip, port, near=is_near)
+            self.assertRegex(code, looks)
+            for typed in (code, code.lower().replace("-", " "), code.replace("-", "")):
+                self.assertTrue(netfind.looks_like_code(typed), typed)
+                self.assertEqual(netfind.read_code(typed), (ip, port))
+
+    def test_same_wifi_on_some_other_network(self):
+        """Four letters can't hold all of a 172.20 address: the start of it's taken from the one who's joining."""
+        code = netfind.make_code("172.20.10.2", 47474, near=True)
+        self.assertRegex(code, r"^[0-9A-Z]{4}$")
+        self.assertEqual(netfind.read_code(code, mine="172.20.10.5"), ("172.20.10.2", 47474))
+
+    def test_codes_dont_all_start_the_same(self):
+        for near in (True, False):
+            starts = {netfind.make_code(f"192.168.1.{n}", 47474, near=near)[:2] for n in range(2, 60)}
+            self.assertGreater(len(starts), 30)
 
     def test_misread_letters(self):
         code = netfind.make_code("203.0.113.7", 47474)
         self.assertEqual(netfind.read_code(code.replace("1", "I").replace("0", "O")), ("203.0.113.7", 47474))
 
     def test_a_typo_is_caught(self):
-        code = netfind.make_code("203.0.113.7", 47474).replace("-", "")
+        code = netfind.make_code("203.0.113.7", 50000).replace("-", "")
         caught = 0
         for i in range(12):
             for ch in "0123456789ABCDEFGHJKMNPQRSTVWXYZ":
@@ -160,7 +176,15 @@ class JoinCodeTests(unittest.TestCase):
                     continue
                 bad = code[:i] + ch + code[i + 1:]
                 caught += netfind.read_code(bad) is None
-        self.assertEqual(caught, 12 * 31)          # every single wrong letter is caught
+        self.assertEqual(caught, 12 * 31)          # every single wrong letter is caught in the long kind
+
+    def test_most_typos_are_caught_in_a_short_code(self):
+        for near, least in ((True, 0.7), (False, 0.8)):
+            good = netfind.make_code("192.168.1.20", 47474, near=near).replace("-", "")
+            tried = [good[:i] + ch + good[i + 1:] for i in range(len(good)) for ch in netfind.ALPHABET if ch != good[i]]
+            read = [netfind.read_code(t) for t in tried]
+            self.assertNotIn(("192.168.1.20", 47474), read)         # (and none of them passes for the right one)
+            self.assertGreater(sum(r is None for r in read) / len(read), least)
 
     def test_addresses_still_work(self):
         self.assertFalse(netfind.looks_like_code("192.168.1.20"))
