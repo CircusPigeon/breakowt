@@ -291,7 +291,7 @@ def main():
         run(1.0)
         check(bool(st()["shut"]), "L1 Chuck shut the pasture gate")
         catch(1 - c.my_id(), lv, "other cow caught behind the shut gate")
-        check(c.gs.get("sg") == 1 and any("shut the pasture gate" in t for t, d in steps() if not d),
+        check(c.gs.get("sg") == 1 and any(t.startswith("Open the pasture gate again") for t, d in steps() if not d),
               "L1 the shut gate shows as the step again")
         rings(lv, "gate_again", ["Lean on the gate"])
         g.input("x")
@@ -467,7 +467,7 @@ def main():
         check(len(st()["order"]) >= coop.L2_NEED, "L2 three steps laid")
         run(0.6)
         check(any(d for t, d in steps() if t.startswith("Carry the bales")), "L2 the carry step is ticked")
-        check(any(t.startswith("Everyone up the bales") for t, d in steps()), "L2 the climb step shows")
+        check(any(t.startswith("Get everyone over the broken fence") for t, d in steps()), "L2 the climb step shows")
         rings(lv, "steps", ["Up and over"])
         # both cows climb over, with the keys: the one who's up there first (she's in the other one's way)
         g.input("x")

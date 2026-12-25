@@ -262,8 +262,8 @@ class TruckLevel(OwnLevel):
                  ("Be the truck, just inside the main gate: on the drive, side by side with a lantern each. Keep still, and moo "
                   "together for the horn", st["early"] > 0 or gate),
                  ("Keep the lights up and don't move: not till Chuck's opened the gate", gate),
-                 (f"Everyone out through the main gate ({outn}/{n})", False)]
-        ob = c._objective("out the main gate before the truck", steps,
+                 (f"Get everyone out through the main gate ({outn}/{n})", False)]
+        ob = c._objective("Get out the main gate before the truck comes", steps,
                           info=[f"{tr // 60}:{tr % 60:02d} till the truck comes"])
         return ob, gate and outn == n
 

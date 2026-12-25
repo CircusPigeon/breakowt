@@ -47,7 +47,7 @@ shit like what Ive told you today." So every place, prop and story scene was pho
   particular, with a joke now and then; the characters have the jokes. **Keep to that.** No middle dots between words either ("circle title breaks").
 - **Co-op's list**: he found the slim one too bare, the old one too busy, and then the one with the whole plan in it "too much text ... move some of it to when you
   press tab"; and then "story and coop should have similar corner text amount". So the corner (`ui.in_short`) is the story's: a name, a line under it (the level's
-  goal, which says where), and what's to do now, one short line each, with nothing that's done. The compass is up in the story too. The plan, what's done, and exactly
+  goal, which says where, as a **whole sentence**: "Level 1: Get out through the south fence"), and what's to do now, one short line each, with nothing that's done. The compass is up in the story too. The plan, what's done, and exactly
   where and how are on Tab's page (`ui.checklist`). The corner stops at a step's first colon, so **what's before it has to fit on one line** (stepcheck looks). The messages on the right that only read out the next step are gone. **Keep the corner short.**
 - **The yellow marker** (`marker.py`) is drawn on the screen, so it can't go into a wall and is one size from anywhere. It goes to the way in (a building's door),
   not to the thing inside, and it's in the story as well. No arrows at the screen's edge: he found those confusing before. A dot on the compass instead.

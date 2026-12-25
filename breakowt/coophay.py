@@ -349,9 +349,9 @@ class HayRun(OwnLevel):
                  ("Drive up to the main gate, north: in and out of the milk churns, and lie flat (C) when Chuck looks round",
                   bool(north)),
                  ("Go through the main gate at a run: the chain won't give for less. Heads down for the sign", bool(st["gate"])),
-                 (f"Everyone out through the main gate ({outn}/{n})", False)]
+                 (f"Get everyone out through the main gate ({outn}/{n})", False)]
         info = [f"Things hit: {st['nhit']}"] if st["nhit"] else []
-        return c._objective("out the main gate, by tractor", steps, info=info), bool(st["gate"]) and outn == n
+        return c._objective("Drive the tractor out the main gate", steps, info=info), bool(st["gate"]) and outn == n
 
     @staticmethod
     def _pitch_off(st, i, sign=0):

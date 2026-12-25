@@ -4188,7 +4188,7 @@ class Coop:
                   "open and the other goes in", bool(got)),
                  (f"Cut the south fence at the red ribbon ({int(st['cut'])}/{int(L1_CUT_SECS)}s): one of you stands on "
                   "the breaker in the middle of the yard while the other cuts", bool(st["cut_done"])),
-                 (f"Everyone out through the hole ({out}/{n})", False)]
+                 (f"Get everyone out through the hole ({out}/{n})", False)]
         notes, stage = {}, None
         if got and not st["cut_done"]:
             notes[3] = ["The power's off. Stay on the breaker" if not st["live"] else "The power's on"]
@@ -4201,7 +4201,7 @@ class Coop:
             steps.insert(2, ("Open the pasture gate again: Chuck's shut it. Lean on it, and one cow's enough now", False))
             notes = {k + 1 if k >= 2 else k: v for k, v in notes.items()}
             stage = 1
-        ob = self._objective("out through the south fence", steps, notes, stage=stage)
+        ob = self._objective("Get out through the south fence", steps, notes, stage=stage)
         return ob, bool(st["cut_done"]) and out == n
 
     def _level2(self, dt, players, n, need):
@@ -4287,12 +4287,12 @@ class Coop:
                  (f"Carry the bales to the broken fence, east ({laid}/{L2_NEED}): straight on past the silo. " +
                   ("The last one goes on top, so one of you gets up there and the other hands it to her" if laid == L2_NEED - 1 and need > 1
                    else "Chuck takes away any he finds lying about"), laid >= L2_NEED),
-                 (f"Everyone over the broken fence ({out}/{n}): up the bales", False)]
+                 (f"Get everyone over the broken fence ({out}/{n}): up the bales", False)]
         notes = {}
         if st["lost"] and laid < L2_NEED:          # (once the steps are built, the warning is old news)
             notes[3] = ["Chuck's taken one. If he gets another you'll have to start again"]
         stage = 3 if (about and laid < L2_NEED and st["lift"]) else None
-        ob = self._objective("over the broken fence, east past the silo", steps, notes, stage=stage,
+        ob = self._objective("Get over the broken fence, east past the silo", steps, notes, stage=stage,
                              also={3} if usable or laid else set())
         if st["lost"] > len(L2_BALES) - L2_NEED and play:
             self.retry_note = "Chuck tidied away two bales. Back to the start of the level."
@@ -4301,7 +4301,8 @@ class Coop:
         return ob, laid >= L2_NEED and out == n
 
     def _objective(self, goal, steps, notes=None, stage=None, also=(), info=()):
-        """The objective list: the level's goal as a header, then its steps in order. A step shows once it's the
+        """The objective list: the level's goal as a header (a whole sentence: it's under the level's name, "Level 1: Get out
+        through the south fence"), then its steps in order. A step shows once it's the
         one you're on (ticked off once done, and kept), plus any in also that can be done alongside it: all of it on Tab's
         page, the end of it in the corner of the screen (ui.in_short). st["stage"] is the step you're on: H's rings and
         Moocrates' line follow it."""
@@ -4560,8 +4561,8 @@ class Coop:
                  ("Put the yard light out, at the fuse box: it's on the farmhouse's west wall, up in the northeast. Hold it down, "
                   "and he'll hear it go", not st["flood"]),
                  (lever, gate_ok),
-                 (f"Everyone out through the main gate ({outn}/{n})", False)]
-        ob = self._objective("out the main gate, north", steps, also={2, 3} if out_of_pen else set(),
+                 (f"Get everyone out through the main gate ({outn}/{n})", False)]
+        ob = self._objective("Get out the main gate, up north", steps, also={2, 3} if out_of_pen else set(),
                              info=[f"{math.ceil(st['open_t'])} seconds till the gate shuts"] if st["gate"] else ())
         return ob, bool(st["laid"]) and outn == n
 

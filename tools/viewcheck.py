@@ -60,7 +60,7 @@ def main():
     steps(5)
     full = shown()
     check(ui.day_text.enabled and ui.day_text.text == "The Truck" and ui.day_sub.text ==
-          "Level 6: out the main gate before the truck", f"as it starts: the name and the goal ({ui.day_sub.text})")
+          "Level 6: Get out the main gate before the truck comes", f"as it starts: the name and the goal ({ui.day_sub.text})")
 
     def tidy(what):
         """What's to do now, a line each: one font, one edge, one colour, as much as the story has there (the plan's on
