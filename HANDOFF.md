@@ -72,6 +72,11 @@ the main co-op mode if it's any good. The six levels stay as they are. **COOP.md
   COOP.md has ways round it.") What the game says is for a player: what to do, never a file, a port or a router. `tools/test_plain_words.py` reads every line
   the game can show. Two others went ("the co-op port is already in use", "folder access"), and the commit after the version in the title screen's corner
   is only there when it's run from the source.
+- **"And you got rid of AI-isms right? Like "other cows can move, and so can chuck" is weird"**: every line outside the conversations was read again, and
+  about ninety were rewritten. What had gone wrong: prompts and notes written like riddles ("Bar up, bolt back: the doors are giving...", "Gate hook up. It
+  drops when you step off"), and descriptions with a flourish on the end ("It isn't deep. It doesn't need to be."). **A prompt says what's happening or what
+  to do, in a sentence you'd say out loud; the jokes are the cows' and Chuck's.** `test_plain_words.py` has the worst of the patterns, but it can't read: you
+  have to.
 - **Notes never showed on the title screen**: a wrong join code did nothing you could see, and nor did the host leaving; they turned up in the next game
   instead. `ui.show_hud` leaves the notes on there now (uicheck's `title_notes_check`).
 - Not tried: playing it with somebody. It's only had bots and one person's two cows.

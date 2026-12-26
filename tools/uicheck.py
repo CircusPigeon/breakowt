@@ -244,7 +244,7 @@ def waiting_check(app, g, steps):
             check(ui.modal is not None and not middle(), f"co-op {role}, waiting: the {what} has the middle of the screen to itself")
             layout_check(f"co-op {role}, waiting: the {what}", [ui.modal_root] + middle())
             if key == "escape":
-                rows = [t for t in texts_under(ui.modal_root) if t.text.startswith("The others can still")]
+                rows = [t for t in texts_under(ui.modal_root) if t.text.startswith("Co-op doesn't pause")]
                 bx = ui_box(rows[0]) if rows else (1, 0, 1, 0)
                 check(abs(bx[0] + bx[2]) < 0.01, f"co-op {role}, waiting: the menu's second line is in the middle too ({bx})")
             harness.shot(app, f"waiting_{role}_{key}")
@@ -603,8 +603,7 @@ def main():
             ui.bark_t = 0.01
             steps(20)
             say, tell = lambda: ui.bark_line(line), lambda: ui.toast(  # noqa: E731
-                "Epicowrus sells his things from his hay bale hideout, as in the story. Golden Clovers lie about the farm: "
-                "walk into one to pick it up.", icon="clover")
+                "Epicowrus has a shop in his hay bales. It takes Golden Clovers: walk into one to pick it up.", icon="clover")
             for f in ((say, tell) if first == "the line" else (tell, say)):
                 f()
                 steps(2)

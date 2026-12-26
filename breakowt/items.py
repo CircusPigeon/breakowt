@@ -17,8 +17,7 @@ def the(name):
 # sets it down, puts it on. Keys and the like work by themselves (walk up to the lock); "holdable" only decides
 # whether a new one goes straight into your mouth when you pick it up.
 ITEMS = {
-    "page": ("Soggy Planner Page", "A page out of Chuck's planner. Your number's down for Sunday, and so is "
-                                   "charcoal.",
+    "page": ("Soggy Planner Page", "A page out of Chuck's planner. Sunday says #47, and 'buy charcoal'.",
              "page", False, False, True),
     "pencil": ("Chuck's Pencil", "Chuck's, chewed at both ends. He can't keep count without it, and Archimoodes "
                                  "wants it for the plan.", "pencil", False, False, False),
@@ -62,8 +61,8 @@ ITEMS = {
             False, False),
     "coffee": ("Suspiciously Strong Coffee", "You can gallop twice as long today.",
                "coffee", False, False, False),
-    "tincan": ("Mysterious Tin Can", "There's nothing in it, and it rattles anyway. [Q] throws it, and nothing "
-                                     "else on the farm is as loud.", "tincan", False, True, True),
+    "tincan": ("Mysterious Tin Can", "It's empty, but it still rattles. [Q] throws it, and nothing else you "
+                                     "can throw is as loud.", "tincan", False, True, True),
     "shoes": ("Chuck's Bowling Shoes", "Red and blue, and damp inside. [Q] throws them, and Chuck goes after them.", "shoes", False, True, True),
     "cabinet_key": ("Gun Cabinet Key", "A small brass one. It opens the gun cabinet in Chuck's office.",
                     "cabinet_key", False, False, False),

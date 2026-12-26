@@ -130,7 +130,7 @@ def main():
     check(not c.gs.get("dr") and "The shed door swung shut." in toasts, f"stepping off the button: {toasts}")
     shot("cue_L1_shed_button_off")
     t = stand(c, coop.L1_BREAKER[0], coop.L1_BREAKER[1] + 1.4)
-    check("power" in t.lower(), f"breaker: {t!r}")
+    check("fence is off" in t.lower(), f"breaker: {t!r}")
     shot("cue_L1_breaker")
     toasts.clear()
     g.player.teleport(coop.L1_BREAKER[0] + 3.0, 0.0, coop.L1_BREAKER[1] + 4.0, 0.0)
@@ -141,7 +141,7 @@ def main():
     run(1.5)
     check(not toasts, f"walking about elsewhere says nothing ({toasts})")
     t = stand(c, *coop.L1_CUT)
-    check("live" in t.lower() or "cutting" in t.lower(), f"the cut: {t!r}")
+    check("still on" in t.lower() or "cutting" in t.lower(), f"the cut: {t!r}")
     shot("cue_L1_cut")
 
     # ---- the hay by the shed button: out of sight from his shed round, and he doesn't notice her in 2 minutes
@@ -202,16 +202,16 @@ def main():
     # ---- level 2
     c = start(1)
     t = stand(c, *coop.L2_PUSH)
-    check("both" in t, f"trough, alone: {t!r}")
+    check("both" in t.lower(), f"trough, alone: {t!r}")
     shot("cue_L2_trough")
     t = stand(c, *coop.L2_BRACE)
-    check("brace" in t.lower(), f"brace: {t!r}")
+    check("climb up to the loft" in t, f"brace: {t!r}")
     shot("cue_L2_brace")
 
     # ---- level 3
     c = start(2)
     t = stand(c, *coop.L3_BOOST)
-    check("bracing" in t.lower(), f"the leg-up spot by the water butt: {t!r}")
+    check("climb over the fence" in t, f"the leg-up spot by the water butt: {t!r}")
     shot("cue_L3_boost")
     t = stand(c, *coop.L3_FUSE)
     check("fuse" in t.lower(), f"fuse box: {t!r}")

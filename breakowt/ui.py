@@ -1652,7 +1652,7 @@ class UI:
             y = top - i * self.MOODAL_ROW
             got = md.unlocked(mid)
             if hidden and not got:
-                name, desc = "???", "A secret. Moo at things. Look at things. Live a little."
+                name, desc = "???", "This one's a secret."
             Entity(parent=r, model=Quad(radius=0.2), scale=0.022, position=(x + 0.012, y - 0.013),
                    color=BRASS if got else C(0.3, 0.28, 0.25, 1))
             txt(r, name, x + 0.035, y, 0.95, CREAM if got else DIM, origin=(-0.5, 0.5))
@@ -1781,7 +1781,7 @@ class UI:
             cycle("Camera shake & lunge", 0.046, g.player, "camera_shake", levels, names)
             cycle("Wider view while sprinting", -0.027, g.player, "sprint_fov", [False, True], ["Off", "On"])
             cycle("Reading text size", -0.1, self, "reading_scale", [1.0, 1.15, 1.3], ["100%", "115%", "130%"])
-            body = wrap_to("Text size applies to dialogue, documents, mail and the journal. Long text has pages.",
+            body = wrap_to("Changes the size of the words in conversations, documents, mail and the journal.",
                            w - 0.1, 0.9)
             txt(r, body, left, -0.17, 0.9, DIM)
         bb = Button(parent=r, z=-0.02, text="Back", position=(0, -0.382), scale=(0.3, 0.05),

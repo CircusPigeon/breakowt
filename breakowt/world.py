@@ -144,7 +144,7 @@ DEFAULT_TEXT = {
     "doghouse": ["A tiny doghouse with BISCUIT painted over the door. The food bowl's been empty a long time."],
     "main_gate": ["The main gate, with a chain and a padlock on it. The road starts on the other side."],
     "cattle_grid": ["A cattle grid: metal bars over a pit. A hoof goes straight through.",
-                    "It isn't deep. It doesn't need to be."],
+                    "It isn't deep, but you'd never get your leg back out."],
     "tv": ["The TV's on: 'BEEF TONIGHT with Cooking Carl'. You change the channel with your nose, and it's more "
            "beef."],
     "couch": ["There's a Chuck-shaped dent in the couch, and a TV dinner tray down the side of it."],
@@ -1693,8 +1693,8 @@ class World:
                 self.mb("white").box((cx_ + s * 0.205, 1.62 + k * 0.05, cz_ + 0.446), (0.2, 0.014, 0.01), color=(0.2, 0.21, 0.22, 1))
         self.mb("white").box((cx_ + 0.05, 1.05, cz_ + 0.47), (0.03, 0.2, 0.035), color=(0.72, 0.74, 0.76, 1))
         self.add_ia("cabinet", (cx_, 1.2, cz_ + 0.3), 0.5, "Tall cabinet", text_key=None).text = [
-            "A tall metal cabinet. Whatever Chuck keeps on top of it, he keeps it away from anything without thumbs. "
-            "Or without a step."]
+            "A tall metal cabinet. Chuck keeps something on top of it, where you can't "
+            "reach."]
         self.lamp("shed", (-8, 2.7, -22), radius=7, intensity=1.0, on=True, hang_to=3.0)
         self.spawns["shed_in"] = (-7.5, 0, -22, 90)
         self.spawns["shed_back"] = (-14.5, 0, -22.2, 90)
@@ -1765,8 +1765,8 @@ class World:
         self.loft_rail = Entity(model=rm.build(), texture=tex("wood"), shader=FARM_SHADER, position=(22, LOFT_Y, 4.1))
         self.colliders["loft_rail"] = self.phys.add_box(19.0, 25.0, 3.95, 4.25, LOFT_Y - 0.1, LOFT_Y + 1.2, sight=False)
         self.add_ia("loft_rail", (22, LOFT_Y + 0.6, 4.1), 1.2, "Railing", text_key=None).text = [
-            "This stretch of railing is held together with baling twine and optimism. It wobbles when you look at "
-            "it. Right below it is the tractor."]
+            "This bit of railing's rotten, and Chuck's tied it up with baling twine. The tractor's right "
+            "below it."]
         # ramp up the east side
         rx0, rx1, rz0, rz1 = 29.5, 33.4, -6.0, 4.0
         L = math.hypot(rz1 - rz0, LOFT_Y)
@@ -1830,7 +1830,7 @@ class World:
         self.doors["hen_door"] = Door(self, "hen_door", (x0 - 0.06, a), b - a, along="z", sign=1, height=1.03, thick=0.07,
                                       y0=HEN_SILL, texture="wood_dark", open_angle=-118, trim=-1)
         self.add_ia("hen_door", (x0 - 0.15, HEN_SILL + 0.55, (a + b) / 2), 0.6, "Hen house", text_key=None, reach=3.0).text = [
-            "The hens' front door. It's on a latch a hen could work. The hens have not been told."]
+            "The hens' front door. It's only on a latch, but the hens have never worked that out."]
         # what you see in there with it open: the floor's up level with the hatch, and it's all straw and two nests
         self.mb("hay").box(((x0 + x1) / 2, HEN_SILL / 2, (z0 + z1) / 2), (x1 - x0 - 0.2, HEN_SILL, z1 - z0 - 0.2), uv_density=0.7)
         for nx, nz in ((x0 + 1.9, a - 0.2), (x0 + 2.3, b + 0.3)):
@@ -3029,7 +3029,7 @@ class World:
         # the post between them, leaning out of the farm
         mb.box((x + 0.25, 0.75, zm + 0.3), (0.2, 1.5, 0.2), rot=(0, 0, -14), uv_density=1)
         self.add_ia("east_break", (x, 0.9, zm), 1.2, "Broken fence", text_key=None).text = [
-            "This bit of fence has given up. The top rail's snapped and the rest sags. Still too high to hop, though."]
+            "The top rail's snapped here, and the rest sags. It's still too high to hop, though."]
 
     def build_gate_and_boundary(self):
         fx0, fx1, fz0, fz1 = FARM
@@ -3273,8 +3273,8 @@ class World:
         # ...and once it's knocked in, it lies on the shed floor (shown by DayScripts.fallen_board)
         self.add_ia("shed_plank", (SHED[0] + 1.1, 0.2, -22.2), 0.9, "Fallen shed board", text_key=None,
                     enabled=False).text = [
-            "The board you knocked out of the back wall. Chuck hasn't been round the back since. Long, flat, and "
-            "nobody's using it."]
+            "The board you knocked out of the back wall. It's long and flat, and Chuck hasn't been round "
+            "the back since."]
         # barn doors
         bx0 = BARN[0]
 
@@ -3295,7 +3295,7 @@ class World:
         # ... and a white frame round it on the wall (Ethan: "the barn door should be more obvious")
         self.door_case("z", bx0 - 0.175, -0.4, 1.8, 0.0, 2.4)
         self.add_ia("barn_side", (bx0 - 0.2, 1.2, 0.7), 0.7, "Side door", text_key=None).text = [
-            "The barn's side door. It's unlatched. Chuck's security is, as usual, vibes-based."]
+            "The barn's side door. Chuck's never once locked it."]
         # house doors
         self.doors["front_door"] = Door(self, "front_door", (55.2, HOUSE[2]), 1.6, along="x", sign=1, height=2.3,
                                         y0=HOUSE_Y, texture="white", color=HOUSE_DOOR, open_angle=-100, trim="house")

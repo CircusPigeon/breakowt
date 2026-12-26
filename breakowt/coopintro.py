@@ -65,7 +65,7 @@ def _all_of_them(o, k, t):
 
 SHOTS = {
     "cutters": [
-        dict(say="Chuck never looks at the south fence. It's electric. He thinks that's the same as looking at it.",
+        dict(say="Chuck never checks the south fence. It's electric, so he thinks he doesn't have to.",
              cams=[((13.6, 1.75, -82.6), (10.0, 1.35, -74.0), (11.0, 1.6, -81.2), (9.0, 1.35, -74.0))], act=_past_the_ribbon),
         dict(say="He keeps wire cutters in the little tool shed.",
              cams=[((-0.2, 2.5, -27.6), (-4.6, 1.2, -21.6), (-0.9, 2.2, -26.4), (-4.6, 1.2, -21.8)),

@@ -54,7 +54,7 @@ ROUTE = [(-10.0, 24.0, 3.0, 90.0), (-10.0, 56.0), (12.0, 56.0, 3.0, 250.0), (14.
 WHEEL, UP, DOWN, CLUTCH = 1, 2, 3, 4        # what a cow can ask for
 
 HAY_LEVEL = dict(
-    key="tractor", name="The Hay Run", sub="The one at the wheel can't see. The one who can see can't steer",
+    key="tractor", name="The Hay Run", sub="The driver can't see, and the lookout can't steer",
     sky="overcast", spawn=(-31.0, -37.0, 90.0), friend=BY_OAK,
     plan="Chuck's piled hay on the tractor for Dale, so high you can't see who's driving. Get it out of the barn, up the drive "
          "and through the main gate, in the north. He'll think you're Dale.",
@@ -271,12 +271,12 @@ class HayRun(OwnLevel):
         north = t[1] > 66.0 or st["gate"]
         steps = [("Start the tractor, in the barn, northeast: across the yard. One of you takes the wheel and the other shoves from "
                   "behind till it catches", bool(st["on"])),
-                 ("Drive it out through the barn doors: they're straight ahead, and they'll give", bool(st["bdoor"])),
+                 ("Drive it out through the barn doors: they're straight ahead, and the tractor can push them open", bool(st["bdoor"])),
                  ("Get somebody up on the hay (E): whoever's driving can't see over it, so she stamps which way to go",
                   up or bool(north)),
                  ("Drive up to the main gate, north: in and out of the milk churns, and lie flat (C) when Chuck looks round",
                   bool(north)),
-                 ("Go through the main gate at a run: the chain won't give for less. Heads down for the sign", bool(st["gate"])),
+                 ("Drive through the main gate at full speed: the chain won't break otherwise. Lie flat for the sign", bool(st["gate"])),
                  (f"Get everyone out through the main gate ({outn}/{n})", False)]
         info = [f"Things hit: {st['nhit']}"] if st["nhit"] else []
         return c._objective("Drive the tractor out the main gate", steps, info=info), bool(st["gate"]) and outn == n
@@ -590,8 +590,8 @@ class HayRun(OwnLevel):
                     self._step_off((max(-3.4, min(3.4, p.x)), 85.2) if off[2] else tr.at(0.0, -5.0))
                     g.audio.play("bonk" if off[2] else "thump", vol=1.0)
                     p.shake = 0.8
-                    g.ui.toast("HAPPY ACRES, right between the eyes." if off[2] else
-                               "Off you came. Lie flat (C) before the next one.")
+                    g.ui.toast("HAPPY ACRES, right between the eyes. Lie flat (C) next time." if off[2] else
+                               "You got knocked off. Lie flat (C) for the next one.")
                 else:
                     self._step_off(tr.at(0.0, -5.0))
             else:
@@ -737,10 +737,10 @@ class HayRun(OwnLevel):
         v = (gs.get("tc") or [0, 0, 0, 0])[3]
         if self.role == "driver":
             if not on:
-                return "Rolling. Space lets the clutch out. Too soon, and it only coughs." if v > 0.2 else \
-                    "The battery's flat. She needs a shove from behind."
+                return "You're rolling. When it's going fast enough, let the clutch out (Space). Too early and it'll stall." if v > 0.2 else \
+                    "The battery's flat. Somebody has to push from behind."
             if gs.get("db") and all(r == -1 for r in rd):
-                return "All you can see is hay. Somebody has to get up on it and look for you."
+                return "You can't see over the hay. Somebody has to get up there and look for you."
             if self.down_there(gs):
                 return "She's lying flat. Neither of you can see a thing."
             return None
@@ -751,15 +751,15 @@ class HayRun(OwnLevel):
         if gs.get("gt"):
             z = self.g.player.z
             if z < GRID_Z and not self.tr.inside(self.g.player.x, z)[1] > -8.0:
-                return "You can't cross the grid on foot. Somebody'll have to back up for you."
+                return "You can't cross the grid on foot. Somebody has to back the tractor up for you."
             if z > OUT_Z and self._left_behind():
-                return "One of you's still in there, and she can't cross the grid. Go back for her."
+                return "Somebody's still in there, and she can't cross the grid on foot. Go back for her."
             return None
         if self._shoving(gs):
             if gs.get("wh", -1) == -1:
-                return "Nobody's at the wheel. One of you gets in first."
+                return "Nobody's driving. One of you has to get in first."
             if v < CLUTCH_V + 0.1:
-                return "Shoving. It's hardly moving." if v < 0.8 else "Shoving. It's rolling, but not fast enough yet."
+                return "It's hardly moving. Keep pushing." if v < 0.8 else "It's rolling, but it isn't fast enough yet. Keep pushing."
             return "That'll do it!" if self.c.solo else "That's fast enough! Give it a kick (Space), so she knows."
         return None
 
@@ -833,11 +833,11 @@ class HayRun(OwnLevel):
         cf = gs.get("cf") or [0, 0]
         if cf[0] > was["cf"][0]:
             g.audio.play("tractor_start", vol=0.6, pitch=0.6, pos=pos, rng=40)
-            g.ui.toast("It coughed and stopped. It wasn't going fast enough.")
+            g.ui.toast("It stalled. It wasn't going fast enough.")
         if cf[1] > was["cf"][1]:
             g.audio.play("thump", vol=1.0, pos=pos, rng=40)
             g.audio.play("door_creak", vol=0.6, pitch=0.6, pos=pos, rng=40)
-            g.ui.toast("Nose against the doors. Let it roll back, and let the clutch out sooner.")
+            g.ui.toast("You hit the doors before it started. Let it roll back, and let the clutch out sooner.")
         v = (gs.get("tc") or [0, 0, 0, 0])[3]
         self.eyed_t -= dt
         if not on and abs(v) > 0.1 and self.eyed_t <= 0:

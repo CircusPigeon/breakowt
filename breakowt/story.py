@@ -48,7 +48,7 @@ SHOP = [
     ("rock_pouch", "Rock Pouch", 2, "Carry six rocks instead of three. Yours to keep, every playthrough."),
     ("rubber_chicken", "Rubber Chicken", 3, "Squeaky, throwable, and it doesn't conduct electricity."),
     ("moustache", "Fake Moustache", 4, "Wear it with a straw hat and Chuck will think you're Dale. Walk, don't run."),
-    ("coffee", "Suspiciously Strong Coffee", 2, "Gallop twice as long for the rest of the day. Drink it here."),
+    ("coffee", "Suspiciously Strong Coffee", 2, "Gallop twice as long for the rest of the day."),
     ("tincan", "Mysterious Tin Can", 5, "No refunds."),
     ("shells", "Two Shotgun Shells", 6, "For a gun you don't have yet. Epicowrus doesn't ask what for."),
 ]
@@ -310,7 +310,7 @@ class Story(DayScripts):
                 self.setf("coffee")
                 self.setf("_coffee_day", day)
                 if not silent:
-                    g.ui.toast("You drink it on the spot. Gallop for longer today.", "coffee")
+                    g.ui.toast("You drink the coffee. You can gallop for longer today.", "coffee")
             self.flags.setdefault("_purchases", []).append(receipt["id"])
 
     def continue_game(self):
@@ -569,7 +569,7 @@ class Story(DayScripts):
             # starting over writes a new save over the one Resume loads, so ask first
             d, back = self._confirm
             had = DAYS[int(save.get("day", 1))]["name"] if save else ""
-            Text(f"This replaces your saved game ({had}). Resume won't go back to it.", parent=r,
+            Text(f"This will replace your saved game ({had}).", parent=r,
                  x=-A / 2 + 0.09, y=0.17, scale=1.0, color=CREAM, origin=(-0.5, 0))
             opts.append(("Start over" if d == 1 else f"Start on {DAYS[d]['name']}", lambda: self.new_game(d)))
             opts.append(("Back", lambda: self.open_title(back)))

@@ -522,7 +522,7 @@ class Line:
                 return "[E] Pull the cord!"
             x = self.riding[0] + self.kl - self.riding[1]
             if x < FENCE_X and x > FENCE_X - 3.4:
-                return "Legs up over the fence (C). You can't hold them there long."
+                return "Lift your legs over the fence (C). You can't hold them up for long."
             if not gs.get("kr"):
                 return "The line's stopped. You're hanging by your teeth."
             return None
@@ -539,7 +539,7 @@ class Line:
         if gs.get("ki"):
             return None
         if gs.get("kg"):
-            return "She's on the hook. Step off to stop her short of the press, and back on once it's gone in."
+            return "She's on the hook. Step off to stop her before the press, then back on when it's out of the way."
         return "The line runs while you stand on the pedal."
 
     def spots(self, gs):

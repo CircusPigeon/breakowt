@@ -34,7 +34,7 @@ class Mark:
         self.mark = ScreenMark(g, tint)
         self.seen = self.update(0.0) and self.mark.root.enabled
         if not self.seen and not mine:
-            g.ui.toast(f"{name}'s pointing at something. It's not in front of you: look for the dot on the compass.")
+            g.ui.toast(f"{name}'s pointing at something. Look for the dot on your compass.")
 
     def update(self, dt):
         self.t -= dt

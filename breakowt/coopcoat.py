@@ -459,13 +459,13 @@ class CoatLevel(OwnLevel):
         dressed = self._dressed(st) and len(st["pile"]) == n
         away = dressed and not in_house(players[st["pile"][0]]["x"], players[st["pile"][0]]["z"])
         opened = st["dale"] == 2
-        steps = [("Get Chuck's boots from his house, northeast: in by the back door, on the east side, and they're outside the "
+        steps = [("Get Chuck's boots from his house, northeast: go in by the back door, on the east side. They're outside the "
                   "bathroom. Walk while he sings, and stop when he stops", bool(st["boots"]) or opened),
                  ("Get his coat and hat off the high peg: it's by the front door. One of you gets on the other's back (E)",
                   bool(st["coat"]) or opened),
-                 ("Get everyone into the coat and out the front: the one underneath walks, and the one on top stamps which way",
+                 ("Get everyone into the coat and out the front: the one underneath walks, and the one on top stamps to show her which way",
                   away or opened),
-                 ("Go and see Dale at the main gate, north: west to the drive and then up it. Nobody's ever seen Chuck hurry", st["dale"] > 0),
+                 ("Go and see Dale at the main gate, north: walk west to the drive, then follow it up", st["dale"] > 0),
                  (f"Answer Dale's questions ({st['qi']}/{ASKED}): the answers are on the note in the coat. Only the top one can hear him, and only "
                   "the others can read", opened),
                  (f"Get everyone out through the main gate ({outn}/{n})", False)]
@@ -1049,15 +1049,15 @@ class CoatLevel(OwnLevel):
         top = i == len(pile) - 1
         if not self._dressed_now(gs):
             if top and self._near({"x": p.x, "z": p.z}, PEG, PEG_R):
-                return "His coat and his good hat (E)."
+                return "Take his coat and his good hat (E)."
             return "She has to be right under the peg." if top else "You're the legs. Get her under the peg by the door."
         if dl[0] == 1:
             if top:
                 if dl[1] < 0:
                     return None
                 where = {UP_: "the top", LEFT: "the left", RIGHT: "the right", DOWN_: "the bottom"}[TOPICS[dl[1]][0]]
-                return f"She's kicked {dl[2]}. Say it (E), or wait for more." if dl[2] else \
-                    f"It's at {where} of Chuck's note. Stamp that way (WASD), so she knows which to read."
+                return f"She's kicked {dl[2]} so far. Say it (E), or wait for more." if dl[2] else \
+                    f"The answer's at {where} of Chuck's note. Stamp that way (WASD) so she knows where to look."
             return f"You can't hear him in here. Kick out the number (Space): {dl[2]}"
         if self._copying(gs):
             return "He thinks you're a mirror. When he steps, stamp the same side." if top else \
@@ -1067,7 +1067,7 @@ class CoatLevel(OwnLevel):
         if not gs.get("bo") and p.z > 76.0 and i == 0:
             return "It's the cattle grid. You'd need his boots."
         if self.up_t < 9.0:
-            return ("Straight on, and don't wave." if dl[0] == 2 else
+            return ("Straight on, through the gate." if dl[0] == 2 else
                     "You're Chuck. Stamp for her with WASD: left, right, go, whoa.") if top else \
                 "You're the legs. She'll stamp: left, right, go, whoa."
         return None
@@ -1163,7 +1163,7 @@ class CoatLevel(OwnLevel):
         if top and dl[0] == 1 and dl[1] >= 0:       # his question stays up till it's answered
             g.ui.bark_line(DALE_SAYS[D_ASK + dl[1]], "Dale", dur=0.5)
         if gs.get("bd") and not was["met"]:
-            g.ui.toast("He's met himself, and he was very polite about it.")
+            g.ui.toast("Chuck thinks you're his reflection.")
         self.was = {**was, "dn": dn[0], "ba": ba, "fd": fd, "co": co, "bo": bo, "dl": dl[0], "met": int(bool(gs.get("bd")))}
         # what being in the coat looks like
         mine = dressed and i is not None and not g.cam_free

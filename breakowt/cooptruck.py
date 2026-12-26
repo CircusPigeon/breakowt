@@ -232,13 +232,13 @@ class TruckLevel(OwnLevel):
         have = sum(1 for lamp in st["lamps"] if lamp[2] >= 0)
         tr = max(0, int(st["truck"]))
         gate = bool(st["gate"])
-        steps = [("Have an incident, to unlock the back door", bool(st["ki"])),
-                 ("Get out of the back door and away: Chuck's coming to see what happened", bool(st["away"])),
+        steps = [("Cause an incident, to unlock the back door", bool(st["ki"])),
+                 ("Get out the back door and away from the plant: Chuck's coming to see what happened", bool(st["away"])),
                  (f"Find two lanterns ({have}/2): one's on Chuck's porch, in the northeast, and Moogenes has the other, over in the "
                   "northwest", have == 2 or gate),
-                 ("Be the truck, just inside the main gate: on the drive, side by side with a lantern each. Keep still, and moo "
+                 ("Pretend to be the truck, just inside the main gate: stand side by side on the drive with a lantern each. Keep still, and moo "
                   "together for the horn", st["early"] > 0 or gate),
-                 ("Keep the lights up and don't move: not till Chuck's opened the gate", gate),
+                 ("Hold still with the lanterns up: don't move until Chuck's opened the gate", gate),
                  (f"Get everyone out through the main gate ({outn}/{n})", False)]
         ob = c._objective("Get out the main gate before the truck comes", steps,
                           info=[f"{tr // 60}:{tr % 60:02d} till the truck comes"])
@@ -411,10 +411,10 @@ class TruckLevel(OwnLevel):
         if not (x0 < p.x < x1 and z0 < p.z < z1):
             return None
         if gs.get("ea") == 1:
-            return "He's coming to open up. Don't move." if gs.get("ln") else "The lights! Side by side, and keep still."
+            return "He's coming to open up. Don't move." if gs.get("ln") else "Get back side by side, and keep still."
         if gs.get("ln"):
-            return "That's the headlights. Now the horn: moo together " + ("(M), then the other cow (N)." if c.solo else "(M).")
-        return "Headlights come in pairs: side by side, lanterns up, standing still."
+            return "You look like headlights. Now moo together, for the horn " + ("(M), then the other cow (N)." if c.solo else "(M).")
+        return "Stand side by side with your lanterns up, and keep still."
 
     def spots(self, gs):
         sg = gs.get("sg", 0)
@@ -445,7 +445,7 @@ class TruckLevel(OwnLevel):
         hn, gt = gs.get("hn", 0), int(bool(gs.get("gt")))
         if hn > self.was["hn"]:
             g.audio.play("truck_horn", vol=0.9, pitch=0.9, pos=(0.0, 1.5, 78.0), rng=140)
-            g.ui.toast("Chuck thinks you're the truck. Keep the lights where they are.")
+            g.ui.toast("Chuck thinks you're the truck. Don't move.")
         if gt and not self.was["gt"]:
             for k in ("main_left", "main_right"):
                 w.doors[k].set_open(True)
@@ -497,7 +497,7 @@ class TruckLevel(OwnLevel):
             if who != self.was["lm"][i]:
                 if who == me and not self.tipped:
                     self.tipped = True
-                    g.ui.toast("You've got a lantern. Chuck can see it right across the yard, unless you sneak.")
+                    g.ui.toast("You've got a lantern. Sneak, or Chuck will see the light from across the yard.")
                     g.audio.play("ding", vol=0.6)
                 elif who >= 0 and who != me and not c.solo:
                     g.ui.toast("The other cow's got a lantern.")

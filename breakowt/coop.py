@@ -75,7 +75,7 @@ LEVELS = [
          plan="The way out is the south fence. It's electric, so you'll need Chuck's wire cutters from the little tool shed, "
               "and a cow to keep the power off while the other one cuts.",
          places=[(-3.1, -22.0, "Wire cutters"), (14.0, -38.6, "Fence breaker"), (10.0, -76.4, "Red ribbon")],
-         line=["Chuck never looks at the south fence. It's electric. He thinks that's the same as looking at it.",
+         line=["Chuck never checks the south fence. It's electric, so he thinks he doesn't have to.",
                "He keeps wire cutters in the little tool shed. One of you could cut, if the other one was standing on the "
                "breaker.",
                "But you're in here, so doors first. One of you lifts the bar while the other slides the bolt."],
@@ -1109,7 +1109,7 @@ for _lv, _own in OWN.items():
     if _own.BOOST is not None:
         BOOST_SPOTS[_key] = _own.BOOST
 COOP_SHOP = ("rock_pouch", "rubber_chicken", "tincan", "coffee")
-COOP_SHOP_DESC = {"coffee": "Gallop twice as long for the rest of this level. Drink it here."}
+COOP_SHOP_DESC = {"coffee": "Gallop twice as long for the rest of this level."}
 COOP_BOUGHT = ("rubber_chicken", "tincan")      # bought things you carry into co-op (the moustache and shells only
                                                 # work in the story: they stay in the stock for it)
 # what Chuck does about each kind of noise: how long he stays where he heard it (the look), and what for
@@ -1782,7 +1782,7 @@ class Coop:
             x, y, z, yaw = self._spawn(0, 2)
             self.core.other = {"x": x, "y": y, "z": z, "yaw": yaw, "spd": 0.0, "crouch": False, "gallop": False,
                                "bell": False, "disguise": False, "day": COOP_DAY, "moo": 0, "name": "Your other cow"}
-            g.ui.toast("You're playing both cows. X switches, F brings the other along.")
+            g.ui.toast("You're playing both cows. [X] switches cows, and [F] makes the other one follow you.")
         g.runner.start(g.fade_in(0.8), name="coop_fade")
 
     def hang_up(self):
@@ -2292,40 +2292,40 @@ class Coop:
                         return None
                     cp = gs.get("cp") or [0, 0]
                     if cp[0] and cp[1]:
-                        return "Bar up, bolt back: the doors are giving..."
-                    return f"{mine}. It only works while the {other} is done too, at the same time."
+                        return "The doors are opening..."
+                    return f"{mine}. The other cow has to {other} at the same time."
                 return f
             def hook(gs):
                 if gs.get("gt") or gs.get("g1"):      # the hooks are only the first way out
                     return None
                 pl = gs.get("pl") or [0, 0]
                 if pl[0] and pl[1]:
-                    return "Both hooks up: the gate's coming open..."
-                return "Gate hook up. It drops when you step off; the other hook needs a cow at the same time."
+                    return "The gate's opening..."
+                return "You're holding this hook up. The other cow has to lift the other one at the same time."
             def lift(gs):
                 if gs.get("gt") or not gs.get("g1"):
                     return None
-                return "Leaning on the gate: it lifts in a moment. One cow's enough now."
+                return "Pushing the gate open. One cow's enough this time."
             def shed(gs):
                 if gs.get("dr"):
-                    return "The shed door's open while you stand here. Step off and it swings shut."
+                    return "The shed door stays open as long as you stand here."
                 return None if gs.get("gt") else "This holds the shed door open, once you're out of the pasture."
             def breaker(gs):
                 live = (gs.get("lv1") or [1, 0])[0]
-                return None if live else ("You're on the breaker button: the fence power's off. Stay here till the "
-                                          "other cow's cut through. Step off and it's live again.")
+                return None if live else ("The fence is off as long as you stand on this button. Stay here until the "
+                                          "other cow's cut through.")
             def cut(gs):
                 if gs.get("cd"):
                     return None
                 if (gs.get("lv1") or [1, 0])[0]:
-                    return "The wire's live. Someone has to stand on the breaker button in the middle of the dirt yard first."
-                return "Cutting. Stay put till you're through; the power's only off while the breaker's held."
-            specs = [(CS_BAR[0], CS_BAR[1], ACT_R["doors"], "bar", cs_line("You're holding the bar up", "bolt"), None, None),
-                     (CS_BOLT[0], CS_BOLT[1], ACT_R["doors"], "bolt", cs_line("You've got the bolt back", "bar"), None, None)]
+                    return "The fence is still on. Someone has to stand on the breaker button in the middle of the dirt yard."
+                return "Cutting the fence. Stay here until you're through."
+            specs = [(CS_BAR[0], CS_BAR[1], ACT_R["doors"], "bar", cs_line("You're holding the bar up", "slide the bolt"), None, None),
+                     (CS_BOLT[0], CS_BOLT[1], ACT_R["doors"], "bolt", cs_line("You're holding the bolt back", "lift the bar"), None, None)]
             specs += [(x, z, ACT_R["hook"], f"hook{i}", hook, None, None) for i, (x, z) in enumerate(L1_LATCHES)]
             specs += [(GATE_PASTURE[0], (GATE_PASTURE[1] + GATE_PASTURE[2]) / 2, at_pasture_gate, "lift", lift, None, None)]
             def hens(gs):
-                return "Kicking the hen house door: the hens go mad and Chuck comes running to see."
+                return "Kicking the hen house door. The hens will go mad, and Chuck will come and look."
             specs += [(L1_HENS[0], L1_HENS[1], ACT_R["hens"], "hens", hens, None, None)]
             specs += [(L1_SHED_PLATE[0], L1_SHED_PLATE[1], ACT_R["shed"], "shed", shed, "The shed door swung shut.",
                        lambda gs: not gs.get("dr")),
@@ -2338,22 +2338,22 @@ class Coop:
                 if (gs.get("tr") or 0.0) >= L2_TROUGH_OUT:
                     return None
                 if self.trough_moving > 0:
-                    return "It's moving. Keep walking into it, both of you."
-                return "It won't budge for one cow. It needs both of you walking into it."
+                    return "It's moving! Keep pushing, both of you."
+                return "It's too heavy for one cow. Both of you have to push."
             def at_trough(px, pz):
                 return self._at_trough(px, pz, self.trough_at)
             def brace(gs):
-                return "You're the brace. A cow walking into you from the side climbs up onto the loft."
+                return "Stand still. If the other cow walks into you, she'll climb up to the loft."
             def steps(gs):
                 laid = len(gs.get("bo") or [])
                 if self._too_high(gs):
-                    return "This one goes on top, and you can't reach. Somebody get up on those two and take it off you."
+                    return "You can't reach the top. Someone has to stand on the first two bales and take this one from you."
                 if laid >= L2_NEED:
-                    return "The steps are up: hop up them (Space) and over the fence."
+                    return "The steps are finished. Hop up them (Space) and over the fence."
                 me = self.my_id()
                 if any(c == me for c in (gs.get("bl") or [])):
                     return None             # the E prompt says it
-                return f"The broken bit of fence: {L2_NEED} bales stacked here make steps over it ({laid}/{L2_NEED})."
+                return f"Stack {L2_NEED} bales here to make steps over the broken fence ({laid}/{L2_NEED})."
             return [(L2_PUSH[0], L2_PUSH[1], at_trough, "push", push, None, None),
                     (L2_BRACE[0], L2_BRACE[1], ACT_R["brace"], "brace", brace, None, None),
                     (L2_STAIR[0] - 1.5, L2_STAIR[1], 2.6, "steps", steps, None, None)]
@@ -2361,15 +2361,15 @@ class Coop:
             def boost(gs):
                 if (gs.get("bo3") or [0, 0])[0]:
                     return None
-                return ("Bracing against the fence. The other cow walks into you and climbs over." if not self.solo else
-                        "Bracing against the fence. X to the other cow and walk her into this one: she climbs over.")
+                return ("Stand still. If the other cow walks into you, she'll climb over the fence." if not self.solo else
+                        "Now switch to the other cow [X] and walk her into this one. She'll climb over the fence.")
             def fuse(gs):
-                return "Holding the fuse box. It pops in a moment, and Chuck will hear the bang." if gs.get("fl") \
+                return "Keep holding it until the fuse blows. Chuck will hear the bang." if gs.get("fl") \
                     else None
             def lever(gs):
                 if gs.get("gt"):
                     return None             # the message and the list say it
-                return "Holding the lever. Stay on it: the gate opens after a few seconds. Step off and it resets."
+                return "Keep holding the lever until the gate opens."
             def near_plank(px, pz):
                 gs = (self.gs if self.host else self.core.game) or {}
                 pk = gs.get("pk") or [L3_PLANK[0], L3_PLANK[1], 90.0, 0]
@@ -2377,8 +2377,8 @@ class Coop:
             def plank(gs):
                 pk = gs.get("pk") or [0, 0, 0, 0]
                 if pk[3] == 1:
-                    return "Carrying the plank together: walk it onto the cattle grid at the gate."
-                return "The plank's too long for one cow: both of you stand by it and it comes up."
+                    return "You're both carrying the plank. Walk it to the cattle grid at the gate."
+                return "The plank's too long for one cow. Both of you have to stand next to it."
             return [(0.0, 0.0, near_plank, "plank", plank, None, None),
                     (L3_BOOST[0], L3_BOOST[1], ACT_R["boost"], "boost", boost, None, None),
                     (L3_FUSE[0], L3_FUSE[1], ACT_R["fuse"], "fuse", fuse, None, None),
@@ -3293,7 +3293,7 @@ class Coop:
                     g.inv.select_key(k)
                     g.ui.toast(ITEM_TIPS.get(k, ITEMS[k][0]), ITEMS[k][2])
                 else:
-                    g.ui.toast(f"{ITEMS[k][0]}: cow 1's. Bought things go to cow 1 when you practise alone.",
+                    g.ui.toast(f"{ITEMS[k][0]}: cow 1 has it. She carries whatever you buy.",
                                ITEMS[k][2])
             elif not g.moodals.spend(price, k, keep=k == "rock_pouch"):
                 return
@@ -3303,7 +3303,7 @@ class Coop:
             elif k == "coffee":
                 g.flags["coffee"] = True        # this level (and its restarts); gone at the next
                 self.coffee_lv = self.level
-                g.ui.toast("You drink it on the spot. Gallop for longer this level.", "coffee")
+                g.ui.toast("You drink the coffee. You can gallop for longer this level.", "coffee")
             g.audio.play("clover", vol=0.6)
             g.refresh_hotbar()
             reopen()
@@ -3360,8 +3360,8 @@ class Coop:
         if ph == "play" and not g.moodals.data["counters"].get("coop_shop_told") and g.ui.card_alpha < 0.02:
             g.moodals.data["counters"]["coop_shop_told"] = 1    # once ever: where the shop is, and that clovers are about
             g.moodals.save()
-            g.ui.toast("Epicowrus sells his things from his hay bale hideout, as in the story. Golden Clovers lie "
-                       "about the farm: walk into one to pick it up.", "clover")
+            g.ui.toast("Epicowrus has a shop in his hay bales. It takes Golden Clovers: walk into one to pick "
+                       "it up.", "clover")
         self._clovers_show(lv, gs)
 
     def _clover_spots(self, lv):
@@ -3443,7 +3443,7 @@ class Coop:
         L = LEVELS[self.level] if 0 <= self.level < len(LEVELS) else None
         sub = titled(self.level) if L else "Co-op"
         if not self.solo:
-            sub += "\nThe others can still move, and so can Chuck."
+            sub += "\nCo-op doesn't pause."
         opts = [("Resume", self.close_menu),
                 ("Settings", lambda: ui.open_settings(self._back_to_menu))]
         if self.host and 0 <= self.level < len(LEVELS) and not self.ending:
@@ -4041,13 +4041,13 @@ class Coop:
                 g.ui.toast("Your other cow's got her hooves full.")
             elif self.follow:
                 self.follow = False
-                g.ui.toast("Your other cow stays put.")
+                g.ui.toast("Your other cow stays here.")
             elif math.hypot(o["x"] - p.x, o["z"] - p.z) > 8.0 or abs(o["y"] - p.y) > 1.0:
-                g.ui.toast("Your other cow's too far away to follow. Walk over to it first.")
+                g.ui.toast("Your other cow's too far away to follow you. Walk over to her first.")
             else:
                 self.follow = True
                 self.trail = [(o["x"], o["y"], o["z"]), (p.x, p.y, p.z)]
-                g.ui.toast("Your other cow follows you. F again to make it stay.")
+                g.ui.toast("Your other cow's following you. [F] again makes her stay.")
         elif key == "n":
             o["moo"] = o.get("moo", 0) + 1
             g.audio.play("moo", vol=0.7, pos=(o["x"], 1.4, o["z"]), rng=40)
@@ -4136,8 +4136,8 @@ class Coop:
         if self._new_catches(gs, oid):
             roped = self._own(lv) is not None and self._own(lv).ROPE
             back = back or not roped
-            self.g.ui.toast("Chuck's got your other cow on a rope! Butt him, or butt her loose." if roped else
-                            "Chuck caught your other cow! It's back at the start.")
+            self.g.ui.toast("Chuck's got your other cow on a rope! Headbutt him to free her." if roped else
+                            "Chuck caught your other cow! She's back at the start.")
         if back:
             # slot 2: beside you, never on top of you (you're in slot 0 or 1, whichever cow you're in; slot oid + 1
             # put both cows in the same spot after an odd number of Tabs, and you started the next level inside her)
@@ -4149,7 +4149,7 @@ class Coop:
             bu = gs.get("bu", [0, -1])
             if bu[0] > self.solo_lift and bu[1] == oid:
                 self.climbs[oid] = [self._way_up((o["x"], o["y"], o["z"], o.get("yaw", 0.0))), 0.0,
-                                    "Your other cow's up in the loft. X to go up there as her."]
+                                    "Your other cow's up in the loft. [X] switches to her."]
                 self.follow = False
                 self.trail = []
             self.solo_lift = bu[0]
@@ -4160,7 +4160,7 @@ class Coop:
                 o.update({"x": x, "y": 0.0, "z": z, "yaw": 90.0})
                 self.follow = False
                 self.trail = []
-                self.g.ui.toast("Your other cow's over the fence. X to her and lift the bar off the gate.")
+                self.g.ui.toast("Your other cow's over the fence. Switch to her [X] and lift the bar off the gate.")
             self.solo_boost = n3
         if self._own(lv) is not None:
             self._own(lv).solo_after(gs)
@@ -5044,7 +5044,7 @@ class Coop:
         if lv != self.level and 0 <= lv < len(LEVELS):
             if not self.host and self.level < 0 and lv != self.start_lv:
                 # joined from a different level than the host's: everyone plays the host's
-                self.join_note = f"The host is playing {titled(lv)}, so you are too."
+                self.join_note = f"The host picked {titled(lv)}, so that's what you're playing."
             self._build_level(lv)
             g.player.teleport(*self._spawn(lv, me or 0))
             self.seen_caught = {k: v for k, v in (gs.get("cg") or {}).items()}     # a new level: old catches are done
@@ -5151,8 +5151,8 @@ class Coop:
         if self._new_catches(gs, me):
             g.audio.play("dun_dun", vol=0.6)
             if own is not None and own.ROPE:
-                g.ui.toast("Chuck's got you on a rope! " + ("[X] to be your other cow, and go and butt him." if self.solo else
-                                                            "Somebody has to butt him."))
+                g.ui.toast("Chuck's got you on a rope! " + ("Switch cows [X] and headbutt him." if self.solo else
+                                                            "Another cow has to headbutt him."))
             else:
                 g.player.teleport(*self._spawn(lv, me or 0))
                 g.ui.toast("Chuck caught you! Back to the start.")
@@ -5249,7 +5249,7 @@ class Coop:
                 if hens > self.last_hens:
                     g.audio.play("door_close", vol=0.8, pos=L1_HENS_3D, rng=50)
                     g.audio.play("squawk", vol=1.0, pos=L1_HENS_3D, rng=70)
-                    g.ui.toast("The hens are going mad. That'll bring Chuck over.")
+                    g.ui.toast("The hens are going mad. Chuck's coming to look.")
                 self.last_hens = hens
             if loud:
                 self.hen_k -= dt
@@ -5266,7 +5266,7 @@ class Coop:
                 w.doors["pasture_gate"].set_open(False)
                 g.audio.play("metal_clang", vol=0.9, pitch=0.8, pos=(-19.0, 1.2, -35.0), rng=50)
                 if gs.get("sg", 0) > 0:
-                    g.ui.toast("Chuck shut the pasture gate. One cow at the gate can lift it again.")
+                    g.ui.toast("Chuck shut the pasture gate. One cow can open it this time.")
             if self._swing_clear(w.doors["shed_door"], bool(gs.get("dr"))):
                 g.audio.play("door_creak" if gs.get("dr") else "door_close", vol=0.7, pos=(-4.0, 1.2, -22.0), rng=30)
             cb = gs.get("cb", -1)
@@ -5335,7 +5335,7 @@ class Coop:
             if look != self.last_look:
                 self.last_look = look
                 if look:
-                    g.ui.toast("Up on the feed sacks: you can all see where Chuck is, even through walls.")
+                    g.ui.toast("You're the lookout. While you're up here, you can all see Chuck, even through walls.")
             bu = gs.get("bu", [0, -1])
             if bu[0] != self.last_lift:
                 if bu[0] > self.last_lift and bu[1] == me:
@@ -5371,7 +5371,7 @@ class Coop:
                 w.doors["main_left"].set_open(False)
                 w.doors["main_right"].set_open(False)
                 g.audio.play("door_close", vol=0.8, pos=(0.0, 1.5, 86.0), rng=60)
-                g.ui.toast("The gate's spring pulled it shut.")
+                g.ui.toast("The gate swung shut.")
                 if self.lever is not None:
                     self.lever.arm.rotation_x = -35
             pk = gs.get("pk", [])
@@ -5401,7 +5401,7 @@ class Coop:
                 if look != self.last_look:
                     self.last_look = look
                     if look:
-                        g.ui.toast("Lookout's up: you can all see Chuck now.")
+                        g.ui.toast("Somebody's keeping lookout. You can all see Chuck now.")
         if own is not None:
             own.show(dt, gs)
         self.carry_mul = 0.6 if carrying_me or (own is not None and own.slow(gs)) else 1.0
