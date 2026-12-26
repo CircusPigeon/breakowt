@@ -38,7 +38,7 @@ rounds below, newest first). This file tracks what the game is now.
 - [x] Ending + epilogue cards (the player asked for no credits roll)
 - [x] Automated walkthrough test: every day passes (`tools/walkthrough.py`)
 
-### Steam invites, Dec 25 (branch `steam-invites`: not on main until Ethan's yes)
+### Steam invites, Dec 25 (merged to main on his yes, after 1.4 was built: they aren't in 1.4)
 Ethan: "build the steam invites". [STEAM.md](STEAM.md) says how it's put together, what he has to do before it can go out, and how to try the real one.
 - **It has never talked to the real Steam.** Valve's library isn't on this machine and it's his account and his agreement, so everything's been against
   `tools/fakesteam.py`, which hands `steamlink.py` real C function pointers and Valve's own layouts. Those came from compiling the SDK's headers with gcc for
@@ -156,9 +156,10 @@ shit like what Ive told you today." So every place, prop and story scene was pho
     "Moo?": it's a spiral of taps now, and moos aren't quite so white. The title's line is as long as the words under it.
   - `--selftest` fails if any words are off the screen, and tries co-op's Tab page and every level's card, so the Mac
     workflow checks its own fonts.
+- `v1.4` is out (Dec 25, on Ethan's yes), built from `e2ecff7`, with all four Mac jobs passed on that commit. It can't play with 1.3 (PROTOCOL 5).
 - `v1.3` is out (Dec 25, on Ethan's yes), built from `891a074`, with all four Mac jobs passed on that commit. It can't play with 1.2 (PROTOCOL 4).
 
-### Filming 1.4, Dec 25 (branch `trailer-1.4`: not on main or the page until Ethan's yes)
+### Filming 1.4, Dec 25 (merged to main on his yes; the page is live)
 - **The trailer and the page's pictures filmed again on 1.4**, the same shots plus Everybody Out: its own card, a cow on a cow's back calling the herd out,
   the rope and the butt that ends it, the hen on the hat, and the herd coming over the hay. 87 seconds now. The dawn isn't in it: that's the level's ending.
 - `trailer_scenes.herd_level` opens the level with the herd awake in the pasture; `Coop.walk` and `Coop.hush` move you and quiet Moocrates.
