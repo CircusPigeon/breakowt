@@ -25,10 +25,10 @@ Leave co-op) with the full controls under it, laid out as in single player's pau
 Co-op is one UDP port on the host (47474). When you host, the game asks your router to forward that port to
 you, the way game consoles do: UPnP first, then NAT-PMP/PCP. Nothing goes through any server on the internet.
 
-- **"Works from anywhere":** the router agreed. The join code holds your public address; send it to your friend.
+- **"Join code from anywhere else":** the router agreed. The join code holds your public address; send it to your friend.
   (On the same Wi-Fi, use the second code shown: many routers won't loop the public address back inside.)
   The forward is taken off the router again when you leave co-op or quit the game.
-- **"Same Wi-Fi only":** the router has UPnP and NAT-PMP switched off, or your internet provider shares one public
+- **"Friends farther off can't get in here":** the router has UPnP and NAT-PMP switched off, or your internet provider shares one public
   address between customers (then no router setting helps). Either forward UDP port 47474 to the host computer
   by hand in the router's settings, or both install Tailscale and join the host's Tailscale address.
 - Everybody needs the same version of the game. Most typos in a code are caught, and one that isn't finds nobody at home. A port of your own

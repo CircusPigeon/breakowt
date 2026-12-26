@@ -184,6 +184,41 @@ def hint_moo(who, mode):
     check(loud > 0.8, f"{mode}: H, and you hear Moocrates moo ({loud:.2f} of full volume)")
 
 
+def title_notes_check(app, g, steps):
+    """What goes wrong on the way into co-op is said on the title screen, where you are, and not in the next game."""
+    from breakowt import coop
+    ui, st = g.ui, g.story
+
+    def said(words):
+        notes = [(t, t.text.replace("\n", " ")) for e, *_ in ui.toasts for t in texts_under(e)]
+        return any(words in text and visible(t) for t, text in notes)
+
+    def clear():
+        while ui.toasts:
+            steps(1)
+    st.open_title("coop_join")
+    clear()
+    for typed, words in (("", "Type the host's join code first"), ("K7QZ", "has a typo in it"), ("NOT A CODE", "didn't work")):
+        st.title_field.text = typed
+        st._coop_join()
+        steps(2)
+        check(g.state == "title" and said(words), f"title screen: joining with {typed!r} says what's wrong")
+    clear()
+    for ev, words in (("host_left", "The host ended"), ("host_lost", "Lost the connection"), ("full", "game is full")):
+        coop.begin(g, "join", "127.0.0.1:9")
+        for _ in range(200):
+            steps(1)
+            if g.coop is not None:
+                break
+        g.coop.core.events.append((ev, None))
+        for _ in range(200):
+            steps(1)
+            if g.state == "title" and ui.toasts:
+                break
+        check(said(words) and len(ui.toasts) == 1, f"title screen: back from a game after {ev!r}, and it says why, once")
+        clear()
+
+
 def waiting_check(app, g, steps):
     """Waiting for somebody, on both sides of it: the join code or "Joining the host..." is in the middle of the screen, and
     whatever's opened over it has to have the place to itself."""
@@ -663,6 +698,7 @@ def main():
     check(g.state != "title" or not visible(ui.compass), "back from co-op: no compass over the title")
     check(ui.keys_hint.text == G.KEYS_HINT, "back from co-op: single player's key hint is back")
     waiting_check(app, g, steps)
+    title_notes_check(app, g, steps)
     print(f"\n{len(FAILS)} failure(s)" + "".join(f"\n  - {f}" for f in FAILS), flush=True)
     os._exit(1 if FAILS else 0)
 

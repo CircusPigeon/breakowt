@@ -409,7 +409,7 @@ class Game(Entity):
         if now - getattr(self, "_save_error_at", -100.0) > 10:
             self._save_error_at = now
             print(f"Could not save {label}: {error}", file=sys.stderr)
-            self.ui.toast(f"Couldn't save {label}. Check free disk space and folder access.")
+            self.ui.toast(f"Couldn't save {label}. The disk might be full.")
 
     def checkpoint_inventory(self):
         """Recover temporary world items when a checkpoint rebuilds the day."""

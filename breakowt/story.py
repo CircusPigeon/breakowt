@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import random
+import sys
 import uuid
 
 from ursina import BoxCollider, Button, Entity, Quad, Text, Vec3, application, camera, color, destroy, mouse
@@ -637,7 +638,9 @@ class Story(DayScripts):
         self._title_hl(0 if self.g.pad.active else None)
         Text("F11 fullscreen", parent=r, x=A / 2 - 0.03, y=-0.46, scale=0.8, color=DIM, origin=(0.5, 0))
         from .engine.buildinfo import VERSION, build_id
-        Text(f"v{VERSION}  {build_id()}".strip() + ("   (playtest: keeping notes)" if self.g.log else ""), parent=r, x=-A / 2 + 0.03, y=-0.46, scale=0.8, color=DIM, origin=(-0.5, 0))
+        # (which commit it is only means something to whoever's running it from the source)
+        which = "" if getattr(sys, "frozen", False) else build_id()
+        Text(f"v{VERSION}  {which}".strip() + ("   (playtest: keeping notes)" if self.g.log else ""), parent=r, x=-A / 2 + 0.03, y=-0.46, scale=0.8, color=DIM, origin=(-0.5, 0))
 
     def _new_game_checked(self, day, save, back):
         """New game or a chapter: straight in, unless that would overwrite a game Resume can still load."""

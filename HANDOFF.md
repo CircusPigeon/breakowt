@@ -68,6 +68,12 @@ the main co-op mode if it's any good. The six levels stay as they are. **COOP.md
 - **Waiting for a friend, Esc and Tab opened under the join code** (and under "Joining the host..." for whoever's joining), and the co-op menu's second
   line ran beneath Resume. Whatever's in the middle of the screen goes while anything's open over it. Every check had practised alone, where nobody waits:
   uicheck's `waiting_check` does it from both sides.
+- **"Why would you mention coop.md ?? This is supposed to be a polished game!"** (the waiting screen said "Your router won't let in anyone farther off.
+  COOP.md has ways round it.") What the game says is for a player: what to do, never a file, a port or a router. `tools/test_plain_words.py` reads every line
+  the game can show. Two others went ("the co-op port is already in use", "folder access"), and the commit after the version in the title screen's corner
+  is only there when it's run from the source.
+- **Notes never showed on the title screen**: a wrong join code did nothing you could see, and nor did the host leaving; they turned up in the next game
+  instead. `ui.show_hud` leaves the notes on there now (uicheck's `title_notes_check`).
 - Not tried: playing it with somebody. It's only had bots and one person's two cows.
 
 ### Round of Dec 25 (branch `items-and-words`, merged to main: "merge it into main once the checks pass"): items, words, co-op's list, and a sweep

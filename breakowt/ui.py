@@ -475,7 +475,7 @@ class UI:
         self.set_compass(True)
 
         # --- toasts (top-right, under the compass and the counter: see _tr_layout)
-        self.toast_root = Entity(parent=self.hud)
+        self.toast_root = Entity(parent=self.root)      # (comes and goes with the HUD, but the title screen has notes too: show_hud)
         self.toast_top = 0.425
 
         # --- dialogue box (grows upward with the number of lines; see dlg_show)
@@ -878,6 +878,9 @@ class UI:
     def show_hud(self, on):
         self.hud_visible = on
         self.hud.enabled = on
+        # (why a join code didn't work, or a friend's invite: notes on the title screen were never seen, and turned up in the
+        # next game instead)
+        self.toast_root.enabled = on or self.g.state == "title"
 
     def set_fade(self, a, col=(0, 0, 0)):
         self.fade_alpha = a

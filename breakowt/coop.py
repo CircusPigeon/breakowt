@@ -1828,7 +1828,6 @@ class Coop:
         g.ui.set_prompt(None)
         from .game import KEYS_HINT
         g.ui.set_keys_hint(KEYS_HINT)
-        g.ui.toast_root.enabled = True
         g.runner.stop("coop_card")
         g.runner.stop("coop_cleared")
         g.ui.title_card("", "", 0)
@@ -2264,14 +2263,14 @@ class Coop:
         them."""
         res = self.opener.result if self.opener is not None else None
         if res is None:
-            return ((self.lan_code, "on the same Wi-Fi"),), "Asking your router about friends farther off..."
+            return ((self.lan_code, "on the same Wi-Fi"),), "Getting a code for friends farther off..."
         if not self.code_logged:
             self.code_logged = True
             print(f"[breakowt coop] join code {res['code']} = {res['address']} ({res['reach']}"
                   f"{', ' + res['how'] if res.get('how') else ''}). {res['note']}", flush=True)
         if res["reach"] == "internet":
             return ((res["lan_code"], "on the same Wi-Fi"), (res["code"], "from anywhere else")), ""
-        return ((res["code"], "on the same Wi-Fi"),), "Your router won't let in anyone farther off. COOP.md has ways round it."
+        return ((res["code"], "on the same Wi-Fi"),), "Friends farther off can't get in here. Try letting one of them host."
 
     def join_code(self):
         """The code for a friend: the one from anywhere, if there is one."""
@@ -3952,10 +3951,9 @@ class Coop:
             if self.ending:
                 continue                # everyone's watching the ending; the host leaving at its end is expected
             if ev in ("host_left", "host_lost"):
-                self.leave("The host ended the co-op game." if ev == "host_left" else "Lost the host.")
+                self.leave("The host ended the co-op game." if ev == "host_left" else "Lost the connection to the host.")
                 return
-            msg = {"joined": f"{name} joined.", "left": f"{name} left.", "connected": "Connected.",
-                   "full": "That co-op game is full."}.get(ev)
+            msg = {"joined": f"{name} joined.", "left": f"{name} left.", "connected": "Connected."}.get(ev)
             if msg:
                 g.ui.toast(msg)
             if ev == "full":
@@ -5190,7 +5188,6 @@ class Coop:
         if quiet != self.quiet:
             self.quiet = quiet
             g.ui.show_hud(not quiet)
-            g.ui.toast_root.enabled = not quiet
             if quiet:
                 g.ui.set_prompt(None)
         if self.line_at is not None and not quiet and self.t >= self.line_at and ph == "play":
@@ -5724,8 +5721,8 @@ def begin(g, role, addr=None, name=None, port=None, level=0):
             core = netproto.NetCore("join", (host, port or jport), name=name)
     except (OSError, ValueError) as e:
         print("[breakowt coop] couldn't start:", e, flush=True)
-        g.ui.toast("Couldn't start co-op: " + ("that address didn't work." if role != "host" else
-                                               "the co-op port is already in use."))
+        g.ui.toast("That join code didn't work. Check it with the host." if role != "host" else
+                   "Couldn't start co-op. Is there a game being hosted on this computer already?")
         return None
     print(f"[breakowt coop] {role} as {name!r}" + (f" on {local_address()}:{core.sock.getsockname()[1]}"
                                                      if role == "host" else f" -> {core.server}"), flush=True)
