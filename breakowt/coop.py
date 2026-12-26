@@ -29,7 +29,7 @@ import traceback
 
 from ursina import Entity, Text, camera, color, destroy, scene
 
-from . import coopcoat, coophay, coopherd, coopintro, coopshare, cooptruck, models, netproto
+from . import coopcoat, coophay, coopherd, coopintro, coopshare, cooptruck, models, netproto, steamlink
 from .cooplevel import OUT_OF_SIGHT
 from .cooptruck import BY_OAK as _BY_OAK, L4_IN, L4_OUT, PLANT_BACK, PLANT_LAMP       # (the checks ask for them here)
 from .interact import Interactable
@@ -3451,6 +3451,8 @@ class Coop:
             opts.append(("Restart level", self._confirm_restart))      # the host restarts it for everyone
         opts.append(("Leave co-op", self.leave))
         rows = control_rows(COOP_CONTROLS + (SOLO_CONTROLS if self.solo else FRIEND_CONTROLS))
+        if g.steam.can_invite():
+            opts.insert(1, ("Invite friends", g.steam.open_invites))
         ui.open_menu("PAUSED" if self.solo else "MENU", opts, subtitle=sub, name="menu", controls=rows)
         ui._modal_state["back_cb"] = self.close_menu
 
@@ -3560,6 +3562,8 @@ class Coop:
         if key in ("tab", "j"):
             if 0 <= self.level < len(LEVELS):
                 g.ui.open_journal(g)
+        elif key == "i":
+            g.steam.open_invites()
         elif key == "t":
             if not self.solo:
                 self.share.point()
@@ -5428,7 +5432,11 @@ class Coop:
             hint = SOLO_HINT if self.solo else COOP_HINT
             g.ui.set_keys_hint(CARRY_HINT + hint if self.carrying(me) else hint)
         lobby = ph == "wait" and self.host and not self.solo and g.ui.modal is None     # (it's over the menu and the map otherwise)
-        g.ui.set_lobby("Waiting for another cow", *self._lobby_lines()) if lobby else g.ui.set_lobby()
+        if lobby:
+            g.ui.set_lobby("Waiting for another cow", *self._lobby_lines(),
+                           ask="[I] Invite friends on Steam" if g.steam.can_invite() else "")
+        else:
+            g.ui.set_lobby()
         g.ui.set_center_text("Waiting for the host to start..." if ph == "wait" and not (self.host or self.solo) else "", 0.9)
 
     def _intro_card(self, big, small, opens=None):
@@ -5701,8 +5709,13 @@ def _clock(secs):
     return f"{secs // 60}:{secs % 60:02d}"
 
 
-def begin(g, role, addr=None, name=None, port=None, level=0):
-    """Start a co-op session (from the title screen or the command line). Returns the NetCore or None."""
+def begin(g, role, addr=None, name=None, port=None, level=0, line=None):
+    """Start a co-op session (from the title screen or the command line). Returns the NetCore or None. line: joining a
+    friend on Steam, the way to them (steamlink.Line)."""
+    steam = steamlink.here()
+    if not name and steam is not None:
+        from .steamplay import plain
+        name = plain(steam.name)        # what your friends call you
     name = (name or default_name())[:24]
     try:
         if role == "solo":
@@ -5711,6 +5724,10 @@ def begin(g, role, addr=None, name=None, port=None, level=0):
             from . import netfind
             core = netproto.NetCore("host", ("127.0.0.1" if netfind.this_computer_only() else "0.0.0.0",
                                              port or netproto.DEFAULT_PORT), name=name)
+            if steam is not None:
+                core.sock = steamlink.Both(core.sock, steam.host(v=netproto.PROTOCOL))
+        elif line is not None:
+            core = netproto.NetCore("join", line.host, name=name, sock=line)
         else:
             from . import netfind
             if addr and netfind.looks_like_code(addr):

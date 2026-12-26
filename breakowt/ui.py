@@ -193,6 +193,12 @@ def font_has(font, ch):
     return _has_glyph[key]
 
 
+def can_write(ch):
+    """Whether the ordinary words' font has this character."""
+    text_width("")
+    return ch.isascii() or font_has(_MEASURE_NODES[str(Text.default_font)].getFont(), ch)
+
+
 def drawable(s, font):
     """The text with any character the font hasn't got swapped for its stand-in: Cooper Black, the titles' face on
     Windows, has no middle dot, and every day's card has one ("Moo-nday  \u00b7  6 days until steak")."""
@@ -901,11 +907,11 @@ class UI:
         for t in self.card_rows:
             t.color = C(HEAD_SUB[0], HEAD_SUB[1], HEAD_SUB[2], alpha)
 
-    def set_lobby(self, head="", codes=(), note=""):
+    def set_lobby(self, head="", codes=(), note="", ask=""):
         """The host, waiting: what to read out to a friend, big enough to read off somebody's shoulder. codes: (the code,
-        who it's for) each. Nothing: put it away."""
-        want = (head, tuple(codes), note)
-        if want == getattr(self, "_lobby", ("", (), "")):
+        who it's for) each. ask: the other way to get them in, over the codes (Steam's). Nothing: put it away."""
+        want = (head, tuple(codes), note, ask)
+        if want == getattr(self, "_lobby", ("", (), "", "")):
             return
         self._lobby = want
         if getattr(self, "lobby", None) is not None:
@@ -914,10 +920,13 @@ class UI:
         if not head:
             return
         r = self.lobby = Entity(parent=self.root, z=-0.55)
-        wide, tall = 0.74 if len(codes) > 1 else 0.6, 0.27 + (0.035 if note else 0.0)
+        wide, tall = 0.74 if len(codes) > 1 else 0.6, 0.27 + (0.035 if note else 0.0) + (0.06 if ask else 0.0)
         panel(r, 0, 0, wide, tall, C(0.08, 0.07, 0.06, 0.88))
         y = tall / 2 - 0.045
         txt(r, head, 0, y, 1.05, CREAM, origin=(0, 0))
+        if ask:
+            txt(r, ask, 0, y - 0.052, 1.05, BRASS, origin=(0, 0))
+            y -= 0.06
         step = wide / len(codes)
         for i, (code, who) in enumerate(codes):
             x = (i - (len(codes) - 1) / 2) * step
