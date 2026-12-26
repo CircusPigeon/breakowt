@@ -112,14 +112,14 @@ shit like what Ive told you today." So every place, prop and story scene was pho
     workflow checks its own fonts.
 - `v1.3` is out (Dec 25, on Ethan's yes), built from `891a074`, with all four Mac jobs passed on that commit. It can't play with 1.2 (PROTOCOL 4).
 
-### Filming 1.4, Dec 25 (branch `trailer-1.4`: not on main or the page until Ethan's yes)
-- **The trailer and the page's pictures filmed again on 1.4**, the same shots plus Everybody Out: its own card, a cow on a cow's back calling the herd out,
-  the rope and the butt that ends it, the hen on the hat, and the herd coming over the hay. 87 seconds now. The dawn isn't in it: that's the level's ending.
-- `trailer_scenes.herd_level` opens the level with the herd awake in the pasture; `Coop.walk` and `Coop.hush` move you and quiet Moocrates.
-- For the camera only: in the hay shot only cows already over it show their moos, since the others' were half hidden behind the ones on top.
-- `PAGE_ONLY` shots (the breaker and the cut fence) are filmed for the page's pictures and left out of the trailer.
-- On the page, Everybody Out has four tiles at the top of the co-op pictures (`coop-over`, `coop-rope`, `coop-ride`, `coop-hen`) and one sentence.
-
+### Filming 1.4, Dec 25 (branch `trailer-1.4`: not on main or the page until Ethan's yes)
+- **The trailer and the page's pictures filmed again on 1.4**, the same shots plus Everybody Out: its own card, a cow on a cow's back calling the herd out,
+  the rope and the butt that ends it, the hen on the hat, and the herd coming over the hay. 87 seconds now. The dawn isn't in it: that's the level's ending.
+- `trailer_scenes.herd_level` opens the level with the herd awake in the pasture; `Coop.walk` and `Coop.hush` move you and quiet Moocrates.
+- For the camera only: in the hay shot only cows already over it show their moos, since the others' were half hidden behind the ones on top.
+- `PAGE_ONLY` shots (the breaker and the cut fence) are filmed for the page's pictures and left out of the trailer.
+- On the page, Everybody Out has four tiles at the top of the co-op pictures (`coop-over`, `coop-rope`, `coop-ride`, `coop-hen`) and one sentence.
+
 ### Filming 1.3, Dec 25 (branch `trailer-1.3`, merged to main on his yes; the page is live)
 - **The trailer and the page's pictures filmed again on 1.3**: same shots, cuts and music. Looking at every shot full size turned up two faults in
   the game itself, both fixed here and so not in 1.3's downloads:
