@@ -31,7 +31,11 @@ def parse_args(argv=None):
     ap.add_argument("--coop-level", type=int, default=1, help="co-op: the level to start on (1-6, or 0 for Everybody Out; with --coop-host or --coop-solo)")
     ap.add_argument("--name", default=None, help="your name in co-op")
     ap.add_argument("--port", type=int, default=None, help="co-op port (default 47474)")
-    return ap.parse_args(argv)
+    from breakowt.steamlink import lobby_in
+    lobby, rest = lobby_in(sys.argv[1:] if argv is None else argv)
+    args = ap.parse_args(rest)
+    args.lobby, args.plain = lobby, not rest
+    return args
 
 
 def main():
@@ -41,7 +45,7 @@ def main():
         gpuprobe._probe_main(sys.argv[2])
         return 0
     args = parse_args()
-    if sys.platform == "darwin" and len(sys.argv) == 1:
+    if sys.platform == "darwin" and args.plain:
         args.windowed = True        # how it's been tried on a real Mac; F11 makes it fullscreen
     if args.selftest:
         from breakowt import selftest

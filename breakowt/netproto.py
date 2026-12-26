@@ -264,17 +264,21 @@ class NetCore:
     """One end of the connection. role is "host" or "join". Call poll() every frame and
     set_local() with your own state; peers() gives everyone else's latest state.
 
-    clock is injectable for tests."""
+    clock is injectable for tests. sock: something else to talk over in place of a UDP socket of its own (a guest's Line to a
+    friend on Steam: steamlink.py); addr is then whatever that calls the host."""
 
-    def __init__(self, role, addr=("0.0.0.0", DEFAULT_PORT), name="cow", clock=time.monotonic):
+    def __init__(self, role, addr=("0.0.0.0", DEFAULT_PORT), name="cow", clock=time.monotonic, sock=None):
         if role not in ("host", "join"):
             raise ValueError(role)
         self.role = role
         self.name = name
         self.clock = clock
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.setblocking(False)
-        if role == "host":
+        self.sock = sock or socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        if sock is None:
+            self.sock.setblocking(False)
+        if sock is not None:
+            self.server, self.my_id = addr, None
+        elif role == "host":
             self.sock.bind(addr)
             self.server = None
             self.my_id = 0
@@ -416,6 +420,9 @@ class NetCore:
                     pid = max([0] + list(self.players)) + 1
                     self.players[pid] = {"addr": addr, "seen": now, "seq": 0, "state": None}
                     self.events.append(("joined", pid))
+                # (somebody on Steam comes back with the address they had: they count from 1 again, and before we've missed
+                # them, every place they sent would have looked older than the last)
+                self.players[pid].update(seq=0, seen=now)
                 self._to(addr, {"t": "welcome", "id": pid})
             elif t == "state":
                 pid = self._id_for(addr)

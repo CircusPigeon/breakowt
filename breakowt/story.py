@@ -576,6 +576,8 @@ class Story(DayScripts):
         elif mode == "coop":
             from .coop import HERD_LV, LEVELS, ORDER
             many = {4: "four", 5: "five", 6: "six"}.get(len(ORDER), str(len(ORDER)))
+            for lobby, whose in g.steam.games():
+                opts.append((f"Join {whose}'s game", lambda lobby=lobby: g.steam.accept(lobby)))
             Text(f"Two to four cows. Get the whole herd out in one night, or play the {many} levels.",
                  parent=r, x=-A / 2 + 0.09, y=0.17, scale=0.9, color=CREAM, origin=(-0.5, 0))
             opts.append((LEVELS[HERD_LV]["name"], lambda: self._coop_pick(HERD_LV, "coop")))

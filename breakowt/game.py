@@ -176,6 +176,8 @@ class Game(Entity):
         self._build_knockables()
         from .story import Story
         self.story = Story(self)
+        from .steamplay import SteamPlay
+        self.steam = SteamPlay(self)
         from .moodals import Moodals
         from .life import Life
         self.moodals = Moodals(self)
@@ -1281,6 +1283,8 @@ class Game(Entity):
         if self.auto_res:
             self._auto_res(time.dt)
         dt = min(time.dt, 0.05)
+        if self.state != "loading":
+            self.steam.update(dt)
         self._prune_t = getattr(self, "_prune_t", 0.0) - dt
         if self._prune_t <= 0:
             self._prune_t = 1.5

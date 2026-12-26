@@ -95,6 +95,8 @@ def _leave(game, code):
         if __package__ + ".netfind" in sys.modules:     # only there if you've hosted or joined
             from .netfind import PortOpener
             PortOpener.close_all(wait=3.0)
+        from . import steamlink
+        steamlink.stop()
     except Exception:
         traceback.print_exc()
     if sys.platform == "darwin":
@@ -112,6 +114,9 @@ def _leave(game, code):
 
 
 def run(args):
+    from . import steamlink
+    if steamlink.start():
+        return              # (Steam's starting its own copy of the game instead)
     from .engine import gpuprobe
     from .engine.boot import create_app
     # the scene's post pass does the anti-aliasing when this machine is known to support it
@@ -137,6 +142,7 @@ def run(args):
                 g.log = Log()
                 print(f"[breakowt] playtest notes: {g.log.path}", flush=True)
             g.story.start(args.day)
+            g.steam.going = getattr(args, "lobby", None)        # (an invite accepted in Steam with the game shut)
             if g.state == "title":
                 print(f"[breakowt] title ready, {len(g.story.title_buttons)} buttons", flush=True)
             if getattr(args, "coop_solo", False):

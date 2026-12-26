@@ -47,7 +47,8 @@ ROWS = {"WASD": "Left stick", "Mouse": "Right stick", "Shift": "{l3}", "C": "{b}
         "Left click": "{rt}", "Right click": "{lt}", "Q": "{rb}", "R": "{lb}", "M": "{y}", "1-0 / wheel": "D-pad left / right",
         "Tab": "{back}", "H": "{up}", "Enter": "{rt}", "F": "{down}", "G": "{lt}", "T": "{lb}", "N": "{lb}", "X": "{r3}"}
 KEYS = {"E": "{x}", "Q": "{rb}", "R": "{lb}", "M": "{y}", "H": "{up}", "C": "{b}", "F": "{down}", "G": "{lt}", "T": "{lb}", "N": "{lb}", "X": "{r3}", "Tab": "{back}",
-        "Space": "{a}", "Enter": "{a}", "Esc": "{b}", "H again for more": "{up} again for more"}
+        "Space": "{a}", "Enter": "{a}", "Esc": "{b}", "H again for more": "{up} again for more",
+        "I": "{start}"}          # (inviting friends has no button of its own: it's on the menu that one opens)
 # whole lines that are about typing, said another way
 LINES = {
     "Type the digits (or A/D select, W/S change)   Enter open   Esc back":
