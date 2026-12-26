@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import math
 
-from ursina import Entity, camera, color, destroy
+from ursina import Entity, camera, color, destroy, scene
 
 import os
+import random
 
 FPS = 30
 DT = 1.0 / FPS
@@ -97,7 +98,61 @@ def s_card_acres(d, clip, n):
 
 
 def s_aerial(d, clip, n):
+    """The same again without the words, for the page's big picture. (It came straight after the title in the trailer too, and
+    Ethan saw the same shot twice.)"""
     d.roll(clip, n)
+
+
+def s_headcount(d, clip, n):
+    """Monday: forty-nine cows and one farmer, trying to count them (d1_pencil), and one of them strolling round behind him from the
+    counted ones to the others. Gathered on the open grass by the cowshed, with the sun behind the camera."""
+    from breakowt.days import COUNT_LINES
+    g = d.g
+    d.start_day(1, "d1_pencil")
+    f = g.farmer
+    d.drive(lambda: f.pose == "count" and math.hypot(f.x + 33, f.z + 32) < 0.6, 90, "Chuck counting")
+    g.player.teleport(-70, 0, -60, 0)
+    freeze_story(d)
+    cx, cz = -51.0, -25.0
+    f.teleport((cx, 0, cz), 135)
+    f.scripted()
+    f.set_tool("clipboard")
+    f.pose = "count"
+    for k in g.cows:
+        g.cows[k].teleport((-70.0, 0, -8.0 - 4 * list(g.cows).index(k)), 90)
+    rnd = random.Random(7)
+    around = [(a + rnd.uniform(-5, 5), r + rnd.uniform(-0.3, 0.3)) for r, those in (
+        (5.8, (-98, 98)), (7.6, (-150, 150)), (9.0, (-165, -138, -112, -86, -62, 62, 86, 112, 138, 165)),
+        (12.0, (-172, -154, -136, -118, -100, 100, 118, 136, 154, 172))) for a in those]
+    for h, (a, r) in zip(g.herd, around):
+        a = math.radians(a + 135.0)                 # (from the way he's facing, which is at the camera)
+        h.x, h.z, h.path, h.state, h.lie, h.free = cx + r * math.sin(a), cz + r * math.cos(a), [], "graze", False, True
+        h.yaw = math.degrees(math.atan2(cx - h.x, cz - h.z)) + rnd.choice((-70, -25, 0, 20, 75))
+        h.timer = 99.0
+        h.model.lying_target = 0.0
+        h._apply()
+    sly = g.herd[len(around)]
+    # (straight across behind him, from our left to our right: find_path would take her round the outside)
+    left, right = [(cx - 0.707 * 2.9 + s * 0.707, cz + 0.707 * 2.9 + s * 0.707) for s in (-3.0, 3.4)]
+    sly.x, sly.z, sly.path, sly.lie, sly.free, sly.yaw = *left, [], False, True, 45.0
+    sly.model.lying_target = 0.0
+    sly._apply()
+    cam = free_cam(d, [(0.0, (cx + 4.5, 2.3, cz - 4.9), (cx - 0.3, 1.8, cz + 0.3)), (n * DT, (cx + 3.7, 2.1, cz - 4.1), (cx - 0.3, 1.8, cz + 0.3))])
+    for _ in range(40):         # (the light in the shed settles for where it's seen from)
+        cam(0)
+        d.idle_frames(1)
+    sly.path, sly.walk_speed = [(right[0], 0.0, right[1])], 1.5
+    ui = g.ui
+    keep = (ui.bark, ui.bark_bg)
+    f.bark_cd = 99.0
+    hide_ui(g, keep)
+
+    def each(i):
+        cam(i)
+        if i == 6:
+            ui.bark_line(COUNT_LINES[2])
+    d.roll(clip, n, each)
+    restore_ui(g, keep)
 
 
 # ---------------------------------------------------------------------- walking shots
@@ -280,11 +335,24 @@ def s_cluckydides(d, clip, n):
     d.drive(lambda: says(d, "This is my coop"), 1200, "Cluckydides")
     hide_ui(g)
     d.adv_after = None
-    # a hen right in front of the camera is a comb sticking up from behind the words: she sits this one out
-    near = [h for h in g.hens if math.hypot(h.x - camera.world_x, h.z - camera.world_z) < 4.0]
+    # a hen between him and the camera is a comb sticking up from behind the words: two of them stand by him and stay there, pecking,
+    # and the rest sit this one out
+    from breakowt.models import RoosterModel
+    him = next(e for e in scene.entities if isinstance(e, RoosterModel) and e.scale_x > 1.2 and e.enabled)
+    fx, fz = him.x - camera.world_x, him.z - camera.world_z
+    fx, fz = fx / math.hypot(fx, fz), fz / math.hypot(fx, fz)
+    with_him, near = g.hens[:2], g.hens[2:]
+    for h, (side, back, yaw) in zip(with_him, ((-1.45, 0.5, 60.0), (2.0, 0.75, -100.0))):
+        h.x, h.z, h.yaw, h.path = him.x + fz * side + fx * back, him.z - fx * side + fz * back, him.rotation_y + yaw, []
     for h in near:
         h.model.enabled = False
-    d.roll(clip, n)
+
+    def stay(i):
+        for h in with_him:
+            h.path = []
+    stay(0)
+    d.idle_frames(1)
+    d.roll(clip, n, stay)
     for h in near:
         h.model.enabled = True
 
@@ -307,15 +375,15 @@ def s_mail(d, clip, n):
 
 
 def s_dusk_truck(d, clip, n):
-    """Thursday at dusk: the cattle truck backed up to the pasture gate, Chuck walking round it (d4_truck)."""
+    """Thursday at dusk: the cattle truck backing up to the pasture gate, and Chuck there waiting for it (d4_truck)."""
     g = d.g
     d.start_day(4, "d4_truck")
     st = g.story
 
-    def parked():
+    def nearly():
         t = st.props.get("truck")
-        return t is not None and abs(t.x + 11.5) < 0.05 and abs(t.z + 35) < 0.05
-    d.drive(parked, 300, "the truck parked")
+        return t is not None and t.x < -8.6 and abs(t.z + 35) < 0.05
+    d.drive(nearly, 300, "the truck backing up to the gate")
     hide_ui(g)
     d.roll(clip, n)
 
@@ -1095,30 +1163,51 @@ def s_end_card(d, clip, n):
 
 
 ALL = [
-    (1, "title", 58), (2, "card_acres", 58), (3, "aerial", 116), (4, "moocrates", 116), (5, "oak_herd", 58),
+    (1, "title", 58), (2, "card_acres", 58), (3, "aerial", 116), (18, "headcount", 116), (4, "moocrates", 116), (5, "oak_herd", 58),
     (6, "archimoodes", 117), (7, "card_bbq", 58), (8, "moohole", 58), (9, "cluckydides", 116),
     (10, "mail", 58), (11, "dusk_truck", 116), (12, "farmhouse", 116), (13, "fusebox", 116),
     (14, "card_sunday", 87), (15, "tractor", 85), (16, "gate", 85), (17, "boss", 172),
-    # (18 and 19 were Chuck's last charge and the herd on the open road. Ethan: it gave away too much of the ending)
+    # (after it came Chuck's last charge and the herd on the open road. Ethan: it gave away too much of the ending)
     # the co-op half: black, its card, then a leg up over the fence and the levels' other escapes, to its own music
     (20, "card_coop", 100), (21, "coop_legup", 80), (22, "coop_lamp", 100), (23, "coop_trough", 75),
     (24, "coop_button", 45), (25, "coop_cut", 66), (26, "coop_door", 80),
     # and Everybody Out
-    (27, "card_herd", 75), (28, "herd_moo", 100), (29, "herd_rope", 110), (30, "herd_hen", 85), (31, "herd_over", 100),
-    (32, "card_coop_how", 75), (33, "end_card", 125),
+    (27, "card_herd", 90), (28, "herd_moo", 100), (29, "herd_rope", 110), (30, "herd_hen", 85), (31, "herd_over", 100),
+    (32, "card_coop_how", 90), (33, "end_card", 150),
 ]
-PAGE_ONLY = ("coop_button", "coop_cut")     # filmed for the page's pictures (siteclips.py); the trailer goes without them
+PAGE_ONLY = ("aerial", "coop_button", "coop_cut")       # filmed for the page (siteclips.py); the trailer goes without them
 COOP_FIRST = 20
 # shots the trailer uses only part of: (first frame, frames). The boss: just his "I LOST, but I WRESTLED!" and the bucket
-PART = {"boss": (86, 86)}
+# From the co-op card on, everything's a number of beats long (15 frames each): the cuts are on the music
+PART = {"boss": (86, 86), "coop_legup": (15, 60), "coop_lamp": (0, 90), "coop_door": (0, 75), "herd_moo": (0, 90),
+        "herd_rope": (0, 105), "herd_hen": (0, 75), "herd_over": (0, 90)}
 # (looked at frame by frame: the radio coming at the camera, bigger in each, which film.blinks takes for a flicker)
 FLIES_PAST = {"boss": range(155, 160)}
-COOP_MUSIC = "music_stealth"     # the co-op half's own music (the story half keeps the old trailer's audio)
 
 
-OLD_END = 1933 / FPS             # where the old trailer's end card starts in its audio
+def noises():
+    """What you hear in the co-op half besides its music, by shot: [(frame, sound, how loud, left or right)]. The frames are the
+    shot's own, counted from where it's filmed."""
+    from breakowt import synth as sy
+
+    def moo(who, kind):
+        return sy.moo(kind=kind, **sy.VOICES[who])
+    return {
+        "card_coop": [(COOP_GAP + 16, moo("cowleen", "question"), 0.2, 0.5), (COOP_GAP + 36, moo("player", "short"), 0.2, -0.5)],
+        "coop_legup": [(46, sy.sfx_boing(), 0.16, 0.0), (68, sy.sfx_thump(0.4, 55), 0.3, 0.2)],
+        "coop_lamp": [(6, moo("sirloin", "medium"), 0.3, -0.3)],
+        "coop_trough": [(k, sy.metal_hit(0.6, 170), 0.1, -0.2) for k in (6, 20, 34)],
+        "coop_door": [(4, sy.sfx_chain_rattle(), 0.14, 0.0), (10, sy.sfx_whoosh(0.5), 0.12, 0.2)],
+        "herd_moo": [(8, moo("player", "exclaim"), 0.36, 0.0), (44, moo("moomaw", "short"), 0.2, 0.6), (64, moo("cowpernicus", "medium"), 0.18, 0.4)],
+        "herd_rope": [(52, sy.sfx_whoosh(0.35), 0.14, 0.4), (62, sy.sfx_bonk(), 0.4, 0.0), (68, sy.sfx_thump(0.5, 48), 0.4, -0.2)],
+        "herd_hen": [(22, sy.sfx_whoosh(0.35), 0.16, -0.4), (25, sy.squawk(), 0.24, 0.0), (52, sy.chicken_cluck(3), 0.2, 0.0)],
+        "herd_over": [(40, moo("cowleen", "exclaim"), 0.24, 0.3)],
+    }
+
+
 BAR = 4 * 60 / 168               # a bar of the Sunday music
 SKIP_BARS = 2                    # = PART["boss"]'s first frame, to within a third of a frame
+TUNE = 0.7                       # the co-op half's tune, to come out as loud as the story's
 
 
 def used():
@@ -1129,29 +1218,28 @@ def used():
 def soundtrack(audio_file, total):
     """The old trailer's own audio under the story half (cut points unchanged up to the boss, so the moos, the tractor
     and the music land where they did; then two bars of it are skipped, so his part of the fight has its own sounds and
-    the beat goes straight on), fading out into the black; quiet through the black; the game's stealth music
-    (synth.py's, as generated on first run) from the co-op card to the end card; and the old end card's audio under
-    the end card."""
+    the beat goes straight on), fading out into the black; quiet through the black; and from the co-op card to the end a tune
+    of its own (trailer_music.py), with the shots' own noises over it. (It was the game's sneaking music, then the old end card's
+    bit of tune. Ethan: the music at the end can be better.)"""
     import numpy as np
     import film
-    from breakowt.engine.assets import AUDIO_DIR
-    music = AUDIO_DIR / f"{COOP_MUSIC}.wav"
-    if not music.exists():
-        from breakowt.engine import assets
-        for _ in assets.generation_steps():
-            pass
-    shots = used()
-    old = sum(n for num, _, _, n in shots if num < COOP_FIRST) / FPS
-    boss = sum(n for num, _, _, n in shots if num < 17) / FPS
-    end = shots[-1][3] / FPS
-    gap = COOP_GAP / FPS
-    coop = total / FPS - old - end - gap        # the co-op half, card included
+    import trailer_music as tm
+    at, starts = 0, {}
+    for _, name, _, n in used():
+        starts[name] = at
+        at += n
+    assert at == total
+    old, boss, zero = starts["card_coop"] / FPS, starts["boss"] / FPS, starts["card_coop"] + COOP_GAP
+    # the tune's own turns have to be where the pictures' are
+    for name, beat in (("coop_legup", tm.LEVELS), ("card_herd", tm.STOP), ("herd_moo", tm.HERD), ("card_coop_how", tm.RISE), ("end_card", tm.END)):
+        assert starts[name] - zero == beat * tm.BEAT_FRAMES, (name, (starts[name] - zero) / tm.BEAT_FRAMES, beat)
+    assert total - zero == tm.LAST * tm.BEAT_FRAMES, (total - zero) / tm.BEAT_FRAMES
+    assert film.RATE == tm.SR
+    noise = [((starts[name] - PART.get(name, (0, 0))[0] + i - zero) / FPS, x, gain, pan)
+             for name, those in noises().items() for i, x, gain, pan in those]
     a = film.sound(audio_file)
     story = film.splice(a, boss, boss + SKIP_BARS * BAR)
-    m = film.sound(music)
-    m = np.tile(m, (1, 1 + int(coop * film.RATE) // m.shape[1]))
     return np.concatenate([
         film.fade(film.fit(story, old), out=1.2),
-        np.zeros((2, round(gap * film.RATE)), np.float32),
-        film.fade(film.fit(m, coop) * 1.5, into=0.6, out=0.9),
-        film.fade(film.fit(a[:, round(OLD_END * film.RATE):], end), into=0.15)], axis=1)
+        np.zeros((2, round(COOP_GAP / FPS * film.RATE)), np.float32),
+        film.fit(tm.tune(noise) * TUNE, (total - zero) / FPS)], axis=1)

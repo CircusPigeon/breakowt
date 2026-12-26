@@ -150,6 +150,10 @@ shit like what Ive told you today." So every place, prop and story scene was pho
 - **The trailer and the page's pictures filmed again on 1.4**, the same shots plus Everybody Out: its own card, a cow on a cow's back calling the herd out,
   the rope and the butt that ends it, the hen on the hat, and the herd coming over the hay. 87 seconds now. The dawn isn't in it: that's the level's ending.
 - `trailer_scenes.herd_level` opens the level with the herd awake in the pasture; `Coop.walk` and `Coop.hush` move you and quiet Moocrates.
+- Ethan on the first cut: "At the beginning the same shot is used twice [...] I also think the music at the end can be better." The shot after the title is
+  Chuck counting cows now (`s_headcount`; `s_aerial` is only for the page's big picture), and from the co-op card on it's a hoedown on the pasture's own tune
+  (`trailer_music.py`, 120 beats a minute, so 15 frames a beat). **Every shot in that half is a whole number of beats long**: `soundtrack` stops if the tune's turns
+  and the pictures' don't match. The shots' own noises (`noises`) go over it by frame. It's only been measured, never listened to by whoever wrote it.
 - For the camera only: in the hay shot only cows already over it show their moos, since the others' were half hidden behind the ones on top.
 - `PAGE_ONLY` shots (the breaker and the cut fence) are filmed for the page's pictures and left out of the trailer.
 - On the page, Everybody Out has four tiles at the top of the co-op pictures (`coop-over`, `coop-rope`, `coop-ride`, `coop-hen`) and one sentence.

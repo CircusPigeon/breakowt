@@ -3,8 +3,8 @@
     xvfb-run -a -s "-screen 0 1600x900x24" python -B tools/trailer.py OUT.mp4
 
 The first part recreates the old hand-made trailer shot for shot as far as the boss (same scenes, same order, same cut
-points, so its audio track, tools/trailer_audio.m4a, still lines up), and stops there, before the ending; then a moment of black, the co-op half to its own music
-(trailer_scenes.COOP_MUSIC), and the end card.
+points, so its audio track, tools/trailer_audio.m4a, still lines up), and stops there, before the ending; then a moment of black, and the co-op half
+and the end card to a hoedown of their own (trailer_music.py), cut on the beat.
 
 How it works: the game runs on its fixed test clock (harness.boot: 30 frames a second, not wall time), so every
 run is the same. For each shot the walkthrough bot plays the story up to the scene with rendering switched off
@@ -39,7 +39,6 @@ FADE = 8                       # frames to and from black at each cut, as in the
 AUDIO = HERE / "trailer_audio.m4a"
 VOLUME = 0.5        # (it was mixed as loud as a pop record, for something that plays in a web page)
 OLD_BOSS = 1418                # the frame the old trailer's boss fight started on (47.27 s)
-END_CARD = 125                 # the end card's frames (4.17 s), as long as the old one
 
 
 class Args:
@@ -59,6 +58,7 @@ class Director(walkthrough.Bot):
         super().__init__(app, g, Args())
         self.out_dir = out_dir
         self.preview = preview
+        g.ui.moodal_banner = lambda *a: None        # (one came up over the herd going over the hay)
         self.enc = None
         self.nframes = 0
         self.rendering = False
@@ -244,8 +244,9 @@ def main():
 
 def record(work, only, preview):
     import trailer_scenes as scenes
-    old = sum(n for num, _, n in scenes.ALL if num < 17)
-    assert old == OLD_BOSS and scenes.ALL[-1][2] == END_CARD, "the recreated part must keep the old cut points"
+    names = [name for _, name, _, _ in scenes.used()]
+    old = sum(n for _, _, _, n in scenes.used()[:names.index("boss")])
+    assert old == OLD_BOSS, "the recreated part must keep the old cut points"
     t0 = _time.time()
     # a save folder of its own, empty every run: the same Moo-dals, clovers and stock each time
     saves = work / "saves"
