@@ -170,7 +170,7 @@ shit like what Ive told you today." So every place, prop and story scene was pho
 - Then: "the very ending "trim and a haircut, two cents" or whatever is cringe, but the ending song is great, can you similarly revamp the intro song just
   slightly?" The hoedown ends on the tune's last chord now.
 - Then, on the finished one: "Why are the beginning and ending music of the trailer like the same? And I hear fireflies when there shouldnt be? And the
-  transitions need a little bit more smoothing audio wise. The music is too grandious tone it down JIST a tad" (branch `trailer-sound`, not on main until his yes):
+  transitions need a little bit more smoothing audio wise. The music is too grandious tone it down JIST a tad" (merged to main on his yes, after 1.4 was built; the page is live):
   - **The story half is the first trailer's own recording again** (tools/trailer_audio.m4a), a little softer, with some room round it and gentler joins
     (`trailer_scenes.softened`). Four openings were written from scratch in between (the hoedown's band, a whistle, a train beat, the fight's riff on a
     guitar) and he liked none: "less childish / AI", "Why did you make it sound medieval?", "Maybe just start from the original and tweak it slightly.... this
