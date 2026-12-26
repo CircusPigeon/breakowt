@@ -603,6 +603,25 @@ class Coop:
         self.g.input("x")
         self.run(0.6)
 
+    def hush(self):
+        """Moocrates has nothing more to say."""
+        self.c.say_q = []
+        self.c._next_box()
+
+    def walk(self, way, speed, moo=0.0):
+        """The cow you're in, along those points, off camera, mooing every so many seconds."""
+        p, i = self.g.player, 0
+        for x, z in way:
+            while math.hypot(x - p.x, z - p.z) > speed * DT:
+                yaw = math.degrees(math.atan2(x - p.x, z - p.z))
+                a, s = math.radians(yaw), speed * DT
+                nx, nz = p.x + math.sin(a) * s, p.z + math.cos(a) * s
+                self.place("me", nx, nz, ground_y(self.g, nx, nz), yaw=yaw)
+                if moo and i % int(moo * FPS) == 0:
+                    self.c.input("m")
+                self.d.idle_frames(1)
+                i += 1
+
     def cinematic(self, light=None, bright=1.0):
         """Third person, no HUD: the free camera does the looking. Co-op never shows your own cow from outside
         (Game._update_coop), so a stand-in in her co-op coat (the one the other player sees) follows the cow
@@ -864,6 +883,183 @@ def s_coop_door(d, clip, n):
     k.cut()
 
 
+# ---------------------------------------------------------------------- Everybody Out
+def herd_level(d):
+    """The open farm, things where they are on the first of its nights, with the herd up and about."""
+    from breakowt import coop, coopherd
+    k = getattr(d, "_herd", None)
+    if k is not None and d.g.coop is k.c and k.c.phase == "play" and k.c.level == coop.HERD_LV:
+        return k, k.c._own()
+    k = Coop(d)
+    k.level(coop.HERD_LV)
+    own = k.c._own()
+    if own.night is not coopherd.NIGHTS[0]:
+        own.next = 0
+        k.level(coop.HERD_LV)
+        own = k.c._own()
+    k.c.follow = False
+    k.hush()
+    d._herd = k
+    return k, own
+
+
+def s_card_herd(d, clip, n):
+    card(d, clip, n, "Everybody Out", "You have one night to get all 42 cows off the farm.")
+
+
+def s_herd_moo(d, clip, n):
+    """Out through the pasture gate: one cow, her friend stood on her back, and most of the herd coming along behind."""
+    k, own = herd_level(d)
+    k.st["doors"] |= 1
+    me = k.c.my_id()
+    k.place("me", -50.0, -24.0, yaw=180.0)
+    k.other().update(on=[me, 0.0, 0.0], yaw=92.0)
+    k.walk([(-44.0, -44.0), (-30.0, -36.0), (-20.0, -35.0)], 3.0, moo=4.0)
+    assert own.herd.following(me) >= 15, f"only {own.herd.following(me)} of the herd came"
+    k.cinematic("night", NIGHT_LIGHT)
+    x0, z0 = d.g.player.x, d.g.player.z
+    cam = free_cam(d, [(0.0, (-12.4, 1.35, -33.4), (-20.5, 1.8, -35.3)), (n * DT, (-6.4, 1.8, -32.8), (-15.0, 1.6, -35.5))])
+
+    def on(i):
+        k.place("me", x0 + 2.4 * i * DT, z0 - 0.1 * i * DT, yaw=92.0)
+        if i == 8:                          # (over the two of them, as her friends see it)
+            moos.append(Bubble(k.stand_in, "Moo!", y=4.1, life=1.9))
+            k.c.moo_n += 1
+        for m in moos:
+            m.update(DT)
+        for at, h in answers:
+            if i == at:
+                d.g.life._herd_moo(h)
+    from breakowt.npc import Bubble
+    moos = []
+    # and the nearest of them that way answer
+    near = sorted((h for h in d.g.herd if h.z > z0 + 0.6 or h.x < x0 - 4.0), key=lambda h: math.hypot(h.x - x0, h.z - z0))
+    answers = list(zip((44, 56, 70), near[:7:3]))
+    d.roll(clip, n, k.rolling(cam, on))
+    k.cut()
+    k.other().pop("on")
+
+
+def s_herd_rope(d, clip, n):
+    """Chuck's got one of them on a rope and he's walking her home. Here comes the other one."""
+    from breakowt import coopherd
+    k, own = herd_level(d)
+    c, ch = k.c, k.c.chuck
+    k.st["doors"] |= 1
+    for cow, (x, z, yaw, lie) in zip(own.herd.cows, own.herd_spots()):      # back in the pasture, all of them
+        cow.x, cow.z, cow.yaw, cow.lie, cow.state, cow.way = x, z, yaw, lie, 0, []
+    k.place("me", 20.0, -20.0, yaw=200.0)
+    k.place("other", 14.5, -44.0, yaw=270.0)
+    ch.start_patrol(coopherd.ROUTE, night=True, torch=True)
+    ch.steady = 0.0
+    ch.place(11.5, -44.0, 270.0)
+    own.caught(1 - c.my_id(), None)
+    k.run(3.0)
+    k.cinematic("night", NIGHT_LIGHT)
+    hit = 62
+    x1, z1 = ch.x - 2.3 * hit * DT, ch.z
+    cam = free_cam(d, [(0.0, (x1 + 1.0, 1.7, z1 - 7.4), (x1 + 2.6, 1.1, z1)), (n * DT, (x1 + 0.2, 1.5, z1 - 6.2), (x1 + 0.6, 0.9, z1))])
+    sm = {"down": False}
+
+    def charge(i):
+        # in past the camera and round the end of the rope, head down, and no further than his back
+        s = max(1.35, 7.4 * (hit - i) * DT + 1.35)
+        ux, uz = 0.76, -0.65
+        if not sm["down"]:
+            tx, tz = ch.x, ch.z
+            k.place("me", tx + ux * s, tz + uz * s, yaw=math.degrees(math.atan2(-ux, -uz)))
+            k.stand_in.graze = 0.75 * max(0.0, min(1.0, 1.0 - (hit - 12 - i) / 10.0))
+        if i == hit:
+            p = d.g.player
+            c._butted(c.my_id(), p.x, p.z, p.yaw, True)
+            d.g.audio.play("headbutt", vol=0.8)
+            sm["down"] = True
+            assert ch.mode == "down", ch.mode
+    d.roll(clip, n, k.rolling(cam, charge))
+    k.cut()
+    ch.set_on(False)
+
+
+def s_herd_hen(d, clip, n):
+    """He's seen her. She's got a hen."""
+    from breakowt import coopherd
+    k, own = herd_level(d)
+    c, ch = k.c, k.c.chuck
+    me, hen = c.my_id(), coopherd.HENS[0]
+    k.place("other", -40.0, -50.0)
+    k.place("me", 3.0, -30.0, yaw=0.0)
+    k.st["things"][hen] = [3.0, -30.0, me, 0.0]
+    ch.start_patrol([(3.0, -28.0), (3.0, -18.0)], night=True, torch=True)
+    ch.steady = 0.0
+    ch.place(3.0, -22.5, 180.0)
+    c.invuln[0] = c.invuln[1] = 99.0
+    k.run(0.2)
+    k.cinematic("night", NIGHT_LIGHT)
+    cam = free_cam(d, [(0.0, (11.0, 1.7, -27.6), (3.0, 1.5, -26.6)), (22 * DT, (10.6, 1.7, -27.4), (3.0, 1.5, -26.4)),
+                       (48 * DT, (7.4, 1.8, -26.6), (3.0, 1.75, -24.0)), (n * DT, (6.8, 1.85, -26.4), (3.0, 1.8, -23.8))])
+
+    def throw(i):
+        k.place("me", 3.0, -30.0, yaw=0.0)
+        if i == 22:
+            own._send_hen(hen, 3.0, -29.0, math.degrees(math.atan2(ch.x - 3.0, ch.z + 29.0)), 14.0)
+        if i > 22:              # (he'd turn his back on us, feeling about)
+            ch.yaw = 180.0 - 48.0 * ease((i - 40) / 16.0) + 7.0 * math.sin(i * 0.35) * ease((i - 40) / 16.0)
+            ch._apply()
+    d.roll(clip, n, k.rolling(cam, throw))
+    k.cut()
+    ch.set_on(False)
+
+
+def s_herd_over(d, clip, n):
+    """Three bales against the broken bit of the east fence, and they come over it one after another."""
+    from breakowt import coopherd
+    k, own = herd_level(d)
+    g, c = d.g, k.c
+    for b in coopherd.BALES[:3]:
+        own._lay(b, 77.0, 6.0)
+    k.run(0.5)
+    assert k.st["ways"] & 2, "no way over the hay"
+    for i, cow in enumerate(own.herd.cows[:26]):
+        cow.x, cow.z, cow.way, cow.lie, cow.state = 62.0 + i % 5 * 2.2, 1.0 + i // 5 * 2.2, [], False, 0
+    k.place("other", 90.0, 11.0, yaw=250.0)
+    k.place("me", 74.0, 6.0, yaw=90.0)
+    k.run(0.3)
+    c.input("m")
+    k.run(0.5)
+    # up the hay and over, as you would
+    from ursina import held_keys
+    p = g.player
+    held_keys["w"] = 1
+    for i in range(300):
+        p.yaw = 90.0
+        if i % 10 == 0 and p.x < 80.5:
+            c.input("space")
+        d.idle_frames(1)
+        if p.x > 87.0:
+            break
+    held_keys["w"] = 0
+    assert p.x > 85.0, f"she didn't get over ({p.x:.1f}, {p.z:.1f})"
+    c.input("m")
+    k.run(0.2)
+    g.life.choir_cd = 99.0
+    for cow in g.herd:              # only the ones already over answer: the rest's moos would be behind the ones on the hay
+        for b in cow.bubbles:
+            b.kill()
+        cow.bubble = lambda text, life=2.2, cow=cow: type(cow).bubble(cow, text, life) if cow.x > 84.5 else None
+    k.cinematic("night", NIGHT_LIGHT)
+    x0, z0 = p.x, p.z
+
+    def lead(i):
+        """You, off up the hill, not so fast that they lose you."""
+        s = min(16.0, 3.4 * i * DT)
+        k.place("me", x0 + 0.62 * s, z0 + 0.785 * s, ground_y(g, x0 + 0.62 * s, z0 + 0.785 * s), yaw=38.0)
+        if i == 40:
+            c.moo_n += 1
+    cam = free_cam(d, [(0.0, (84.6, 1.2, -1.6), (80.2, 1.8, 6.0)), (n * DT, (86.0, 1.4, -2.2), (81.2, 1.7, 6.0))])
+    d.roll(clip, n, k.rolling(cam, lead))
+    k.cut()
+
+
 NIGHT_LIGHT = 2.3    # level 3 is at night: its own sky and stars, brighter, so the moment reads on a small screen
 PLANT_LIGHT = 1.7    # and level 4's inside, by the EXIT sign's light and the one lamp
 
@@ -906,9 +1102,12 @@ ALL = [
     # (18 and 19 were Chuck's last charge and the herd on the open road. Ethan: it gave away too much of the ending)
     # the co-op half: black, its card, then a leg up over the fence and the levels' other escapes, to its own music
     (20, "card_coop", 100), (21, "coop_legup", 80), (22, "coop_lamp", 100), (23, "coop_trough", 75),
-    (24, "coop_button", 45), (25, "coop_cut", 66), (26, "coop_door", 80), (27, "card_coop_how", 75),
-    (28, "end_card", 125),
+    (24, "coop_button", 45), (25, "coop_cut", 66), (26, "coop_door", 80),
+    # and Everybody Out
+    (27, "card_herd", 75), (28, "herd_moo", 100), (29, "herd_rope", 110), (30, "herd_hen", 85), (31, "herd_over", 100),
+    (32, "card_coop_how", 75), (33, "end_card", 125),
 ]
+PAGE_ONLY = ("coop_button", "coop_cut")     # filmed for the page's pictures (siteclips.py); the trailer goes without them
 COOP_FIRST = 20
 # shots the trailer uses only part of: (first frame, frames). The boss: just his "I LOST, but I WRESTLED!" and the bucket
 PART = {"boss": (86, 86)}
@@ -924,7 +1123,7 @@ SKIP_BARS = 2                    # = PART["boss"]'s first frame, to within a thi
 
 def used():
     """The trailer's cut: [(number, name, first frame, frames)]."""
-    return [(num, name) + PART.get(name, (0, n)) for num, name, n in ALL]
+    return [(num, name) + PART.get(name, (0, n)) for num, name, n in ALL if name not in PAGE_ONLY]
 
 
 def soundtrack(audio_file, total):
