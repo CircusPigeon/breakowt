@@ -864,7 +864,7 @@ class DayScripts:
         if self.cur != "d7_tractor" and self.on_tractor():
             self._slide_off_tractor()
 
-    def morning(self, preset="morning", music="music_pasture", amb="day"):
+    def morning(self, preset="morning", music="music_farm", amb="day"):
         g = self.g
         g.set_time(preset)
         g.ambience(amb)

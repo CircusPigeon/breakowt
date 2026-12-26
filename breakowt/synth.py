@@ -35,9 +35,9 @@ def write_wav(path: str, x: np.ndarray, peak: float = 0.89, name: str | None = N
         if m > 1e-9:
             x = x * (peak / m)
     x = np.clip(x, -1.0, 1.0)
-    data = (x * 32767).astype("<i2")
+    data = (np.atleast_2d(x).T * 32767).astype("<i2")          # (n,) is one speaker's worth, (2, n) is both
     with wave.open(path, "wb") as w:
-        w.setnchannels(1)
+        w.setnchannels(data.shape[1])
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes(data.tobytes())
@@ -1367,12 +1367,7 @@ def stereoless_space(x, wet=0.16, size=1.4):
 # music (longer arrangements with real sections, so the loops don't grate)
 # --------------------------------------------------------------------------
 
-G_CHORDS = {
-    "G": ("G2", ["G3", "B3", "D4"]), "C": ("C3", ["C4", "E4", "G4"]), "D": ("D2", ["D3", "F#3", "A3"]),
-    "Em": ("E2", ["E3", "G3", "B3"]), "Bm": ("B1", ["B2", "D3", "F#3"]), "Am7": ("A1", ["A2", "C3", "E3", "G3"]),
-    "D7": ("D2", ["D3", "F#3", "C4"]),
-}
-PASTURE_A = [
+PASTURE_A = [               # the farm's own tune: the band plays it (band.py)
     [("B4", 1), ("D5", 1), ("G5", 1.5), ("F#5", 0.5)], [("E5", 2), ("C5", 1), ("E5", 1)],
     [("D5", 1.5), ("B4", 0.5), ("G4", 1), ("B4", 1)], [("A4", 3), ("R", 1)],
     [("B4", 1), ("E5", 1), ("G5", 1), ("E5", 1)], [("E5", 1.5), ("D5", 0.5), ("C5", 1), ("E5", 1)],
@@ -1384,43 +1379,6 @@ PASTURE_B = [
     [("C5", 1), ("E5", 1), ("G5", 1), ("C6", 1)], [("B5", 1.5), ("A5", 0.5), ("F#5", 2)],
     [("E5", 1), ("G5", 1), ("C5", 1), ("E5", 1)], [("D5", 2), ("F#5", 1), ("A5", 1)],
 ]
-
-
-def pasture_theme() -> np.ndarray:
-    """~100 s of pastoral: intro, A (harmonica), A' (flute), B (fiddle), A'' (both), outro."""
-    bpm = 92
-    beat = 60 / bpm
-    bar = 4 * beat
-    A = ["G", "C", "G", "D", "Em", "C", "D", "G"]
-    B = ["C", "D", "Bm", "Em", "C", "D", "Am7", "D7"]
-    prog = ["G", "G", "C", "D"] + A + A + B + A + ["G", "G"]
-    tr = Track(len(prog) * bar)
-    for i, c in enumerate(prog):
-        root, tones = G_CHORDS[c]
-        tb = i * bar
-        tr.add_wrapped(tb, upright_bass(midi(nm(root)), beat * 1.7, 0.85))
-        tr.add_wrapped(tb + 2 * beat, upright_bass(midi(nm(root) + 7), beat * 1.7, 0.65))
-        pat = [0, 1, 2, 1, 0, 1, 2, 1] if i % 2 == 0 else [0, 2, 1, 2, 0, 2, 1, 2]
-        for j, p in enumerate(pat):
-            tr.add_wrapped(tb + j * beat / 2, pluck(midi(nm(tones[p % len(tones)])), 1.4, 0.55, bright=0.45),
-                           0.3 if j % 2 else 0.36)
-        if 20 <= i < 36:
-            tr.add_wrapped(tb + beat, brush(), 0.16)
-            tr.add_wrapped(tb + 3 * beat, brush(), 0.16)
-    t = 4 * bar
-    for b in PASTURE_A:
-        t = seq(tr, t, beat, b, harmonica, 0.34)
-    for b in PASTURE_A:
-        t = seq(tr, t, beat, b, flute, 0.3)
-    for b in PASTURE_B:
-        t = seq(tr, t, beat, b, fiddle, 0.4)
-    t2 = t
-    for b in PASTURE_A:
-        t = seq(tr, t, beat, b, harmonica, 0.3)
-    for b in PASTURE_A:
-        t2 = seq(tr, t2, beat, b, flute, 0.16, transpose=12)
-    seq(tr, t, beat, [("G4", 4), ("R", 4)], harmonica, 0.3)
-    return stereoless_space(tr.loop(), wet=0.14, size=1.2)
 
 
 def stealth_theme() -> np.ndarray:
@@ -1518,55 +1476,6 @@ def boss_theme() -> np.ndarray:
         seq(tr, (16 + i) * bar, beat, [(n, 0.25) for n in up], kazoo, 0.26, transpose=12 if i % 2 else 0)
     tr.add_wrapped(len(prog) * bar - 2 * beat, slide_whistle(400, 1500, 2 * beat), 0.35)
     return stereoless_space(tr.loop(), wet=0.1, size=0.8)
-
-
-def title_theme() -> np.ndarray:
-    """A tuba-and-kazoo polka with a verse, a chorus and a clarinet bridge (~36 s)."""
-    bpm = 132
-    beat = 60 / bpm
-    bar = 2 * beat
-    verse_prog = ["C3", "C3", "G2", "G2", "F2", "C3", "G2", "C3"] * 2
-    chorus_prog = ["C3", "C3", "F2", "F2", "G2", "G2", "C3", "C3"] * 2
-    bridge_prog = ["F2", "F2", "C3", "C3", "G2", "G2", "C3", "G2"]
-    prog = verse_prog + chorus_prog + bridge_prog
-    chord = {"C3": ["E4", "G4", "C5"], "G2": ["D4", "G4", "B4"], "F2": ["F4", "A4", "C5"]}
-    tr = Track(len(prog) * bar)
-    for i, root in enumerate(prog):
-        tb = i * bar
-        tr.add_wrapped(tb, tuba(midi(nm(root)), beat * 0.6, 0.9))
-        tr.add_wrapped(tb + beat, tuba(midi(nm(root) + 7 - 12), beat * 0.6, 0.8))
-        for off in (0.5, 1.5):
-            for cn in chord[root]:
-                tr.add_wrapped(tb + off * beat, strings(midi(nm(cn)), beat * 0.32, 0.12, attack=0.01, release=0.05,
-                                                        voices=2))
-        tr.add_wrapped(tb, kick(0.25, 0.5))
-        tr.add_wrapped(tb + beat, snare(0.2, 0.3))
-    verse = [
-        ("E5", .5), ("G5", .5), ("G5", .5), ("E5", .5), ("D5", .5), ("F5", .5), ("F5", 1),
-        ("D5", .5), ("F5", .5), ("B4", .5), ("D5", .5), ("C5", .5), ("E5", .5), ("E5", 1),
-        ("A5", .5), ("A5", .5), ("G5", .5), ("E5", .5), ("F5", .5), ("D5", .5), ("E5", .5), ("C5", .5),
-        ("D5", .5), ("E5", .25), ("D5", .25), ("B4", .5), ("G4", .5), ("C5", 1), ("R", 1),
-    ]
-    t = seq(tr, 0, beat, verse, kazoo, 0.5)
-    seq(tr, t, beat, verse, kazoo, 0.5)
-    chorus = [
-        ("G4", 1), ("E4", .5), ("G4", .5), ("C5", .5), ("B4", .5), ("A4", .5), ("G4", .5),
-        ("A4", 1), ("F4", .5), ("A4", .5), ("C5", .5), ("A4", .5), ("F4", 1),
-        ("B4", 1), ("G4", .5), ("B4", .5), ("D5", .5), ("C5", .5), ("B4", .5), ("A4", .5),
-        ("G4", .5), ("E4", .5), ("C4", .5), ("E4", .5), ("G4", 1.5), ("R", .5),
-        ("E5", .5), ("D5", .5), ("C5", .5), ("D5", .5), ("E5", 1), ("C5", 1),
-        ("F5", .5), ("E5", .5), ("D5", .5), ("C5", .5), ("A4", 1), ("F4", 1),
-        ("G4", .5), ("A4", .5), ("B4", .5), ("C5", .5), ("D5", 1), ("B4", 1),
-        ("C5", .5), ("G4", .5), ("E4", .5), ("G4", .5), ("C5", 1.5), ("R", .5),
-    ]
-    t0 = 16 * bar
-    seq(tr, t0, beat, chorus, tuba, 0.55, transpose=-12)
-    seq(tr, t0, beat, chorus, kazoo, 0.4)
-    bridge = [("A4", 1), ("C5", 1), ("F5", 2), ("E5", 1), ("D5", .5), ("C5", .5), ("G4", 2),
-              ("B4", 1), ("D5", 1), ("G5", 1), ("F5", 1), ("E5", .5), ("D5", .5), ("C5", 1), ("D5", 1), ("B4", 1)]
-    seq(tr, 32 * bar, beat, bridge, clarinet, 0.7)
-    tr.add_wrapped(len(prog) * bar - beat, slide_whistle(500, 1300, beat * 0.9), 0.3)
-    return stereoless_space(tr.loop(), wet=0.1, size=0.9)
 
 
 def night_theme() -> np.ndarray:
@@ -1776,7 +1685,7 @@ def sound_category(name):
 
 def loudness_db(x, average):
     x = np.asarray(x, dtype=np.float64)
-    if average or len(x) < int(0.4 * SR):
+    if average or x.shape[-1] < int(0.4 * SR):
         return 10 * np.log10(np.mean(x ** 2) + 1e-12)
     win = int(0.4 * SR)
     c = np.concatenate([[0.0], np.cumsum(x ** 2)])
@@ -1788,7 +1697,9 @@ def master(name, x):
     x = np.asarray(x, dtype=np.float64)
     looped = cat in ("loop",) or name.startswith("music_") and name not in ("music_ending", "music_sad")
     if looped:  # keep loops seamless: filter around the circle
-        x = fft_filter_periodic(x - np.mean(x), lambda f: (f > 18).astype(float))
+        def round_the_circle(ch):
+            return fft_filter_periodic(ch - np.mean(ch), lambda f: (f > 18).astype(float))
+        x = round_the_circle(x) if x.ndim == 1 else np.stack([round_the_circle(ch) for ch in x])
     else:
         x = highpass(x, 18)
     x = x * 10 ** ((LOUDNESS[cat] - loudness_db(x, cat in ("music", "loop"))) / 20)
@@ -1884,7 +1795,20 @@ def _voice_catalog():
     return items
 
 
+def _apart(make):
+    """A sound with random numbers of its own, so that changing it doesn't change every sound after it."""
+    def made():
+        global _rng
+        was, _rng = _rng, np.random.default_rng(47)
+        try:
+            return make()
+        finally:
+            _rng = was
+    return made
+
+
 def catalog():
+    from breakowt import band           # (it plays on this file's instruments)
     c = {}
     c.update(_voice_catalog())
     for i in range(4):
@@ -1970,8 +1894,9 @@ def catalog():
         "frog_chorus": sfx_frog_chorus,
         "owl_hoot": sfx_owl_hoot,
         # music
-        "music_title": title_theme,
-        "music_pasture": pasture_theme,
+        # (a sound that's changed goes under a new name: a player's folder keeps the ones it has, so only that one gets made)
+        "music_polka": _apart(band.title_theme),
+        "music_farm": _apart(band.pasture_theme),
         "music_stealth": stealth_theme,
         "music_night": night_theme,
         "music_boss": boss_theme,
@@ -1985,6 +1910,7 @@ def catalog():
         "splat": sfx_splat,
         "air_brake": sfx_air_brake,
         "loop_reversing": loop_reversing,
+        "music_hoedown": _apart(band.hoedown),
     })
     return c
 

@@ -883,7 +883,7 @@ class HerdLevel(OwnLevel):
         stay = [(h.x, h.z, h.yaw) for h in g.herd]
         t, T, pace = 0.0, 10.6, 1.55
         title = "Everybody got out" if out == of else f"{out} of {of} got out" if out else "Nobody got out"
-        g.audio.music_play("music_ending", 0.9, fade=0.5)
+        g.audio.music_play("music_hoedown", 0.9, fade=0.5)
         said = False
         while t < T:
             dt = min(0.05, time.dt)

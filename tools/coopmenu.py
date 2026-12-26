@@ -112,7 +112,7 @@ def main():
                 drawn, why = chuck_drawn(app, g, harness)
                 if not drawn:
                     got.append(f"Chuck not drawn ({why})")
-                mus = coop.LEVEL_MUSIC.get(L["key"], "music_pasture")
+                mus = coop.LEVEL_MUSIC.get(L["key"], "music_farm")
                 if g.audio.music_name not in (mus, "music_stealth"):
                     got.append(f"music {g.audio.music_name!r}, not {mus!r}")
             print(f"{mode:5s} level {no} ({way}): " + ("OK" if not got else "FAIL " + "; ".join(got)), flush=True)

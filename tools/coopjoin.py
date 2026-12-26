@@ -272,7 +272,7 @@ def player(role, lv, tmp, shots, size):
     if role == "join":
         put(tmp / f"ob_seen_L{no(lv)}", "1")
     mus = g.audio.music_name
-    wanted = coop.LEVEL_MUSIC.get(L["key"], "music_pasture")
+    wanted = coop.LEVEL_MUSIC.get(L["key"], "music_farm")
     have_file = any((ROOT / "assets").rglob(f"{wanted}.*")) if (ROOT / "assets").exists() else True
     check("music", mus in (wanted, "music_stealth") and have_file, f"{mus}")
     if shots:

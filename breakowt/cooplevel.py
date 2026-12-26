@@ -51,7 +51,7 @@ class CallSign:
 
 class OwnLevel:
     DATA: dict = {}             # its entry in coop.LEVELS
-    MUSIC = "music_pasture"
+    MUSIC = "music_farm"
     RUN_REACH = 22.0            # how far a running cow's bell carries at its loudest (coop.RUN_REACH)
     CLOVERS: list = []          # coop.COOP_CLOVERS
     TALK: dict = {}             # coop.COOP_TALK

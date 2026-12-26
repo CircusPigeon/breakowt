@@ -122,7 +122,7 @@ class HayTractor(SharedTractor):
 
 class HayRun(OwnLevel):
     DATA = HAY_LEVEL
-    MUSIC = "music_pasture"
+    MUSIC = "music_farm"
     RUN_REACH = 22.0
     LINES = HAY_LINES
     # in the stall by the ladder; under the loft's far corner; and out on the drive, between two rows of churns

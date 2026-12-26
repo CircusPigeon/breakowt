@@ -270,7 +270,7 @@ class Inside:
 
 class CoatLevel(OwnLevel):
     DATA = COAT_LEVEL
-    MUSIC = "music_pasture"
+    MUSIC = "music_farm"
     RUN_REACH = 22.0
     LINES = COAT_LINES
     BOOST = PEG

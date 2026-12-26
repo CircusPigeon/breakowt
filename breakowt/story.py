@@ -210,7 +210,7 @@ class Story(DayScripts):
     def __init__(self, g):
         self.g = g
         self.music_locked = False
-        self.base_music = "music_pasture"
+        self.base_music = "music_farm"
         self.day = 0
         self.cur = None
         self.cur_save = False
@@ -495,7 +495,7 @@ class Story(DayScripts):
         g.farmer.set_visible(False)
         g.env.set_preset("sunset")
         g.ambience("day")
-        g.audio.music_play("music_title", 0.8, fade=1.0)
+        g.audio.music_play("music_polka", 0.8, fade=1.0)
         for c in g.cows.values():
             c.set_visible(True)
         for h in g.herd:

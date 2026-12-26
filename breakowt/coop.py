@@ -968,7 +968,7 @@ def scene_root():
 
 
 # each level's music: the story's tracks by time of day (morning and noon on the pasture, the two nights)
-LEVEL_MUSIC = {"cutters": "music_pasture", "loft": "music_pasture", "dark": "music_night"}
+LEVEL_MUSIC = {"cutters": "music_farm", "loft": "music_farm", "dark": "music_night"}
 EGG_WIPE = 5.0
 # Things to pick up and throw besides rocks (the story's throwables, and a bottle), each with its own effect on
 # Chuck. They lie about the farm all the time, but each is put where one level needs that kind of help:
@@ -1804,7 +1804,7 @@ class Coop:
         g.ui.clover_text.enabled = True       # your Golden Clovers, where single player shows them: co-op earns and spends them too
         g.ui.set_keys_hint(SOLO_HINT if self.solo else COOP_HINT)
         g.ambience("day")
-        g.audio.music_play("music_title", 0.5, fade=2.0)
+        g.audio.music_play("music_polka", 0.5, fade=2.0)
         if self.host:
             # practising alone there's nobody to wait for: straight to the level
             self._host_level(self.start_lv, "intro" if self.solo else "wait")
@@ -2979,7 +2979,7 @@ class Coop:
             return
         ch = gs.get("ch", [])
         chase = len(ch) > 7 and ch[7] not in (None, -1)
-        want = "music_stealth" if (chase or su > 0.3) else LEVEL_MUSIC.get(LEVELS[lv]["key"], "music_pasture")
+        want = "music_stealth" if (chase or su > 0.3) else LEVEL_MUSIC.get(LEVELS[lv]["key"], "music_farm")
         if want != self.g.audio.music_name:
             self.g.audio.music_play(want, 0.8 if want == "music_stealth" else 0.6, fade=2.5)
 
@@ -5633,7 +5633,7 @@ class Coop:
         farmer.rotation_y = -25
         mark = _label(farmer, "", 2.6, scale=34)
         ents += [truck, farmer]
-        g.audio.music_play("music_ending", 0.9, fade=0.5)
+        g.audio.music_play("music_hoedown", 0.9, fade=0.5)
         g.audio.loop("coop_truck", "loop_truck", vol=1.0, pos=(0, 1, 132), rng=120, group="sfx")
 
         def place_cows(dt):

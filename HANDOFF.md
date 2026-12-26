@@ -82,6 +82,11 @@ the main co-op mode if it's any good. The six levels stay as they are. **COOP.md
     danger sign (`tex_sign_voltage`). **Level 2's trough** is a hay feeder standing between two end posts, with none through the middle (`make_trough`).
   - **Chuck's clipboard** lay across his wrist, half into him. It's in his hand now, and the pencil you're after is behind his ear till you've had it
     (`FarmerModel.set_tool("clipboard")`, `"clipboard_only"`; heldcheck).
+- **The farm's band** (`band.py`; Ethan liked the trailer's hoedown and asked for the opening song and the game's music to match): banjo, bass, harmonica,
+  fiddle and claps play the title screen (`music_polka`, the same polka), the farm by day (`music_farm`, the same tune) and co-op's victories
+  (`music_hoedown`). The story's epilogue keeps its own music. In stereo, unlike the other sounds. **A sound that changes gets a new name in
+  `synth.catalog`**, not a new AUDIO_VERSION: players then wait for that one (a few seconds) and not for all of them (over a minute). No joke endings:
+  he found "shave and a haircut" cringe. tools/test_band.py.
   - **The Mac workflow's self-test has 40 minutes**, not 25: the Intel machine got to OK in 25 and was cut off.
 - **"And you got rid of AI-isms right? Like "other cows can move, and so can chuck" is weird"**: every line outside the conversations was read again, and
   about ninety were rewritten. What had gone wrong: prompts and notes written like riddles ("Bar up, bolt back: the doors are giving...", "Gate hook up. It
