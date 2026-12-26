@@ -4,3 +4,8 @@ screenshots/
 *.log
 dist/
 build/
+
+# Valve's, for trying Steam (STEAM.md): not ours to put here
+steam_api64.dll
+libsteam_api.*
+steam_appid.txt

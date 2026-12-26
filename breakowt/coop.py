@@ -1620,6 +1620,7 @@ COOP_CONTROLS = [
     ("H", "hint", ("h",)), ("Enter", "skip Moocrates' line", ("enter", "left mouse down")),
 ]
 FRIEND_CONTROLS = [("T", "point at something", ("t",))]         # (with somebody there to see)
+STEAM_CONTROLS = [("I", "invite friends", ("i",))]              # (with Steam to ask them through)
 SOLO_CONTROLS = [("X", "swap cows", ("x",)), ("F", "other cow follows / stays", ("f",)),
                  ("N", "other cow moos", ("n",))]
 # the standing reminder in the bottom-left corner, where single player has "[Tab] journal & map    [H] hint"
@@ -3484,7 +3485,8 @@ class Coop:
         if self.host and 0 <= self.level < len(LEVELS) and not self.ending:
             opts.append(("Restart level", self._confirm_restart))      # the host restarts it for everyone
         opts.append(("Leave co-op", self.leave))
-        rows = control_rows(COOP_CONTROLS + (SOLO_CONTROLS if self.solo else FRIEND_CONTROLS))
+        rows = control_rows(COOP_CONTROLS + (SOLO_CONTROLS if self.solo else FRIEND_CONTROLS) +
+                            (STEAM_CONTROLS if g.steam.can_invite() else []))
         if g.steam.can_invite():
             opts.insert(1, ("Invite friends", g.steam.open_invites))
         ui.open_menu("PAUSED" if self.solo else "MENU", opts, subtitle=sub, name="menu", controls=rows)
@@ -3986,7 +3988,9 @@ class Coop:
         except OSError:
             traceback.print_exc()
         for ev, pid in core.events:
-            name = (core.peers().get(pid) or {}).get("name") or (f"Cow {pid}" if pid is not None else "")
+            name = core.names.get(pid) or (f"Cow {pid}" if pid is not None else "")
+            if ev == "joined" and pid == 0:
+                continue                # (the host was here first: you joined them, and "Connected" has said so)
             if self.ending:
                 continue                # everyone's watching the ending; the host leaving at its end is expected
             if ev in ("host_left", "host_lost"):
@@ -5081,7 +5085,7 @@ class Coop:
         me = self.my_id()
         self.tally.update(dt, self.t, gs, self._moos(), self._by_boost)
         if lv != self.level and 0 <= lv < len(LEVELS):
-            if not self.host and self.level < 0 and lv != self.start_lv:
+            if not self.host and self.level < 0 and self.start_lv not in (None, lv):
                 # joined from a different level than the host's: everyone plays the host's
                 self.join_note = f"The host picked {titled(lv)}, so that's what you're playing."
             self._build_level(lv)
@@ -5785,7 +5789,8 @@ def begin(g, role, addr=None, name=None, port=None, level=0, line=None):
         st.clear_day()
         g.runner.stop("story")
         c = Coop(g, core)
-        c.start_lv = max(0, min(len(LEVELS) - 1, int(level or 0)))     # level select: where the host starts
+        # level select: where the host starts (None: you walked into a friend's game on Steam, and never picked one)
+        c.start_lv = max(0, min(len(LEVELS) - 1, int(level or 0))) if line is None else None
         g.coop = c
         c.start()
 

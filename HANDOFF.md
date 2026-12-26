@@ -38,6 +38,18 @@ rounds below, newest first). This file tracks what the game is now.
 - [x] Ending + epilogue cards (the player asked for no credits roll)
 - [x] Automated walkthrough test: every day passes (`tools/walkthrough.py`)
 
+### Steam invites, Dec 25 (branch `steam-invites`: not on main until Ethan's yes)
+Ethan: "build the steam invites". [STEAM.md](STEAM.md) says how it's put together, what he has to do before it can go out, and how to try the real one.
+- **It has never talked to the real Steam.** Valve's library isn't on this machine and it's his account and his agreement, so everything's been against
+  `tools/fakesteam.py`, which hands `steamlink.py` real C function pointers and Valve's own layouts. Those came from compiling the SDK's headers with gcc for
+  both packings (Windows 8, Mac 4: `LobbyCreated_t`, `LobbyEnter_t` and `CallbackMsg_t` differ), and all 32 functions were compared with its declarations.
+- `steamlink.Line` is a UDP socket as far as `NetCore` can tell, its addresses ("steam", who); a host has `Both`. **An address on Steam comes back**: a UDP
+  guest who rejoins has a new port, a Steam one has the same ID, so a second hello starts their count of packets again, and the last game's line to them
+  isn't hung up under the new one. Taking either out fails test_steam.
+- A host hears only people in the lobby, and a guest only the host. A lobby carries the protocol number ("v"), so a friend on another version is told so.
+- `steamplay.plain` cuts a Steam name down to what the font can draw, and takes `<` and `>` out: buttons read tags.
+- Not in it: anything needing the overlay, a public list of games, achievements.
+
 ### Round of Dec 25, evening (branch `open-farm`, merged to main: "merge it into main once the checks pass"): Everybody Out
 Ethan: "I agree we need to lean into coop harder. How can it be better? More intuitive? Less scripted?" and then, to the plan he was given,
 "Do all your ideas". The plan: rules that work everywhere, getting caught being funny, and one open level with one line of instructions, to be
@@ -949,6 +961,7 @@ Graphics: Low / Medium (default) / High, plus the Comfort & reading controls des
   `Door.center()` / `Door.player_opened` feed Chuck's open-door check.
 - `player.py`, `farmer.py`, `npc.py`, `combat.py`, `vehicle.py`, `models.py`, `ui.py`, `items.py`.
 - `moodals.py` (achievements) and `life.py` (wildlife and reactions), both fed by `Game.event`.
+- `steamlink.py` (Valve's library, no engine in it) and `steamplay.py` (what the player sees of it): STEAM.md.
 - Any node that copies a render state (like the herd LOD) must not copy the net ShaderAttrib: scene-wide
   inputs live on `render` and are updated every frame, and a copied attrib freezes them.
 - `engine/`: `shading.py` (GLSL, shadows, time of day), `postfx.py`, `gpuprobe.py`, `meshbuilder.py`, `physics.py`, `audio.py`, `script.py`, `assets.py`, `boot.py`.

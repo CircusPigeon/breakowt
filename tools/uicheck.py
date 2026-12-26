@@ -554,7 +554,7 @@ def main():
     check(not any(f"[{k}]" in coop.COOP_HINT for k, _, _ in coop.SOLO_CONTROLS) and
           not any(f"[{k}]" in coop.SOLO_HINT for k, _, _ in coop.FRIEND_CONTROLS),
           "co-op: the key hint names no practice-only keys online, and no friends-only ones practising")
-    rows = coop.COOP_CONTROLS + coop.FRIEND_CONTROLS + coop.SOLO_CONTROLS
+    rows = coop.COOP_CONTROLS + coop.FRIEND_CONTROLS + coop.SOLO_CONTROLS + coop.STEAM_CONTROLS
     co_rows = {k: raw for k, _, raw in rows}
     for hint in (coop.COOP_HINT, coop.SOLO_HINT):
         for k in hint_keys(hint):

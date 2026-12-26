@@ -292,6 +292,7 @@ class NetCore:
         self._hello_t = -1e9
         # host: id -> {"addr", "state", "seen", "seq"}; join: id -> {"state", "seen"}
         self.players = {}
+        self.names = {}                    # id -> what they're called, for whoever's only just come or has gone
         if role == "host":
             self.players[0] = {"addr": None, "seen": clock(), "seq": 0, "state": None}
         self.events = []                   # ("joined"/"left"/"full", id) for the game to show
@@ -420,6 +421,8 @@ class NetCore:
                     pid = max([0] + list(self.players)) + 1
                     self.players[pid] = {"addr": addr, "seen": now, "seq": 0, "state": None}
                     self.events.append(("joined", pid))
+                if isinstance(msg.get("name"), str):
+                    self.names[pid] = msg["name"][:24]
                 # (somebody on Steam comes back with the address they had: they count from 1 again, and before we've missed
                 # them, every place they sent would have looked older than the last)
                 self.players[pid].update(seq=0, seen=now)
@@ -477,6 +480,7 @@ class NetCore:
                 if pid not in self.players:
                     self.events.append(("joined", pid))
                 self.players[pid] = {"state": clean_state(st), "seen": now}
+                self.names[pid] = self.players[pid]["state"].get("name", "")
             for pid in [p for p in self.players if p not in seen]:
                 del self.players[pid]
                 self.events.append(("left", pid))

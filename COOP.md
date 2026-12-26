@@ -12,6 +12,8 @@ them), then how to play it:
 - **Host a game:** a join code shows on screen while you wait: four letters for somebody on the same Wi-Fi (`K7QM`), seven for
   anybody else (`7K2-Q9XM`).
 - **Join a game:** type the host's join code (or their address), Enter. You play whichever level the host picked.
+- **On Steam:** host, then press I (or Esc, Invite friends) and pick who to ask. Whoever's asked finds "Join your-name's game" at the top
+  of the Co-op page, or says yes in Steam. No code, and routers don't come into it. Only in a copy from Steam: STEAM.md.
 - **Single player (play both cows):** see Testing alone below.
 - Or from a terminal: `python main.py --coop-host` and `python main.py --coop-join 192.168.1.20`
   (`--port 47474` and `--name Bessie` are optional).

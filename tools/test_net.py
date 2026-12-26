@@ -80,6 +80,7 @@ class NetTests(unittest.TestCase):
         self.host.poll()
         self.assertNotIn(1, self.host.players)
         self.assertIn(("left", 1), self.host.events)
+        self.assertEqual(self.host.names[1], "A", "still known by name, to say who's gone")
 
     def test_bye(self):
         a = self.join("A")

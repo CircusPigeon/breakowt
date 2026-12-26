@@ -42,7 +42,7 @@ class Copy:
         os.environ["BREAKOWT_SAVE_DIR"] = tempfile.mkdtemp(prefix="steamcheck_")
         import harness
         self.h, self.shots, self.tmp, self.who = harness, shots, Path(tmp), "alice" if me == ALICE else "bess"
-        self.ok = True
+        self.ok, self.t0 = True, time.monotonic()
         self.far = fakesteam.Far(port)
         from breakowt import steamlink
         self.lib = fakesteam.Lib(fakesteam.Far(port), me)
@@ -50,9 +50,11 @@ class Copy:
         self.steamlink = steamlink
         self.app, self.g = harness.boot(size=(1280, 720), fps=30)
         g = self.g
+        self.notes, real = [], g.ui.toast
+        g.ui.toast = lambda text, *a, **k: (self.notes.append(text), real(text, *a, **k))[1]
         g.apply_quality("low")
         g.story.start(0)
-        g.steam.going = steamlink.lobby_in(list(argv))[0]
+        g.steam.going = self.asked = steamlink.lobby_in(list(argv))[0]
         self.steps(5)
 
     def steps(self, n):
@@ -69,7 +71,7 @@ class Copy:
 
     def check(self, name, ok, detail=""):
         self.ok = self.ok and bool(ok)
-        print(f"  {self.who:5s} {name}: {'OK' if ok else 'FAIL'} {detail}", flush=True)
+        print(f"  {time.monotonic() - self.t0:5.1f} s  {self.who:5s} {name}: {'OK' if ok else 'FAIL'} {detail}", flush=True)
 
     def shot(self, name):
         if self.shots:
@@ -129,8 +131,10 @@ def alice(c):
     c.check("your Steam name's what you're called", g.coop.core.name == "Alice", g.coop.core.name)
     c.steps(60)
     c.shot("playing")
+    c.check("told who's come", "Bess joined." in c.notes and not any("Cow 1" in n for n in c.notes), str(c.notes))
     c.say("seen_1")
     c.check("she goes", c.until(lambda: others() == [], 60))
+    c.check("told who's gone", "Bess left." in c.notes, str(c.notes[-2:]))
     c.say("gone_1")
     # (she's off playing the story; the yes is pressed in Steam)
     c.wait("in_story")
@@ -146,6 +150,8 @@ def alice(c):
     g.coop.input("escape")
     c.steps(2)
     c.check("it's on the menu too", modal_rows(g)[:2] == ["Resume", "Invite friends"], str(modal_rows(g)))
+    from uicheck import texts_under
+    c.check("and on the list of controls", "invite friends" in [t.text for t in texts_under(g.ui.modal_root)])
     c.shot("menu")
     g.ui._modal_state["buttons"][1].on_click()
     c.steps(2)
@@ -163,16 +169,14 @@ def alice(c):
 def bess(c):
     g = c.g
     playing = lambda: g.coop is not None and any(p.get("name") == "Alice" and "x" in p for p in g.coop.core.peers().values())  # noqa: E731
-    if g.steam.going is not None:
+    if c.asked is not None:
         c.check("in, from the command line", c.until(playing, 60))
         c.steps(60)
         c.say("bess_ready")
         c.check("the host stops, and she's told", c.until(lambda: g.state == "title", 60))
         c.wait("alice_done", 60)
         c.end()
-    toasts = []
-    real = g.ui.toast
-    g.ui.toast = lambda text, *a, **k: (toasts.append(text), real(text, *a, **k))[1]
+    toasts = c.notes
     g.story.open_title("coop")
     c.steps(3)
     n = len(g.story.title_buttons)
@@ -185,11 +189,20 @@ def bess(c):
     click(g, "Join Alice's game")
     c.check("in, from the Co-op page", c.until(playing, 60))
     c.wait("seen_1")
+    c.check("told once that she's in", [n for n in toasts if "Alice joined" in n or "so you are too" in n] == [] and
+            "Connected." in toasts, str(toasts))
     c.shot("playing")
     g.coop.leave()
     c.wait("gone_1")
     g.story.new_game(1)
-    c.check("on with the story", c.until(lambda: g.state == "play" and not g.cutscene and not g.in_dialogue, 60) or g.state == "play")
+    n = [0]
+
+    def getting_on():
+        n[0] += 1
+        if n[0] % 6 == 0 and (g.cutscene or g.in_dialogue):
+            g.input("space")
+        return g.state == "play" and not g.cutscene and not g.in_dialogue and g.controls_enabled()
+    c.check("on with the story", c.until(getting_on, 60), g.state)
     c.say("in_story")
     c.check("in, out of the story", c.until(playing, 90), g.state)
     c.steps(30)
