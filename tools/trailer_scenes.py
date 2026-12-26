@@ -90,7 +90,7 @@ def s_card_acres(d, clip, n):
     # the title camera keeps turning behind the card, so the aerial picks up where the title left off
     g = d.g
     g.ui.set_fade(1.0)
-    g.ui.title_card("Happy Acres", "Forty-nine cows. One farmer. One planner.", 1.0)
+    g.ui.title_card("Happy Acres", "Forty-nine cows and one farmer.", 1.0)
     d.roll(clip, n)
     g.ui.title_card("", "", 0)
     g.ui.set_fade(0.0)
