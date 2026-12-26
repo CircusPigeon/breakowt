@@ -36,11 +36,13 @@ N = 120             # 4 s
 # name: (the trailer's shot, first frame, frames); a few frames in from the shot's ends, clear of its cuts
 CUTS = {"aerial": ("aerial", 3, 111), "rooster": ("cluckydides", 3, 111), "herd": ("archimoodes", 3, 111),
         "grass": ("moohole", 2, 54), "chuck": ("boss", 66, 44), "wake": ("moocrates", 3, 111),
-        "truck": ("dusk_truck", 3, 111)}
+        "truck": ("dusk_truck", 3, 111),
+        "coop-over": ("herd_over", 2, 96), "coop-rope": ("herd_rope", 24, 84)}
 BIG = {"aerial": (1280, 720)}
 # name: (the trailer's shot, the frame)
 STILLS = {"coop-trough": ("coop_trough", 40), "coop-breaker": ("coop_button", 25), "coop-cut": ("coop_cut", 6),
           "coop-legup": ("coop_legup", 58), "coop-lamp": ("coop_lamp", 60), "coop-door": ("coop_door", 60),
+          "coop-ride": ("herd_moo", 60), "coop-hen": ("herd_hen", 62),
           "fight": ("boss", 153)}
 
 
