@@ -932,9 +932,9 @@ def s_herd_moo(d, clip, n):
                 d.g.life._herd_moo(h)
     from breakowt.npc import Bubble
     moos = []
-    # and the nearest of them that way answer
-    near = sorted((h for h in d.g.herd if h.z > z0 + 0.6 or h.x < x0 - 4.0), key=lambda h: math.hypot(h.x - x0, h.z - z0))
-    answers = list(zip((44, 56, 70), near[:7:3]))
+    # and the nearest of them answer, on the side where the two of them aren't in front of it
+    near = sorted((h for h in d.g.herd if h.z > z0 + 3.2), key=lambda h: math.hypot(h.x - x0, h.z - z0))
+    answers = list(zip((44, 64), near[:5:4]))
     d.roll(clip, n, k.rolling(cam, on))
     k.cut()
     k.other().pop("on")
