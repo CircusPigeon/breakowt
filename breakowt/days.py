@@ -3782,6 +3782,7 @@ class DayScripts:
         yield from g.fade_in(1.5)
         yield 1.0
         g.set_time("dawn", 60)
+        g.ambience("dawn")
         g.audio.play("rooster_crow", vol=1.0, pos=(COOP_ROOF[0], 3.5, COOP_ROOF[1]), rng=200)
         cl.head.rotation_x = -40
         yield 2.8

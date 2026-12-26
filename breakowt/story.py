@@ -380,6 +380,7 @@ class Story(DayScripts):
         # a day restarted from a mid-day checkpoint skips its opening step, which is where the
         # screen fades in; step() notices and fades in (and puts the light back) instead
         self.resume_time = self.flags.get("_time")
+        self.resume_amb = self.flags.get("_amb")
         self.day_skipped = False
         self.day_ran = False
         info = DAYS[n]
@@ -833,6 +834,9 @@ class Story(DayScripts):
         rt = self.resume_time
         if isinstance(rt, (list, tuple)) and len(rt) == 2 and rt[0] == self.day:
             g.set_time(rt[1])
+        ra = self.resume_amb
+        if isinstance(ra, (list, tuple)) and len(ra) == 2 and ra[0] == self.day:
+            g.ambience(ra[1])
         if g.ui.fade_alpha > 0.01:
             yield from g.fade_in(1.0)
 

@@ -1220,12 +1220,18 @@ class Game(Entity):
     def ambience(self, preset):
         a = self.audio
         self.amb_preset = preset
+        # remembered like the light is (set_time)
+        self.flags["_amb"] = [self.day, preset]
         if preset == "day":
             a.loop("amb", "loop_birds", 0.35)
             a.loop("wind", "loop_wind", 0.15)
             a.stop_loop("rain")
         elif preset == "night":
             a.loop("amb", "loop_crickets", 0.4)
+            a.loop("wind", "loop_wind", 0.12)
+            a.stop_loop("rain")
+        elif preset == "dawn":          # the crickets give up one by one, and the birds start
+            a.loop("amb", "loop_birds", 0.25, fade=6.0)
             a.loop("wind", "loop_wind", 0.12)
             a.stop_loop("rain")
         elif preset == "rain":
@@ -1254,7 +1260,7 @@ class Game(Entity):
     def farm_ambience(self, preset):
         a = self.audio
         for key, (snd, pos, rng, vols) in self.EMITTERS.items():
-            v = vols.get(preset)
+            v = vols.get("day" if preset == "dawn" else preset)
             if preset != "none" and v:
                 a.loop(key, snd, v, pos=pos, rng=rng, group="ambient", fade=2.0)
             else:

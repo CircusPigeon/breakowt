@@ -3,8 +3,8 @@
     xvfb-run -a -s "-screen 0 1600x900x24" python -B tools/trailer.py OUT.mp4
 
 The first part recreates the old hand-made trailer shot for shot as far as the boss (same scenes, same order, same cut
-points), and stops there, before the ending; then a moment of black, and the co-op half and the end card. Both halves are cut on the
-beat of the farm's band (trailer_music.py), and the story's noises are the ones the game made while it was filmed.
+points, so its audio track, tools/trailer_audio.m4a, still lines up), and stops there, before the ending; then a moment of black, and the co-op half
+and the end card to a hoedown of their own (trailer_music.py), cut on the beat.
 
 How it works: the game runs on its fixed test clock (harness.boot: 30 frames a second, not wall time), so every
 run is the same. For each shot the walkthrough bot plays the story up to the scene with rendering switched off
@@ -20,7 +20,6 @@ with the old trailer's fades (8 frames to and from black). Title cards are the g
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import shutil
 import sys
@@ -37,6 +36,7 @@ W, H = 1600, 900
 FPS = 30
 DT = 1.0 / FPS
 FADE = 8                       # frames to and from black at each cut, as in the old trailer
+AUDIO = HERE / "trailer_audio.m4a"
 VOLUME = 0.5        # (it was mixed as loud as a pop record, for something that plays in a web page)
 OLD_BOSS = 1418                # the frame the old trailer's boss fight started on (47.27 s)
 
@@ -69,43 +69,6 @@ class Director(walkthrough.Bot):
         # over the first half second of a shot
         from breakowt import net
         net.how_thin = lambda *a: 0.0
-        self.heard = None           # what the game plays while the camera rolls (it's muted here)
-        self._listen()
-
-    # ------------------------------------------------------------------ sound
-    LOUD = {"sfx": 0.81, "voice": 0.9, "ambient": 0.63}         # the game's own mix, as it comes out of the box
-
-    def _listen(self):
-        """Write down every sound the game plays in a shot, and how loud and from which side, as whoever's holding the camera
-        would hear it: trailer_scenes.soundtrack puts them back under the picture."""
-        a = self.g.audio
-        play, loop, set_loop = a.play, a.loop, a.set_loop
-        self.rates = {}
-
-        def played(name, vol=1.0, pitch=1.0, pos=None, rng=40.0, group="sfx", follow=None):
-            if self.heard is not None:
-                near, pan = a._spatial(pos, rng)
-                if vol * near > 0.004:
-                    self.heard["once"].append([self.nframes, name, round(vol * near * self.LOUD.get(group, 0.81), 4), round(pan, 3), round(pitch, 3)])
-            return play(name, vol, pitch, pos, rng, group, follow)
-
-        def looped(key, name, *args, pitch=1.0, **kw):
-            self.rates[key] = pitch
-            return loop(key, name, *args, pitch=pitch, **kw)
-
-        def tuned(key, vol=None, pos=None, pitch=None):
-            if pitch is not None:
-                self.rates[key] = pitch
-            return set_loop(key, vol, pos, pitch)
-        a.play, a.loop, a.set_loop = played, looped, tuned
-
-    def _hear_loops(self):
-        a = self.g.audio
-        for key, v in a.loops.items():
-            near, pan = a._spatial(v.pos, v.range)
-            vol = v.base_vol * near * self.LOUD.get(v.group, 0.81)
-            if vol > 0.002:
-                self.heard["loops"].setdefault(v.name, []).append([self.nframes, round(vol, 4), round(pan, 3), round(self.rates.get(key, 1.0), 3)])
 
     # ------------------------------------------------------------------ rendering
     def screen(self, on):
@@ -118,7 +81,6 @@ class Director(walkthrough.Bot):
         self.clip_name = name
         self.nframes = 0
         self.clip_len = n
-        self.heard = {"once": [], "loops": {}}
         if self.preview:
             k = max(2, int(os.environ.get("TRAILER_PREVIEW_FRAMES", "5")))
             self.prev_at = {round(j * (n - 1) / (k - 1)) for j in range(k)}
@@ -130,14 +92,11 @@ class Director(walkthrough.Bot):
             self.enc.close()
             self.enc = None
         assert self.nframes == self.clip_len, (self.clip_name, self.nframes, self.clip_len)
-        (self.out_dir / f"{self.clip_name}.json").write_text(json.dumps(self.heard))
-        self.heard = None
         self.screen(False)
 
     def capture(self):
         from ursina import application
         base = application.base
-        self._hear_loops()
         if self.preview and self.nframes not in self.prev_at:
             self.nframes += 1
             return
@@ -321,7 +280,7 @@ def cut(work, out):
     odd = [(c.stem, i, k) for c, at, n in clips for i, k in film.blinks(c, at, n)
            if i not in scenes.FLIES_PAST.get(c.stem[3:], ())]
     assert not odd, f"frames unlike the ones on both sides (a flicker): {odd}"
-    total = film.cut(clips, VOLUME * scenes.soundtrack(work, sum(n for _, _, n in clips)), out, FADE)
+    total = film.cut(clips, VOLUME * scenes.soundtrack(AUDIO, sum(n for _, _, n in clips)), out, FADE)
     print(f"wrote {out} ({total / FPS:.2f} s)", flush=True)
 
 

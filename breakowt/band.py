@@ -118,14 +118,14 @@ def crash(dur=1.6):
     return sy.highpass(sy.noise(int(dur * SR)), 4500) * np.exp(-sy.tt(dur) / 0.4)
 
 
-def rhythm(b, beat, chord, up=0, full=False, beats=4, level=1.0, roll=1.0):
-    """A bar of the band behind the tune. full: the tuba, brushes and everyone leaning on it."""
+def rhythm(b, beat, chord, up=0, full=False, beats=4, level=1.0, roll=1.0, low=1.0):
+    """A bar of the band behind the tune. full: the tuba (low: how much of it), brushes and everyone leaning on it."""
     root, fifth, tones = CHORDS[chord]
     for k in range(beats):
         n = sy.nm(root if k % 2 == 0 else fifth) + up
         b.play(beat + k, sy.upright_bass(sy.midi(n), b.beat * 0.8, 1.0), (0.27 if k % 2 == 0 else 0.22) * level)
         if full:
-            b.play(beat + k, sy.tuba(sy.midi(n), b.beat * 0.4, 1.0), (0.19 if k % 2 == 0 else 0.15) * level)
+            b.play(beat + k, sy.tuba(sy.midi(n), b.beat * 0.4, 1.0), (0.19 if k % 2 == 0 else 0.15) * level * low)
         b.play(beat + k + 0.5, strum(tones, up), (0.34 if full else 0.26) * level, 0.45)
         if round(beat + k) % 2:
             b.play(beat + k, clap(), (0.5 if full else 0.3) * level, -0.15)
@@ -161,13 +161,13 @@ def amble(b, beat, chord, level=1.0, bass=True, chop=True, brushes=False):
             b.play(beat + k + 1, sy.brush(1.0), 0.32 * level, 0.2)
 
 
-def hit(b, beat, chord, up, gain=1.0):
+def hit(b, beat, chord, up, gain=1.0, low=1.0):
     """All together, once."""
     root, _, tones = CHORDS[chord]
     r = sy.midi(sy.nm(root) + up)
     b.play(beat, sy.kick(0.4, 1.0), 0.55 * gain)
     b.play(beat, sy.snare(0.3, 1.0), 0.42 * gain)
-    b.play(beat, sy.tuba(r, 0.35, 1.0), 0.3 * gain)
+    b.play(beat, sy.tuba(r, 0.35, 1.0), 0.3 * gain * low)
     b.play(beat, sy.upright_bass(r, 0.5, 1.0), 0.28 * gain)
     b.play(beat, strum(tones, up, 0.5), 0.6 * gain, -0.3)
     for k, n in enumerate(tones[1:]):

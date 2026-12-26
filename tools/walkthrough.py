@@ -1089,7 +1089,7 @@ def resume_test(bot, day):
         # A mid-step checkpoint can already be past that transition.
         k = g.story.cur
         if k and k not in light and bot.ready():
-            light[k] = g.flags.get("_time")
+            light[k] = [g.flags.get("_time"), g.amb_preset]
     bot.watch = note_light
     g.story.new_game(day)
     bot.run(day)
@@ -1113,7 +1113,7 @@ def resume_test(bot, day):
         def watch():
             if g.story.cur and first["key"] is None and bot.ready():
                 first["key"] = g.story.cur
-                first["light"] = g.flags.get("_time")
+                first["light"] = [g.flags.get("_time"), g.amb_preset]
             if first["key"] is not None:
                 min_fade[0] = min(min_fade[0], g.ui.fade_alpha)
         bot.watch = watch
@@ -1127,7 +1127,9 @@ def resume_test(bot, day):
         if min_fade[0] > 0.05:
             raise Stuck(f"screen stayed black after resuming at {k}")
         if k in light and light[k] != first["light"]:
-            raise Stuck(f"light at {k} is {first['light']} after resume, {light[k]} in a straight run")
+            raise Stuck(f"light and sound at {k} are {first['light']} after resume, {light[k]} in a straight run")
+        if k in ("d7_fuse", "d7_tractor", "d7_boss") and "loop_crickets" in [v.name for v in g.audio.loops.values()]:
+            raise Stuck(f"the crickets are still going at {k}, with the sun coming up")
 
 
 def dump(g):

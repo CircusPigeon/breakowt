@@ -1205,7 +1205,25 @@ def noises():
     }
 
 
-OPENING, FIGHT, TUNE = 0.7, 1.0, 0.82       # how loud the band is, the game's Sunday fight, and the band again: it comes out level
+BAR = 4 * 60 / 168               # a bar of the Sunday music
+SKIP_BARS = 2                    # = PART["boss"]'s first frame, to within a third of a frame
+TUNE = 0.53                  # how loud the hoedown is, so that it comes out level with the story
+OUT = 1.8, 0.8               # seconds the story half takes to go, before the black and into it
+
+
+def softened(a, fight):
+    """The first trailer's recording, a little less of it (Ethan: "too grandious tone it down JIST a tad", and smoother joins): less
+    thump, a room round it so that where it stops it rings, and the fight (from second `fight`) coming in at a run, not at once."""
+    import numpy as np
+    import film
+    from breakowt import synth as sy
+    from scipy import signal
+    a = a * 0.9
+    a = a - 0.25 * signal.sosfiltfilt(signal.butter(1, 130, fs=film.RATE, output="sos"), a)
+    n, k = a.shape[1], np.sqrt((a ** 2).mean())
+    room = np.stack([sy.reverb(ch, decay=1.1, wet=1.0, tone=3500)[:n] for ch in a])
+    a = a + 0.14 * room * k / np.sqrt((room ** 2).mean())
+    return a * np.interp(np.arange(n) / film.RATE, [fight - 0.01, fight, fight + 1.5], [1, 0.72, 0.92])
 
 
 def used():
@@ -1213,74 +1231,33 @@ def used():
     return [(num, name) + PART.get(name, (0, n)) for num, name, n in ALL if name not in PAGE_ONLY]
 
 
-def heard(work, num, name, first, n, x, at):
-    """What the game played in this shot (trailer.Director wrote it down while filming), into x from second `at`."""
-    import json
+def soundtrack(audio_file, total):
+    """The old trailer's own audio under the story half (cut points unchanged up to the boss, so the moos, the tractor
+    and the music land where they did; then two bars of it are skipped, so his part of the fight has its own sounds and
+    the beat goes straight on), fading out into the black; quiet through the black; and from the co-op card to the end a tune
+    of its own (trailer_music.py), with the shots' own noises over it. (It was the game's sneaking music, then the old end card's
+    bit of tune. Ethan: the music at the end can be better.)"""
     import numpy as np
     import film
     import trailer_music as tm
-    from breakowt.engine.assets import AUDIO_DIR
-    log = json.loads((work / f"{num:02d}_{name}.json").read_text())
-
-    def wav(sound):
-        return film.sound(AUDIO_DIR / f"{sound}.wav").mean(0)
-    for i, sound, vol, pan, rate in log["once"]:
-        if first <= i < first + n and not sound.startswith("type"):         # (not the text ticking out: there's a tune on)
-            s = wav(sound)
-            if rate != 1.0:
-                s = np.interp(np.arange(0, len(s) - 1, rate), np.arange(len(s)), s)
-            tm.lay(x, at + (i - first) / FPS, s, vol, pan)
-    size = round(n / FPS * film.RATE)
-    t = np.arange(size) / film.RATE * FPS + first
-    for sound, on in log["loops"].items():
-        k, vol, pan, rate = np.array(on, float).T
-        s = wav(sound)
-        turn = np.cumsum(np.interp(t, k, rate)) + round(at * film.RATE)     # (birds don't start again at every cut)
-        s = np.interp(turn % len(s), np.arange(len(s)), s) * np.interp(t, k, vol, left=0.0, right=0.0)
-        edge = np.minimum(1.0, np.minimum(np.arange(size), np.arange(size)[::-1]) / (0.03 * film.RATE))
-        a = (np.interp(t, k, pan) + 1) * math.pi / 4
-        i = round(at * film.RATE)
-        x[:, i:i + size] += (np.stack([np.cos(a), np.sin(a)]) * 1.414 * s * edge)[:, :max(0, x.shape[1] - i)]
-
-
-def soundtrack(work, total):
-    """The trailer's sound. The story half: the farm's band (trailer_music.opening), the game's own Sunday fight from the tractor on, and
-    under them whatever the game played in each shot, fading out into the black. Quiet through the black. Then from the co-op card to
-    the end, the hoedown (trailer_music.tune) with those shots' noises over it.
-    (The story half had the first trailer's own audio under it until Ethan, who liked the hoedown, asked for the opening to match.)"""
-    import numpy as np
-    import film
-    import trailer_music as tm
-    from breakowt.engine.assets import AUDIO_DIR
     at, starts = 0, {}
     for _, name, _, n in used():
         starts[name] = at
         at += n
     assert at == total
-    zero = starts["card_coop"] + COOP_GAP
-    # the tunes' own turns have to be where the pictures' are
-    for name, beat in (("card_acres", tm.CARD), ("headcount", tm.COUNT), ("oak_herd", tm.OAK), ("card_bbq", tm.BBQ), ("moohole", tm.HOLE),
-                       ("dusk_truck", tm.DUSK), ("farmhouse", tm.HOUSE), ("fusebox", tm.FUSES), ("card_sunday", tm.SUNDAY), ("tractor", tm.FIGHT)):
-        assert starts[name] == round(beat * tm.STORY_FRAMES), (name, starts[name] / tm.STORY_FRAMES, beat)
+    old, boss, zero = starts["card_coop"] / FPS, starts["boss"] / FPS, starts["card_coop"] + COOP_GAP
+    # the tune's own turns have to be where the pictures' are
     for name, beat in (("coop_legup", tm.LEVELS), ("card_herd", tm.STOP), ("herd_moo", tm.HERD), ("card_coop_how", tm.RISE), ("end_card", tm.END)):
         assert starts[name] - zero == beat * tm.BEAT_FRAMES, (name, (starts[name] - zero) / tm.BEAT_FRAMES, beat)
     assert total - zero == tm.LAST * tm.BEAT_FRAMES, (total - zero) / tm.BEAT_FRAMES
     assert film.RATE == tm.SR
-    # the story
-    x = np.zeros((2, round(starts["card_coop"] / FPS * film.RATE)))
-    band = tm.opening() * OPENING
-    x[:, :band.shape[1]] += band
-    i = round(starts["tractor"] / FPS * film.RATE)
-    fight = film.sound(AUDIO_DIR / "music_boss.wav") * FIGHT
-    x[:, i:] += fight[:, :x.shape[1] - i]
-    for num, name, first, n in used():
-        if starts[name] < starts["card_coop"]:
-            heard(work, num, name, first, n, x, starts[name] / FPS)
-    x = np.tanh(x * 0.8) / 0.8                      # (his shotgun, on top of a band)
-    # and the co-op half
-    noise = [((starts[name] - PART.get(name, (0, 0))[0] + i - zero) / FPS, s, gain, pan)
-             for name, those in noises().items() for i, s, gain, pan in those]
+    noise = [((starts[name] - PART.get(name, (0, 0))[0] + i - zero) / FPS, x, gain, pan)
+             for name, those in noises().items() for i, x, gain, pan in those]
+    a = film.sound(audio_file)
+    story = softened(film.splice(a, boss, boss + SKIP_BARS * BAR), starts["tractor"] / FPS)
+    # it rings on into the black
+    story = film.fit(story, zero / FPS)
+    story *= np.cos(np.interp(np.arange(story.shape[1]) / film.RATE, [old - OUT[0], old + OUT[1]], [0, math.pi / 2])) ** 2
     return np.concatenate([
-        film.fade(x.astype(np.float32), out=1.2),
-        np.zeros((2, round(COOP_GAP / FPS * film.RATE)), np.float32),
+        story.astype(np.float32),
         film.fit(tm.tune(noise) * TUNE, (total - zero) / FPS)], axis=1)

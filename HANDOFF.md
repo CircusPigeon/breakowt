@@ -168,9 +168,18 @@ shit like what Ive told you today." So every place, prop and story scene was pho
   (`trailer_music.py`, 120 beats a minute, so 15 frames a beat). **Every shot in that half is a whole number of beats long**: `soundtrack` stops if the tune's turns
   and the pictures' don't match. The shots' own noises (`noises`) go over it by frame. It's only been measured, never listened to by whoever wrote it.
 - Then: "the very ending "trim and a haircut, two cents" or whatever is cringe, but the ending song is great, can you similarly revamp the intro song just
-  slightly?" It ends on the tune's last chord now, and the story half has the same band playing the same tune (`trailer_music.opening`) up to the game's own
-  Sunday fight. The old recording (tools/trailer_audio.m4a) had the moos and engines baked in, so it's gone: while it films, `trailer.Director` writes down every
-  sound the game plays, next to each clip (`NN_name.json`), and `trailer_scenes.heard` puts them back under the picture. A clip needs its .json to be cut.
+  slightly?" The hoedown ends on the tune's last chord now.
+- Then, on the finished one: "Why are the beginning and ending music of the trailer like the same? And I hear fireflies when there shouldnt be? And the
+  transitions need a little bit more smoothing audio wise. The music is too grandious tone it down JIST a tad" (branch `trailer-sound`, not on main until his yes):
+  - **The story half is the first trailer's own recording again** (tools/trailer_audio.m4a), a little softer, with some room round it and gentler joins
+    (`trailer_scenes.softened`). Four openings were written from scratch in between (the hoedown's band, a whistle, a train beat, the fight's riff on a
+    guitar) and he liked none: "less childish / AI", "Why did you make it sound medieval?", "Maybe just start from the original and tweak it slightly.... this
+    is getting bad". So: when he asks for a small change to music, change the recording that's there. Don't write a new one.
+  - The hoedown has half the tuba and a third of the cymbals, and the herd's part of it, the last 20 seconds, is no louder than the levels before it ("almost
+    perfect I just think the music at the very end is a little too much [...] I meant like the last 20 seconds"): no kazoo, cowbell, snare roll or cymbal there, a
+    quieter fiddle and a smaller last chord. The game's own hoedown (band.jig) still has them.
+  - The "fireflies" were crickets, and **that was the game**: on Sunday they went on right through sunrise and the fight. `d7_crow` puts on the `dawn` ambience
+    now, and a day restarted from a checkpoint gets its background sound back as well as its light (`_amb`; walkthrough --resume looks).
 - For the camera only: in the hay shot only cows already over it show their moos, since the others' were half hidden behind the ones on top.
 - `PAGE_ONLY` shots (the breaker and the cut fence) are filmed for the page's pictures and left out of the trailer.
 - On the page, Everybody Out has four tiles at the top of the co-op pictures (`coop-over`, `coop-rope`, `coop-ride`, `coop-hen`) and one sentence.
