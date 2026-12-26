@@ -611,6 +611,18 @@ def main():
             steps(20)
             layout_check(f"co-op HUD, {note} from Chuck and two messages, {first} first", [ui.hud],
                          extra=[("compass", cb)], skip=(ui.compass,))
+    # (and the map has the screen to itself: once, a message showed through behind it)
+    ui.toast("A message, with the map about to be opened.")
+    steps(2)
+    notes = [t for e, *_ in ui.toasts for t in texts_under(e)]
+    check(notes and all(visible(t) for t in notes), "co-op HUD: the messages show")
+    g.coop.input("tab")
+    steps(3)
+    check(ui.modal == "journal" and not any(visible(t) for t in notes), "co-op: no message shows through behind the map")
+    g._modal_input("escape")
+    steps(3)
+    while ui.toasts:
+        steps(1)
     ui.clover_text.enabled = False
     ui.set_counter("")
     # Tab's page, with a favour still going in the story: that's nothing to do with co-op
