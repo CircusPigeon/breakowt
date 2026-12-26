@@ -2306,7 +2306,9 @@ class Coop:
                   f"{', ' + res['how'] if res.get('how') else ''}). {res['note']}", flush=True)
         if res["reach"] == "internet":
             return ((res["lan_code"], "on the same Wi-Fi"), (res["code"], "from anywhere else")), ""
-        return ((res["code"], "on the same Wi-Fi"),), "Friends farther off can't get in here. Try letting one of them host."
+        # (on Steam they can, whatever the router says: the invite's just over this)
+        return ((res["code"], "on the same Wi-Fi"),), ("" if self.g.steam.can_invite() else
+                                                       "Friends farther off can't get in here. Try letting one of them host.")
 
     def join_code(self):
         """The code for a friend: the one from anywhere, if there is one."""

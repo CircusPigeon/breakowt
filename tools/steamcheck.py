@@ -108,6 +108,7 @@ def alice(c):
     c.until(lambda: g.coop is not None and g.steam.can_invite())
     c.steps(40)
     c.check("the waiting screen says how to invite", "[I]" in g.ui._lobby[3] and g.ui._lobby[1], str(g.ui._lobby))
+    c.check("and not that friends farther off can't", "farther off can't" not in g.ui._lobby[2], str(g.ui._lobby))
     c.shot("waiting")
     c.wait("bess_up")
     g.coop.input("i")
@@ -185,6 +186,9 @@ def bess(c):
     c.check("their game's on the Co-op page", c.until(lambda: len(g.story.title_buttons) == n + 1 or
                                                       g.story.title_buttons[0].text == "Join Alice's game", 10),
             str([b.text for b in g.story.title_buttons]))
+    from uicheck import texts_under, visible
+    c.check("and it can be seen on the title screen",
+            any("Alice wants you" in t.text.replace("\n", " ") and visible(t) for e, *_ in g.ui.toasts for t in texts_under(e)))
     c.shot("coop_page")
     click(g, "Join Alice's game")
     c.check("in, from the Co-op page", c.until(playing, 60))
