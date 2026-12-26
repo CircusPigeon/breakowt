@@ -132,6 +132,7 @@ class Telephone:
     """The five of them in the pasture, and who's got the message. Progress lives in story.flags["phone"]."""
 
     def __init__(self, story, refresh):
+        self.seats = {}             # where the philosophers were, till the screen's black and they can go back
         self.s = story
         self.g = story.g
         self.refresh = refresh          # redraws the objective and the map marks
@@ -360,6 +361,9 @@ class Telephone:
             st["tries"] += 1
             yield from self._forget(E, P, H)
         yield from g.fade_out(0.4)
+        for k, (x, y, z, yaw) in self.seats.items():
+            g.cows[k].teleport((x, y, z), yaw)
+        self.seats = {}
         for n in CROWD:
             self._put(self.herd[n], *was[n], random.uniform(0, 360))
             self.herd[n].free = False
@@ -468,5 +472,4 @@ class Telephone:
             ("sirloin", "Years I've carried this lantern about, looking for one honest cow. Turns out you can make one "
                         "out of four."),
         ])
-        for k, (x, y, z, yaw) in back.items():
-            g.cows[k].teleport((x, y, z), yaw)
+        self.seats = back           # (once the screen's black: they used to go in front of you)

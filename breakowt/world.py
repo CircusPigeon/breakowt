@@ -244,6 +244,91 @@ def crisp_sign_texture(t, aniso=8, lod_bias=-0.35):
     return t
 
 
+WINDMILL = (6, 32)
+WINDMILL_HUB, WINDMILL_REACH = 10.3, 0.85       # how high the middle of the wheel is, and how far out in front of the tower
+FEEDER_END = 1.12                               # co-op level 2's hay feeder: from its middle to the posts at its ends
+
+
+def strut(mb, p, q, thick, color):
+    """A square bar from p to q."""
+    d = [q[i] - p[i] for i in range(3)]
+    n = math.sqrt(sum(v * v for v in d))
+    mb.box([(p[i] + q[i]) / 2 for i in range(3)], (thick, thick, n + thick * 0.5), color=color,
+           rot=(-math.degrees(math.asin(max(-1.0, min(1.0, d[1] / n)))), math.degrees(math.atan2(d[0], d[2])), 0))
+
+
+def windmill_tower(mb, wx, wz):
+    """Four legs that lean in to meet under the gearbox, girts and cross-braces between them, a ladder, a deck to stand on
+    while you don't oil it, and a tail. (It was four poles leaning apart, with the wheel hung in the air between them.)"""
+    steel, dark, red = (0.63, 0.65, 0.68, 1), (0.42, 0.44, 0.47, 1), (0.66, 0.16, 0.13, 1)
+    top, foot, neck = 9.5, 0.95, 0.15
+
+    def leg(sx, sz, y):
+        r = foot + (neck - foot) * y / top
+        return wx + sx * r, y, wz + sz * r
+    corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    for sx, sz in corners:
+        strut(mb, leg(sx, sz, -0.05), leg(sx, sz, top), 0.11, steel)
+    levels = [0.5, 2.6, 4.7, 6.6, 8.2]
+    for y in levels:
+        for (ax, az), (bx, bz) in zip(corners, corners[1:] + corners[:1]):
+            strut(mb, leg(ax, az, y), leg(bx, bz, y), 0.07, steel)
+    for y0, y1 in zip(levels, levels[1:]):
+        for (ax, az), (bx, bz) in zip(corners, corners[1:] + corners[:1]):
+            strut(mb, leg(ax, az, y0), leg(bx, bz, y1), 0.03, dark)
+            strut(mb, leg(bx, bz, y0), leg(ax, az, y1), 0.03, dark)
+    # the ladder up the back of it, and the deck
+    deck = 8.45
+
+    def rail(sx, y):
+        r = foot + (neck - foot) * y / top
+        return wx + sx * 0.17, y, wz + r + 0.11
+    for sx in (-1, 1):
+        strut(mb, rail(sx, 0.0), rail(sx, deck), 0.045, dark)
+    for k in range(1, 27):
+        strut(mb, rail(-1, k * 0.315), rail(1, k * 0.315), 0.03, dark)
+    for k in range(5):
+        mb.box((wx - 0.48 + k * 0.24, deck, wz), (0.22, 0.05, 1.2), color=(0.5, 0.38, 0.26, 1))
+    # the mast out of the top of the legs, the gearbox on it, the shaft out to the wheel, and the tail out behind
+    mb.box((wx, top, wz), (0.46, 0.1, 0.46), color=dark)
+    mb.cylinder((wx, top, wz), 0.09, WINDMILL_HUB - top, color=dark, segs=10)
+    mb.box((wx, WINDMILL_HUB, wz), (0.36, 0.42, 0.62), color=dark)
+    mb.cylinder((wx, WINDMILL_HUB, wz - WINDMILL_REACH), 0.06, WINDMILL_REACH, color=steel, segs=8, rot=(90, 0, 0))
+    strut(mb, (wx, WINDMILL_HUB + 0.1, wz + 0.25), (wx, WINDMILL_HUB + 0.1, wz + 1.95), 0.07, steel)
+    strut(mb, (wx, WINDMILL_HUB - 0.15, wz + 0.25), (wx, WINDMILL_HUB + 0.02, wz + 1.7), 0.045, steel)
+    vane = [(1.5, -0.22), (2.75, -0.55), (2.95, 0.1), (2.75, 0.75), (1.5, 0.42)]
+    for side in (-0.02, 0.02):
+        mb.poly([(wx + side, WINDMILL_HUB + 0.1 + y, wz + z) for z, y in vane], color=red)
+    for (za, ya), (zb, yb) in zip(vane, vane[1:] + vane[:1]):
+        strut(mb, (wx, WINDMILL_HUB + 0.1 + ya, wz + za), (wx, WINDMILL_HUB + 0.1 + yb, wz + zb), 0.045, red)
+
+
+def windmill_wheel(mb, blades=18):
+    """The wheel, about its own middle: a hub, six spokes, two hoops, and tin blades set at a slant and bolted to both hoops,
+    each one starting where the last leaves off."""
+    tin, tin2, steel = (0.9, 0.91, 0.93, 1), (0.8, 0.82, 0.85, 1), (0.5, 0.52, 0.56, 1)
+    r0, r1, inner, outer = 0.62, 2.15, 0.78, 1.8
+
+    def at(a, r, z=0.0):
+        return math.sin(a) * r, math.cos(a) * r, z
+    mb.cylinder((0, 0, -0.14), 0.2, 0.3, color=steel, segs=12, rot=(90, 0, 0))
+    mb.sphere((0, 0, -0.14), 0.2, color=steel, segs=12, rings=8, scale=(1, 1, 0.55))
+    for k in range(6):
+        a = math.tau * k / 6
+        strut(mb, at(a, 0.1, 0.05), at(a, outer, 0.05), 0.05, steel)
+    for r in (inner, outer):
+        for k in range(blades * 2):
+            strut(mb, at(math.tau * k / blades / 2, r, 0.05), at(math.tau * (k + 1) / blades / 2, r, 0.05), 0.045, steel)
+    step = math.tau / blades
+    for k in range(blades):
+        a = step * k
+        w = step * 0.59
+        # (each a bit wider than its share, one edge forward and the other back, so they tuck behind one another: edge to edge,
+        # there was sky between them from the side)
+        pts = [at(a - w, r0, -0.03), at(a + w, r0, 0.03), at(a + w, r1, 0.03), at(a - w, r1, -0.06)]
+        mb.poly(pts, color=tin if k % 2 else tin2)
+
+
 class Door:
     """A hinged door/gate: a box across the doorway while it's shut, and a panel that swings with it while it isn't."""
 
@@ -1190,9 +1275,9 @@ class World:
 
     def set_moohole_wire(self, top=None, at=None):
         """The wires at the moo-hole. The bottom one sags between its posts, or (top = height of whatever's propping it) is
-        lifted into a tent over the prop. In co-op level 2 all three of them are gone from between the posts: Chuck's stapled
-        them to the one in his trough, at x = at (top = "post"), and once that's been shoved off they trail in the grass
-        ("down")."""
+        lifted into a tent over the prop. In co-op level 2 all three of them are gone from between the posts: Chuck's twisted
+        them round the ends of his hay feeder, at x = at (top = "rack"), and once that's been shoved off they trail in the
+        grass ("down")."""
         if self.moohole_wire is not None:
             destroy(self.moohole_wire)
         x = PASTURE[1]
@@ -1200,7 +1285,7 @@ class World:
         c, half = (a + b) / 2, (b - a) / 2
         if top is None:
             pts = [(a + (b - a) * k / 8, 0.45 - 0.27 * (1 - ((a + (b - a) * k / 8 - c) / half) ** 2)) for k in range(9)]
-        elif top in ("post", "down"):
+        elif top in ("rack", "down"):
             self._loose_wires(x, a, b, None if top == "down" else at)
             return
         else:
@@ -1216,23 +1301,20 @@ class World:
         self.moohole_wire = Entity(model=mb.build(), texture=tex("white"), shader=FARM_SHADER)
 
     def _loose_wires(self, x, a, b, at):
-        """The three wires off each of the gap's posts, to a post at x = at in the middle; or, with that gone, down in the grass
-        the way it went."""
+        """The three wires off each of the gap's posts, to the near end of the feeder at x = at; or, with that gone, down in the
+        grass the way it went."""
         mb = MeshBuilder()
         c = (a + b) / 2
         for z, way in ((a, 1), (b, -1)):
             for k, hy in enumerate((0.45, 0.8, 1.15)):
                 if at is not None:
-                    pts = [(x, hy, z), (at + hy * 0.07, max(hy, 0.74), c)]
+                    pts = [(x, hy, z), (at, hy, c - way * FEEDER_END)]
                 else:
                     out = 0.35 + 0.3 * k
                     pts = [(x, hy, z), (x + out * 0.35, hy * 0.45, z + way * 0.12), (x + out, 0.05, z + way * 0.22),
                            (x + out + 0.7, 0.03, z + way * (0.3 + 0.12 * k)), (x + out + 1.3, 0.035, z + way * (0.15 + 0.2 * k))]
                 for p, q in zip(pts, pts[1:]):
-                    d = [q[i] - p[i] for i in range(3)]
-                    n = math.sqrt(sum(v * v for v in d))
-                    mb.box([(p[i] + q[i]) / 2 for i in range(3)], (0.025, 0.025, n + 0.012), color=(0.75, 0.75, 0.8, 1),
-                           rot=(-math.degrees(math.asin(d[1] / n)), math.degrees(math.atan2(d[0], d[2])), 0))
+                    strut(mb, p, q, 0.025, (0.75, 0.75, 0.8, 1))
         self.moohole_wire = Entity(model=mb.build(), texture=tex("white"), shader=FARM_SHADER)
 
     def wood_fence(self, x0, z0, x1, z1, h=1.6, collide=True):
@@ -1623,7 +1705,8 @@ class World:
         gx, gz = -10.4, -24.6
         generator(self.mb("white"), gx, gz)
         self.phys.add_box_c(gx, gz, 1.4, 1.0, 0, 1.2)
-        self.sign("do_not_touch", (gx, 1.9, z0 + 0.12), (1.3, 0.65), rot_y=180)
+        # (near enough to the fuse box that you see all of it when you're at the fuses)
+        self.sign("sign_voltage", (-9.92, 1.93, z0 + 0.12), (0.96, 0.6), rot_y=180)
         self.add_ia("generator", (gx, 0.9, gz), 0.8, "Generator")
         # the fuse box on the wall beside it: three fuses, three of Chuck's labels, one note
         fz = z0 + 0.14
@@ -3099,22 +3182,13 @@ class World:
         self.phys.add_box_c(-8, -40, 2.6, 1.0, 0, 0.6)
         self.add_ia("woodpile", (-8, 0.5, -40), 1.2, "Lumber pile")
         # windmill
-        wx, wz = 6, 32
-        for sx in (-1, 1):
-            for sz in (-1, 1):
-                self.mb("metal").box((wx + sx * 0.8, 5, wz + sz * 0.8), (0.12, 10.2, 0.12), rot=(sz * 5, 0, -sx * 5))
-        for yy in (2, 4.5, 7):
-            self.mb("metal").box((wx, yy, wz), (1.8 - yy * 0.1, 0.08, 1.8 - yy * 0.1))
+        wx, wz = WINDMILL
         self.phys.add_box_c(wx, wz, 2.0, 2.0, 0, 10)
-        self.windmill_rotor = Entity(position=(wx, 10.3, wz - 0.6))
+        windmill_tower(self.mb("white"), wx, wz)
+        self.windmill_rotor = Entity(position=(wx, WINDMILL_HUB, wz - WINDMILL_REACH))
         rm = MeshBuilder()
-        for k in range(12):
-            ang = math.radians(k * 30)
-            rm.box((math.sin(ang) * 1.4, math.cos(ang) * 1.4, 0), (0.4, 2.4, 0.03), color=(0.92, 0.92, 0.94, 1),
-                   rot=(0, 0, -k * 30))
-        rm.cylinder((0, 0, -0.2), 0.25, 0.4, color=(0.5, 0.5, 0.55, 1), segs=8, rot=(90, 0, 0))
+        windmill_wheel(rm)
         Entity(parent=self.windmill_rotor, model=rm.build(), texture=tex("white"), shader=FARM_SHADER)
-        self.mb("metal").box((wx, 10.3, wz + 0.8), (0.05, 0.8, 1.6))
         self.add_ia("windmill", (wx, 1.5, wz), 1.2, "Windmill")
         # silo
         sx, sz = SILO

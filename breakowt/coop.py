@@ -170,12 +170,12 @@ def titled(lv):
     """What a level's called on the screen: "Level 2: ...", or only its name."""
     return (f"Level {level_no(lv)}: " if lv in ORDER else "") + LEVELS[lv]["name"]
 
-# level 2 starts in the pasture: after level 1 Chuck padlocked the gate, but he only shoved his old water trough into
+# level 2 starts in the pasture: after level 1 Chuck padlocked the gate, but he only shoved his old hay feeder into
 # the gap under the sagging wire. It's too heavy for one cow; two shove it out into the yard, and the rotten bottom
 # wire comes away with it. The scrape carries a little way, but at noon Chuck's up round the farmhouse.
 L2_TROUGH = (-17.15, -66.1)     # jammed in the gap from the yard side
 L2_TROUGH_OUT = 2.8             # how far out it has to go: clear of the gap and of the path round it
-L2_TROUGH_SNAP = 0.9            # ... and how far before the wires he stapled to the post in it come off
+L2_TROUGH_SNAP = 0.9            # ... and how far before the wires he twisted round its ends come off
 L2_PUSH = (-19.5, -66.1)        # where you shove from, inside
 L2_PUSH_SPEED = 0.55
 L2_SCRAPE = 26.0
@@ -1313,23 +1313,58 @@ def _seg_dist(x, z, a, b):
     return math.hypot(x - (ax + dx * t), z - (az + dz * t))
 
 
-def make_trough(x, z):
-    """Chuck's old galvanised water trough, lying along the fence with a skin of green water in it, and a fence post stood in
-    the water, with the fence's wires stapled to it. That's how he mends a fence."""
-    mb = MeshBuilder()
-    mb.box((0, 0.69, 0), (0.13, 1.34, 0.13), color=(0.36, 0.24, 0.15, 1), uv_rect=models.WHITE, rot=(0, 0, -4))
-    for hy in (0.8, 1.15):
-        mb.box((0.005 + hy * 0.03, hy, 0), (0.17, 0.06, 0.17), color=(1, 0.85, 0.2, 1), uv_rect=models.WHITE, rot=(0, 0, -4))
-    zinc, rim = (0.6, 0.63, 0.64, 1), (0.5, 0.52, 0.53, 1)
-    mb.soft_box((0, 0.3, 0), (0.78, 0.6, 2.3), radius=0.08, color=zinc, uv_rect=models.WHITE)
-    mb.box((0, 0.61, 0), (0.62, 0.02, 2.12), color=(0.22, 0.3, 0.18, 1), uv_rect=models.WHITE)     # the water
-    for sx in (-0.37, 0.37):
-        mb.box((sx, 0.62, 0), (0.06, 0.05, 2.32), color=rim, uv_rect=models.WHITE)
-    for sz in (-1.13, 1.13):
-        mb.box((0, 0.62, sz), (0.8, 0.05, 0.06), color=rim, uv_rect=models.WHITE)
-    for sz in (-0.6, 0.0, 0.6):            # the ribs pressed into its sides
-        mb.box((0, 0.3, sz), (0.8, 0.5, 0.05), color=rim, uv_rect=models.WHITE)
-    return _ent(mb, position=(x, 0, z))
+def make_trough(x, z_):
+    """Chuck's old hay feeder, lying along the fence: a tin trough between two posts, and a slatted rack of hay over it, as
+    high as the fence is. The fence's wires are twisted round its ends. (It was a water trough with a fence post stood in the
+    middle of the water to hold them, which made no sense to anyone but Chuck.)"""
+    from .world import FEEDER_END, strut
+    mb, W = MeshBuilder(), models.WHITE
+    rng = random.Random(4)
+    zinc, rim, wood, slat = (0.6, 0.63, 0.64, 1), (0.5, 0.52, 0.53, 1), (0.42, 0.3, 0.2, 1), (0.56, 0.42, 0.28, 1)
+    # the trough: four sides, a floor, a rolled rim, and what's fallen out of the rack
+    for s in (-1, 1):
+        mb.box((s * 0.36, 0.33, 0), (0.05, 0.42, 2.1), color=zinc, uv_rect=W)
+        mb.box((0, 0.33, s * 1.03), (0.67, 0.42, 0.05), color=zinc, uv_rect=W)
+        mb.box((s * 0.37, 0.545, 0), (0.08, 0.045, 2.16), color=rim, uv_rect=W)
+        mb.box((0, 0.545, s * 1.04), (0.66, 0.045, 0.08), color=rim, uv_rect=W)
+        for z in (-0.52, 0.0, 0.52):
+            mb.box((s * 0.39, 0.33, z), (0.02, 0.38, 0.06), color=rim, uv_rect=W)
+    mb.box((0, 0.14, 0), (0.7, 0.05, 2.1), color=rim, uv_rect=W)
+    mb.box((0, 0.485, 0), (0.67, 0.03, 2.03), color=(0.62, 0.52, 0.27, 1), uv_rect=W)      # (over the grass it stands on)
+    # the ends: a post each on a foot, a crosspiece, and the yellow knobs the wires go round
+    for s in (-1, 1):
+        z = s * FEEDER_END
+        mb.box((0, 0.66, z), (0.12, 1.32, 0.12), color=wood, uv_rect=W)
+        mb.box((0, 0.05, z), (0.82, 0.1, 0.14), color=wood, uv_rect=W)
+        mb.box((0, 1.26, z), (0.72, 0.09, 0.09), color=wood, uv_rect=W)
+        for hy in (0.45, 0.8, 1.15):
+            mb.box((0, hy, z), (0.15, 0.06, 0.15), color=(1, 0.85, 0.2, 1), uv_rect=W)
+    # the rack: a rail along the bottom, one along the top of each side, slats between, and hay coming through them
+    end = FEEDER_END
+    mb.box((0, 0.7, 0), (0.09, 0.09, end * 2), color=wood, uv_rect=W)
+    for s in (-1, 1):
+        mb.box((s * 0.33, 1.26, 0), (0.07, 0.07, end * 2), color=wood, uv_rect=W)
+        for k in range(9):
+            z = -0.92 + k * 0.23
+            strut(mb, (s * 0.03, 0.72, z), (s * 0.33, 1.26, z), 0.045, slat)
+    def straw():
+        k = rng.uniform(-0.09, 0.07)
+        return 0.85 + k, 0.73 + k, 0.38 + k * 0.6, 1
+    for _ in range(170):            # sticking out between the slats
+        s, z, y = rng.choice((-1, 1)), rng.uniform(-1.0, 1.0), rng.uniform(0.8, 1.24)
+        x0 = s * (0.02 + (y - 0.72) * 0.5)
+        strut(mb, (x0, y, z), (x0 + s * rng.uniform(0.05, 0.15), y - rng.uniform(-0.05, 0.13), z + rng.uniform(-0.12, 0.12)), 0.011, straw())
+    for _ in range(170):            # and every which way over the top
+        px, pz, a, n = rng.uniform(-0.22, 0.22), rng.uniform(-0.96, 0.96), rng.uniform(0, math.tau), rng.uniform(0.06, 0.13)
+        y = 1.3 - abs(px) * 0.25
+        strut(mb, (px - math.sin(a) * n, y + rng.uniform(-0.03, 0.07), pz - math.cos(a) * n),
+              (px + math.sin(a) * n, y + rng.uniform(-0.03, 0.07), pz + math.cos(a) * n), 0.011, straw())
+    e = _ent(mb, position=(x, 0, z_))
+    hay = MeshBuilder()             # the lot of it, filling the rack
+    for y, wide, tall in ((0.86, 0.2, 0.26), (1.03, 0.38, 0.28), (1.17, 0.52, 0.26)):
+        hay.soft_box((0, y, 0), (wide, tall, 2.1), radius=0.08, uv_density=0.8)
+    models.part(e, hay, texture="hay")
+    return e
 
 
 def make_door_chain():
@@ -2141,12 +2176,12 @@ class Coop:
             self.trough = make_trough(*L2_TROUGH)
             self.ents.append(self.trough)
             tx, tz = L2_TROUGH
-            # (as tall as the fence till it's out: there's a post in it, with the wires on)
+            # (as tall as the fence till it's out: there's the rack on top of it, with the wires on)
             self.trough_col = g.phys.add_box(tx - 0.4, tx + 0.4, tz - 1.15, tz + 1.15, 0.0, 2.0)
             self.cols.append(self.trough_col)
             self.moohole_saved = w.colliders["moohole"].enabled
             w.colliders["moohole"].enabled = True
-            w.set_moohole_wire("post", at=tx)
+            w.set_moohole_wire("rack", at=tx)
             self.trough_out = self.wires_off = False
             self.last_tr = self.trough_at = self.trough_moving = 0.0
             self.scrape_t = 0.0
@@ -2612,7 +2647,7 @@ class Coop:
                 g.audio.play("boing", vol=0.4, pitch=1.7, pos=(-18.0, 0.8, tz), rng=30)
             elif abs(tr - getattr(self, "wire_tr", -1.0)) > 0.01:
                 self.wire_tr = tr
-                w.set_moohole_wire("post", at=tx + tr)
+                w.set_moohole_wire("rack", at=tx + tr)
         self.scrape_t -= dt
         if said > self.last_tr + 1e-3 and self.scrape_t <= 0:
             self.scrape_t = 0.45
@@ -2621,7 +2656,7 @@ class Coop:
         self.last_tr = said
         if tr >= L2_TROUGH_OUT - 0.01 and not self.trough_out:
             self.trough_out = True
-            c.y1 = 0.7
+            c.y1 = 1.35
             g.audio.play("metal_clang", vol=0.8, pitch=0.6, pos=(tx + tr, 0.4, tz), rng=40)
 
     def _show_pen3(self, dt, gs):

@@ -63,6 +63,35 @@ def pieces(tris):
     return connected_components(m, directed=False)[0]
 
 
+def chuck_check(check):
+    """Monday's headcount: the clipboard's in Chuck's hand (it lay across his wrist, half into him) and he can see what's on it, and
+    the pencil you're after is behind his ear, until you've had it."""
+    from panda3d.core import Point3
+    from ursina import destroy
+    from breakowt import models
+    m = models.FarmerModel()
+
+    def there(node, of=m):
+        mat = node.getMat(of)
+        return np.array([tuple(mat.xformPoint(Point3(*q))) for q in triangles(node).reshape(-1, 3)])
+    for speed, pose in ((0.0, "count"), (1.6, "walk")):
+        m.set_tool("clipboard")
+        near, tilt = [], []
+        for i in range(60):
+            m.animate(1 / 30, speed, pose)
+            if i < 20:
+                continue
+            near.append(np.linalg.norm(there(m.tool) - np.array(tuple(m.hand_r.getPos(m))), axis=1).min())
+            up = tuple(m.getRelativeVector(m.tool, (0, 0.62, 0.79)))        # square to the paper: up, and back at him
+            tilt.append(up[1] - up[2])
+        check(max(near) < 0.13 and min(tilt) > 0.5, f"Chuck's clipboard, {pose}: in his hand ({max(near) * 100:.0f} cm) and facing him ({min(tilt):.2f})")
+    ear = there(m.pencil, m.head).mean(0)       # (wherever he's looking)
+    check(abs(ear[0]) > 0.19 and 0.2 < ear[1] < 0.4, f"his pencil's behind his ear ({ear[0] * 100:.0f} cm out, {ear[1] * 100:.0f} up)")
+    m.set_tool("clipboard_only")
+    check(m.pencil is None and m.tool is not None, "and gone once you've had it, though he's still got the clipboard")
+    destroy(m)
+
+
 def main():
     import harness
     args = sys.argv[1:]
@@ -125,6 +154,7 @@ def main():
         n = pieces(triangles(cow.lantern))
         check(n == 1, f"Moogenes' lantern, its ring and the cord round his neck are all joined on ({n} piece{'s' * (n != 1)})")
         destroy(cow)
+        chuck_check(check)
     g.story.to_title()
     steps(10)
     if part != "items":

@@ -72,6 +72,17 @@ the main co-op mode if it's any good. The six levels stay as they are. **COOP.md
   COOP.md has ways round it.") What the game says is for a player: what to do, never a file, a port or a router. `tools/test_plain_words.py` reads every line
   the game can show. Two others went ("the co-op port is already in use", "folder access"), and the commit after the version in the title screen's corner
   is only there when it's run from the source.
+- **Ethan on the 1.4 trailer**: "chuck teleports in during the truck scene. The WARNING ELECTRIC sign looks bad, and the windmill has some gaps [...] And
+  why is there a fence post inside the trough ??" All four were the game's own faults, so 1.4 waited for them:
+  - **Chuck waits for the truck** (`days.TRUCK_GATE_CHUCK`): he's by the open gate from the first frame, and stays to see it off. tools/truckcheck.py.
+  - **tools/popcheck.py** plays the whole story and watches every scene for anybody who turns up, goes or jumps with the camera on them. It found five more
+    (Moozart twice on the truck day, Moogenes and Moothagoras sent home in front of you after the telephone game, Moogenes at the smashed gate). Move people
+    while the screen's black, or before the camera's there.
+  - **The windmill** is a tower with a deck and a wheel whose blades overlap (`world.windmill_tower`, `windmill_wheel`). **The sign** on the fuse box is a proper
+    danger sign (`tex_sign_voltage`). **Level 2's trough** is a hay feeder standing between two end posts, with none through the middle (`make_trough`).
+  - **Chuck's clipboard** lay across his wrist, half into him. It's in his hand now, and the pencil you're after is behind his ear till you've had it
+    (`FarmerModel.set_tool("clipboard")`, `"clipboard_only"`; heldcheck).
+  - **The Mac workflow's self-test has 40 minutes**, not 25: the Intel machine got to OK in 25 and was cut off.
 - **"And you got rid of AI-isms right? Like "other cows can move, and so can chuck" is weird"**: every line outside the conversations was read again, and
   about ninety were rewritten. What had gone wrong: prompts and notes written like riddles ("Bar up, bolt back: the doors are giving...", "Gate hook up. It
   drops when you step off"), and descriptions with a flourish on the end ("It isn't deep. It doesn't need to be."). **A prompt says what's happening or what

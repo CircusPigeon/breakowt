@@ -105,7 +105,7 @@ is passing for Chuck, level 5 is noise, level 6 is passing for a truck.
    Cutting a live wire zaps you (lost progress, and Chuck hears it). So one cow holds the breaker and moos
    Chuck away when he heads for the cutter; the cutter snips only while the breaker is held (seven seconds of it). Out through the hole.
 2. **Hay Loft** (noon). You start in the pasture. Chuck padlocked the gate after level 1, but only shoved his
-   old water trough into the gap under the wire. It's too heavy for one cow: both shove it out into the yard
+   old hay feeder into the gap under the wire. It's too heavy for one cow: both shove it out into the yard
    (it scrapes, and Chuck hears it). Then the barn: the loft ramp is boarded up, so one cow braces on the plate
    under the loft and gives the other a leg up. The loft's four bales sit in two rows facing the gap in the
    railing, one each side of the tractor below: walk into a row from behind and it slides; past the edge a bale

@@ -998,12 +998,24 @@ def tex_john_steer():
     return img
 
 
-def tex_do_not_touch():
-    img, d = _fine((512, 256), (250, 220, 40), 3)
-    for i in range(-10, 40):
-        d.polygon([(i * 30, 0), (i * 30 + 15, 0), (i * 30 - 35, 256), (i * 30 - 50, 256)], fill=(30, 30, 30))
-    d.rectangle([30, 40, 482, 216], fill=(250, 250, 245))
-    centered(d, (30, 40, 482, 216), "DANGER\nDO NOT TOUCH\n(SERIOUSLY)", font(IMPACT, 50), (200, 30, 30), spacing=2)
+def tex_sign_voltage():
+    """The bought sign over the fuse box, and what Chuck's added to it. (It was three red lines in a frame of stripes, half of
+    them off the edge of the picture when you stood at the fuses.)"""
+    ink, red, paper = (28, 27, 26), (196, 32, 30), (247, 245, 238)
+    img, d = _fine((960, 600), paper, 2)
+    d.rounded_rectangle([12, 12, 947, 587], 34, outline=ink, width=10)
+    d.rounded_rectangle([34, 34, 925, 196], 20, fill=ink)
+    d.ellipse([170, 42, 790, 188], fill=red, outline=paper, width=7)
+    centered(d, (170, 38, 790, 186), "DANGER", font(IMPACT, 108), paper)
+    # the triangle with the bolt in it
+    d.polygon([(190, 226), (340, 486), (40, 486)], fill=ink)
+    d.polygon([(190, 262), (308, 467), (72, 467)], fill=(250, 208, 36))
+    d.polygon([(204, 296), (152, 384), (186, 384), (168, 452), (232, 358), (196, 358), (222, 296)], fill=ink)
+    centered(d, (356, 214, 926, 344), "HIGH VOLTAGE", font(IMPACT, 88), ink)
+    centered(d, (356, 340, 926, 460), "DO NOT TOUCH", font(IMPACT, 88), red)
+    centered(d, (60, 484, 900, 576), "I mean it this time.  -C", font(HANDB, 62), (40, 60, 150), stroke=1)
+    for x, y in ((52, 556), (908, 556)):
+        d.ellipse([x - 11, y - 11, x + 11, y + 11], fill=(150, 150, 150), outline=ink, width=3)
     return img
 
 
@@ -1698,7 +1710,7 @@ def all_textures():
         "plant_glass": tex_plant_glass, "sign_cowshed": tex_sign_cowshed,
         "sign_47": tex_sign_47, "tag_47": lambda: tex_eartag(47), "tag_12_mud": tex_eartag_mud, "tag_12": lambda: tex_eartag(12),
         "tag_blank": lambda: tex_eartag(""),
-        "john_steer": tex_john_steer, "do_not_touch": tex_do_not_touch,
+        "john_steer": tex_john_steer, "sign_voltage": tex_sign_voltage,
         "sticky_combo": lambda: tex_sticky("TOOLBOX COMBO =\nmy PERFECT\nbowling score!!!\n(don't forget)"),
         "sticky_password": lambda: tex_sticky("PASSWORD HINT:\nmy best friend\n(NOT Dale)", (255, 200, 220)),
         "sticky_mat": lambda: tex_sticky("Spare key is\nunder the\nFLOWERPOT", (200, 240, 255)),

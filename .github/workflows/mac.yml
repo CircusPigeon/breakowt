@@ -24,7 +24,7 @@ jobs:
           - { name: apple-silicon, os: macos-26 }
           - { name: intel, os: macos-15-intel }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -36,7 +36,7 @@ jobs:
         timeout-minutes: 8
       - name: Self-test from the code
         run: python main.py --selftest out/source || { cat out/source/result.txt; exit 1; }
-        timeout-minutes: 25
+        timeout-minutes: 40
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -50,7 +50,7 @@ jobs:
           - { name: apple-silicon, os: macos-26 }
           - { name: intel, os: macos-15-intel }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -67,7 +67,7 @@ jobs:
         if: ${{ !inputs.quick }}
         run: |
           "$RUNNER_TEMP/player/BREAKOWT.app/Contents/MacOS/BREAKOWT" --selftest out/app || { cat out/app/result.txt; exit 1; }
-        timeout-minutes: 25
+        timeout-minutes: 40
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && !inputs.quick }}
         with:

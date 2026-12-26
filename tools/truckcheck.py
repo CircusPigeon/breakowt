@@ -23,6 +23,7 @@ W, NOSE, TAIL = 1.25, 4.35, 3.0
 def main():
     import harness
     import trailer
+    from ursina import camera
     from breakowt import lorry
     from breakowt.engine.physics import Box, Circle
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else None
@@ -62,12 +63,31 @@ def main():
                         return s
         return None
 
+    gate = g.world.doors["pasture_gate"]
+
+    def near(t, x, z):
+        """How far the truck is from (x, z): 0 is touching."""
+        r = math.radians(t.rotation_y)
+        dx, dz = x - t.x, z - t.z
+        a, b = dx * math.sin(r) + dz * math.cos(r), dx * math.cos(r) - dz * math.sin(r)
+        return math.hypot(a - max(-TAIL, min(NOSE, a)), b - max(-W, min(W, b)))
+
+    def beside(t):
+        """How near it comes to Chuck, and to the gate, wherever that's swung to."""
+        f = g.farmer
+        a = math.radians(gate.angle)
+        leaf = [(gate.hinge[0] + math.sin(a) * gate.length * i / 12, gate.hinge[1] + math.cos(a) * gate.length * i / 12)
+                for i in range(13)]
+        return near(t, f.x, f.z), min(near(t, x, z) for x, z in leaf)
+
     def leg(name, done, shots):
         """Watch it until it's done. shots: {name: when}."""
         slip = spin = 0.0
         crash, trail, spun = None, [], 0.0
         last = None
         shots = dict(shots)
+        by_chuck = by_gate = 99.0
+        gone, jump, was = 0, 0.0, None
         t0 = None
         frames = 0
         while not done():
@@ -79,6 +99,14 @@ def main():
             t = truck()
             if t is None:
                 break
+            if camera.x < 0:            # (till it cuts away to the plant)
+                c, k = beside(t)
+                by_chuck, by_gate = min(by_chuck, c), min(by_gate, k)
+                f = g.farmer
+                gone += not f.visible
+                if was is not None:
+                    jump = max(jump, math.hypot(f.x - was[0], f.z - was[1]))
+                was = (f.x, f.z)
             r = math.radians(t.rotation_y)
             ax, az = t.x + math.sin(r) * lorry.AXLE, t.z + math.cos(r) * lorry.AXLE
             if last is not None:
@@ -106,6 +134,10 @@ def main():
         check(spin < 0.002, f"{name}: it never turns without going anywhere")
         check(crash is None, f"{name}: it doesn't drive through anything {crash or ''}")
         check(spun > len(trail) * 0.95, f"{name}: its wheels go round")
+        # (he used to turn up out of nowhere when it stopped, and vanish when it left, and the gate opened through its tail)
+        check(gone == 0 and jump < 0.3, f"{name}: Chuck's there the whole time, and never jumps ({gone} frames without him, {jump:.2f} m)")
+        check(by_chuck > 0.6, f"{name}: it keeps clear of Chuck ({by_chuck:.2f} m)")
+        check(by_gate > 0.3, f"{name}: and of the gate ({by_gate:.2f} m)")
         return trail
 
     def harness_shot(name):
@@ -117,7 +149,7 @@ def main():
     parked = lambda: g.in_dialogue        # noqa: E731
     way = leg("in", parked, {"1_drive": lambda t: t.z < -20, "2_swing": lambda t: t.rotation_y < 150,
                              "3_backing": lambda t: t.x < 1.0 and t.rotation_y < 105,
-                             "4_there": lambda t: t.x < -11.4})
+                             "4_there": lambda t: t.x < -11.4, "0_first": lambda t: g.ui.fade_alpha < 0.05})
     x, z, h = way[-1]
     check(math.hypot(x + 11.5, z + 35.0) < 0.05 and abs(h - 90) < 0.2, f"stopped with its tail to the gate ({x:.2f}, {z:.2f}, {h:.1f})")
     d.drive(lambda: truck().x > -11.3, 300, "the truck leaving")

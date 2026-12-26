@@ -683,7 +683,7 @@ class FarmerModel(Entity):
         self.hand_r = Entity(parent=self.elbows[1], position=(0, -0.36, 0.06))
         self.head = Entity(parent=self.hips, position=(0, 0.92, 0))
         self._face(C)
-        self.tool = None
+        self.tool = self.pencil = None
         if self.tool_name:
             self.set_tool(self.tool_name)
 
@@ -840,17 +840,38 @@ class FarmerModel(Entity):
             self.tool.parent = None
             self.tool.remove_node()
             self.tool = None
+        if self.pencil is not None:
+            self.pencil.remove_node()
+            self.pencil = None
         if not name:
             return
+        if name == "clipboard":
+            # behind his ear, where anyone going round behind him would see it (d1_pencil; "clipboard_only" is him without it)
+            pm = MeshBuilder()
+            pm.cylinder((0.214, 0.3, -0.115), 0.0125, 0.225, color=(1.0, 0.76, 0.12, 1), segs=7, rot=(94, 6, 0))
+            pm.cylinder((0.214, 0.3, -0.13), 0.0135, 0.02, color=METAL, segs=7, rot=(94, 6, 0))
+            pm.cylinder((0.212, 0.301, -0.155), 0.0125, 0.027, color=(0.93, 0.5, 0.52, 1), segs=7, rot=(94, 6, 0))
+            pm.cylinder((0.237, 0.285, 0.109), 0.0125, 0.034, color=(0.93, 0.78, 0.56, 1), segs=7, radius_top=0.003, rot=(94, 6, 0))
+            self.pencil = part(self.head, pm)
         mb = MeshBuilder()
         if name == "pitchfork":
             mb.box((0, 0, 0.2), (0.04, 0.04, 1.6), color=WOOD, uv_rect=WHITE)
             mb.box((0, 0, 1.02), (0.3, 0.03, 0.04), color=METAL, uv_rect=WHITE)
             for x in (-0.13, 0, 0.13):
                 mb.box((x, 0, 1.2), (0.025, 0.025, 0.36), color=METAL, uv_rect=WHITE)
-        elif name == "clipboard":
-            mb.box((0, 0.05, 0.15), (0.26, 0.34, 0.02), color=WOOD, uv_rect=WHITE, rot=(-60, 0, 0))
-            mb.box((0, 0.07, 0.16), (0.22, 0.26, 0.022), color=(0.97, 0.97, 0.95, 1), uv_rect=WHITE, rot=(-60, 0, 0))
+        elif name in ("clipboard", "clipboard_only"):
+            # held by its near corner with the arm bent, tipped up to face him (it used to lie across his wrist)
+            tip = -38.0
+            c, s = math.cos(math.radians(tip)), math.sin(math.radians(tip))
+
+            def on(x, y, z):        # across the board, along it from the hand, and up off its face
+                return x - 0.085, -0.02 - y * c - z * s, 0.02 - y * s + z * c
+            mb.box(on(0, 0.13, 0.03), (0.25, 0.34, 0.014), color=(0.55, 0.36, 0.2, 1), uv_rect=WHITE, rot=(tip, 0, 0))
+            mb.box(on(0, 0.115, 0.039), (0.215, 0.285, 0.006), color=(0.97, 0.97, 0.94, 1), uv_rect=WHITE, rot=(tip, 0, 0))
+            mb.box(on(0, 0.282, 0.044), (0.11, 0.034, 0.018), color=METAL, uv_rect=WHITE, rot=(tip, 0, 0))
+            for i, w in enumerate((0.17, 0.15, 0.17, 0.12, 0.16, 0.05)):       # (he got part of the way down the page)
+                mb.box(on(-0.09 + w / 2, 0.225 - i * 0.036, 0.0425), (w, 0.007, 0.002), color=(0.3, 0.32, 0.42, 1), uv_rect=WHITE,
+                       rot=(tip, 0, 0))
         elif name == "flashlight":
             mb.cylinder((0, 0, 0), 0.04, 0.26, color=DARK, segs=8, rot=(90, 0, 0))
             mb.cylinder((0, 0, 0.24), 0.055, 0.06, color=(1, 1, 0.8, 1), segs=8, rot=(90, 0, 0))
@@ -892,6 +913,7 @@ class FarmerModel(Entity):
         self.head.rotation_x = 0
         # knees and elbows: how far each is bent, left and right (a knee bends back, an elbow forward)
         kn, eb = (4.0, 4.0), (12.0, 0.0 if self.tool_name else 12.0)
+        board = self.tool_name in ("clipboard", "clipboard_only")       # (held up in front of him, elbow bent)
         if p in ("walk", "run", "lead") or speed > 0.1:
             rate = 5.5 if speed < 3 else 9.0
             self.phase += dt * rate * max(0.6, speed / 2.2)
@@ -902,7 +924,9 @@ class FarmerModel(Entity):
             AL.rotation_x = -s * a * 0.8
             if p == "lead":
                 AR.rotation_x = 42 + s * a * 0.15       # (there's a cow on the end of it, some way behind him)
-            elif self.tool_name in ("flashlight", "pitchfork", "clipboard", "rope", "knife", "salad"):
+            elif board:
+                AR.rotation_x = -22 + s * a * 0.1
+            elif self.tool_name in ("flashlight", "pitchfork", "rope", "knife", "salad"):
                 AR.rotation_x = -70 if self.tool_name == "flashlight" else -50
             else:
                 AR.rotation_x = s * a * 0.8
@@ -936,9 +960,10 @@ class FarmerModel(Entity):
                 AR.rotation_x = -90
                 AL.rotation_x = 0
             elif p == "count":
-                AR.rotation_x = -45
-                AL.rotation_x = -60
-                self.head.rotation_x = 10 + math.sin(self.t * 3) * 6
+                # (a finger going along the lot of them)
+                AR.rotation_x = -22
+                AL.rotation_x = -74 + max(0.0, math.sin(self.t * 5)) * 12
+                self.head.rotation_x = 6 + math.sin(self.t * 3) * 6
                 self.head.rotation_y = math.sin(self.t * 0.9) * 35
             elif p == "ow":
                 AL.rotation_x = -150
@@ -997,6 +1022,8 @@ class FarmerModel(Entity):
                 self.head.rotation_y *= max(0, 1 - dt * 3)
         if p in ("point", "lunge", "windup", "stuck", "fallen", "throw"):
             eb = 0.0, 0.0
+        elif board:
+            eb = 6.0 if p == "count" else eb[0], 68.0
         f = min(1.0, dt * 14)
         for j, want in ((*zip(self.knees, kn), *zip(self.elbows, (-eb[0], -eb[1])))):
             j.rotation_x += (want - j.rotation_x) * f

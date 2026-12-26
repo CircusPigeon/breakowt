@@ -99,6 +99,7 @@ POND_VIGIL = {
 
 
 VIGIL_WIDE = ((-43.9, 1.9, -61.0), (-43.6, 1.35, -50.0))
+TRUCK_GATE_CHUCK = (-16.8, 0, -33.0)    # Thursday: where he waits for the truck, by the open gate and clear of its tail
 
 
 class DayScripts:
@@ -1355,6 +1356,7 @@ class DayScripts:
         g.restricted_fn = None
         g.inv.add("pencil")
         g.complete("pencil")
+        f.set_tool("clipboard_only")
         f.scripted()
         f.pose = "count"
         yield from g.talk([
@@ -2652,9 +2654,17 @@ class DayScripts:
             g.cows[k].teleport((x, 0, z), yaw)
         came, backed = lorry.to_the_gate()
         truck = self.prop("truck", models.cattle_truck_model(position=(lorry.DRIVE, 0, 34), rotation_y=180))
+        # Chuck's at the gate, with it open, to see the truck back in. (He used to turn up out of nowhere once it had stopped,
+        # and the gate swung open through the back of it)
         f.set_routine([])
         f.scripted()
-        f.set_visible(False)
+        f.set_visible(True)
+        f.set_outfit("day")
+        f.teleport(TRUCK_GATE_CHUCK, 60)
+        f.set_tool("rope")
+        f.pose = "idle"
+        f.face_target = (truck.x, truck.z)
+        w.doors["pasture_gate"].set_open(True, instant=True)
         g.cam_set((-24, 2.0, -38.5), (-12, 1.5, -35))
         yield from g.fade_in(1.0)
         g.audio.loop("truck", "loop_truck", vol=1.0, pos=(lorry.DRIVE, 1, 34), rng=120, group="sfx")
@@ -2666,16 +2676,12 @@ class DayScripts:
             look[0] += (truck.x - look[0]) * k
             look[1] += (truck.z - look[1]) * k
             g.cam_set((-24, 2.0, -38.5), (look[0], 1.5, look[1]))
+            f.face_target = (truck.x, truck.z)
         yield from lorry.drive(g, truck, came, 9.0, rolling=9.0, watch=lambda k: watch(k) if truck.z < 6.0 else None)
         yield from lorry.drive(g, truck, backed, 2.6, watch=watch)
         g.audio.stop_loop("truck", 1.5)
         yield 1.0
-        f.set_visible(True)
-        f.set_outfit("day")
-        f.teleport((-13.5, 0, -38.5), 270)
-        f.set_tool("rope")
-        g.world.doors["pasture_gate"].set_open(True)
-        g.audio.play("door_creak", vol=0.8, pos=(-18, 1, -35), rng=40)
+        f.face_target = None
         yield from self.walk_npc(f, (-21.5, 0, -35.0), 2.2, 6)
         g.cam_set((-33, 2.2, -36.5), (-22, 1.4, -34))
         yield from g.talk([
@@ -2695,7 +2701,7 @@ class DayScripts:
         # Archimoodes walks out of the barn and hands himself in: the plan needs Forty-Seven on Sunday
         mz.teleport((8.5, 0, 0.7), 225)
         mz.set_visible(True)
-        g.world.doors["barn_side"].set_open(True)
+        g.world.doors["barn_side"].set_open(True, instant=True)     # (swinging open, it shoved him sideways)
         g.audio.play("moo_moozart_long_0", vol=1.0, pos=(8.5, 1.4, 0.7), rng=80, group="voice")
         g.cam_set((1.5, 2.2, -8.0), (8.5, 1.4, 0.2))
         mz.goto((-2.0, 0, -22.0), 1.6)
@@ -2712,9 +2718,8 @@ class DayScripts:
         yield 1.5
         yield from g.talk([("chuck", "Well. There you are, twelve. Walkin' right up. Most cows gotta be dragged. You're "
                                      "a real professional.")])
-        mz.teleport((-15.0, 0, -33.4), 260)
-        mz.path = []
-        yield from self.walk_npc(mz, (-19.5, 0, -34.2), 1.4, 6)
+        # (from wherever he's got to: he used to be put at the gate, a jump of four metres if you'd read quickly)
+        yield from self.walk_npc(mz, (-19.5, 0, -34.2), 1.4, 9)
         mz.yaw = 270
         mz.look = "player"
         f.teleport((-20.5, 0, -36.8), 0)
@@ -2770,15 +2775,17 @@ class DayScripts:
         yield 0.9
         g.audio.play("door_close", vol=1.0, pos=(hx, 1.5, tz), rng=60)
         yield 1.2
-        f.set_visible(False)
-        g.world.doors["pasture_gate"].set_open(False)
         g.audio.loop("truck", "loop_truck", vol=1.0, pos=(truck.x, 1, truck.z), rng=120, group="sfx")
-        # round the south side of the yard to the processing door
-        yield from lorry.drive(g, truck, lorry.to_the_plant(truck.x, truck.z), 7.0)
+        # round the south side of the yard to the processing door, and Chuck stands and watches it go
+        def off(_):
+            f.face_target = (truck.x, truck.z)
+        yield from lorry.drive(g, truck, lorry.to_the_plant(truck.x, truck.z), 7.0, watch=off)
         g.audio.stop_loop("truck", 2.0)
         yield 1.0
         # smoke from the chimney
         g.cam_set((20, 6, -20), (70, 11, -44))
+        f.set_visible(False)
+        g.world.doors["pasture_gate"].set_open(False, instant=True)
         self.fx.append(Chimney((73, 13.2, -46)))
         yield 7.0
         yield from g.fade_out(2.0)
@@ -4059,10 +4066,10 @@ class DayScripts:
         g.vehicle = None
         self.place_tractor(tr.x, tr.z, tr.yaw)
         g.player.teleport(0, 0, 74, 0)
+        sl = g.cows["sirloin"]
+        sl.teleport((-29, 0, -35), 90)      # (before the camera gets there, not half a second after)
         g.cam_set((-12, 4.5, -25.5), (-20, 1.5, -35))
         yield 0.5
-        sl = g.cows["sirloin"]
-        sl.teleport((-29, 0, -35), 90)
         sl.goto((-15, 0, -35), 6.0)
         yield 0.7
         g.world.doors["pasture_gate"].set_open(True)
