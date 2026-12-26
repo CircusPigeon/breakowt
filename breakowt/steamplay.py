@@ -44,7 +44,7 @@ class SteamPlay:
             elif what == "accept":
                 self.going = rest[0]
             elif what == "in":
-                self.line, self.told = rest[0], False
+                self.line, self.told, self.asked = rest[0], False, set()
             elif what == "no":
                 toast(rest[0])
             elif what == "open":

@@ -160,11 +160,14 @@ def serve(world):
 
     class One(socketserver.StreamRequestHandler):
         def handle(self):
-            for line in self.rfile:
-                name, args, kw = json.loads(line)
-                with lock:
-                    out = getattr(world, name)(*args, **kw)
-                self.wfile.write(json.dumps(out).encode() + b"\n")
+            try:
+                for line in self.rfile:
+                    name, args, kw = json.loads(line)
+                    with lock:
+                        out = getattr(world, name)(*args, **kw)
+                    self.wfile.write(json.dumps(out).encode() + b"\n")
+            except ConnectionError:
+                pass            # (that copy's shut)
 
     class Many(socketserver.ThreadingTCPServer):
         daemon_threads = True

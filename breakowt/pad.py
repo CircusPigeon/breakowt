@@ -45,7 +45,7 @@ JOIN = "0123456789ABCDEFGHJKMNPQRSTVWXYZ.:"         # ... for a join code (netfi
 # the controls lists (game.CONTROLS, coop.COOP_CONTROLS): what to call each row's key
 ROWS = {"WASD": "Left stick", "Mouse": "Right stick", "Shift": "{l3}", "C": "{b}", "Space": "{a}", "E": "{x}",
         "Left click": "{rt}", "Right click": "{lt}", "Q": "{rb}", "R": "{lb}", "M": "{y}", "1-0 / wheel": "D-pad left / right",
-        "Tab": "{back}", "H": "{up}", "Enter": "{rt}", "F": "{down}", "G": "{lt}", "T": "{lb}", "N": "{lb}", "X": "{r3}"}
+        "Tab": "{back}", "H": "{up}", "Enter": "{rt}", "F": "{down}", "G": "{lt}", "T": "{lb}", "N": "{lb}", "X": "{r3}", "I": "{start}"}
 KEYS = {"E": "{x}", "Q": "{rb}", "R": "{lb}", "M": "{y}", "H": "{up}", "C": "{b}", "F": "{down}", "G": "{lt}", "T": "{lb}", "N": "{lb}", "X": "{r3}", "Tab": "{back}",
         "Space": "{a}", "Enter": "{a}", "Esc": "{b}", "H again for more": "{up} again for more",
         "I": "{start}"}          # (inviting friends has no button of its own: it's on the menu that one opens)

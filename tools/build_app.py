@@ -3,6 +3,7 @@
     python -m pip install pyinstaller
     python tools/build_app.py                 # into dist/ here (dist/ and build/ are git-ignored)
     python tools/build_app.py --out D:/tmp    # or into a folder of your own, leaving nothing in the project
+    python tools/build_app.py --steam D:/sdk  # with Steam's invites in it (the Steamworks SDK's folder: see STEAM.md)
 
 macOS:   dist/BREAKOWT.app        (zip it to share; see MAC.md for the first-launch Gatekeeper step)
 Windows: dist/BREAKOWT/BREAKOWT.exe (zip the dist/BREAKOWT folder)
@@ -27,7 +28,18 @@ sys.dont_write_bytecode = True
 def main():
     ap = argparse.ArgumentParser(description="Build a double-clickable BREAKOWT")
     ap.add_argument("--out", default=str(ROOT), help="where dist/ and build/ go (default: the project folder)")
-    out = Path(ap.parse_args().out).resolve()
+    ap.add_argument("--steam", default=None, metavar="SDK", help="the Steamworks SDK's folder, for a copy to go on Steam")
+    args = ap.parse_args()
+    out = Path(args.out).resolve()
+    valves = None
+    if args.steam:
+        from breakowt.steamlink import APP_ID, LIBRARY
+        bins = Path(args.steam) / "redistributable_bin"
+        valves = next((p for p in (bins / d / LIBRARY for d in ("win64", "osx", "linux64")) if p.is_file()), None)
+        if valves is None:
+            ap.error(f"no {LIBRARY} under {bins}")
+        if not APP_ID:
+            print("note: APP_ID in breakowt/steamlink.py is still 0, so only a copy Steam itself starts will find Steam")
     sep = ";" if sys.platform == "win32" else ":"
     (out / "build").mkdir(parents=True, exist_ok=True)
     from breakowt.engine.buildinfo import build_id
@@ -53,6 +65,8 @@ def main():
         if (base / "LICENSE.txt").exists():
             cmd += ["--add-data", f"{base / 'LICENSE.txt'}{sep}licenses/python"]
             break
+    if valves is not None:
+        cmd += ["--add-binary", f"{valves}{sep}."]
     if sys.platform == "darwin":
         cmd += ["--osx-bundle-identifier", "com.ethanmader.breakowt"]
     print(" ".join(cmd), flush=True)
