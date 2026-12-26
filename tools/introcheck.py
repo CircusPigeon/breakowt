@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ.setdefault("BREAKOWT_SAVE_DIR", tempfile.mkdtemp(prefix="introcheck_"))
 os.environ["BREAKOWT_OPENINGS"] = "1"
+os.environ.setdefault("BREAKOWT_GL_CORE", "1")      # drawn the way a Mac draws: the openings had no words there (engine/coreprofile.py)
 
 import harness                                                                  # noqa: E402
 
@@ -30,7 +31,7 @@ def check(ok, what):
 
 
 def main():
-    from breakowt import coop, coopintro, ui as uimod
+    from breakowt import coop, coopintro, selftest, ui as uimod
     from breakowt.engine.boot import screenshot
     from ursina import camera, scene
     app, g = harness.boot(size=(1280, 720), fps=FPS)
@@ -66,7 +67,7 @@ def main():
             for i in range(len(s["cams"])):
                 at.append(n + coopintro.read_secs(s["say"]) * (i + 0.5) / len(s["cams"]))
             n += coopintro.read_secs(s["say"])
-        inside, off = [], []
+        inside, off, drawn = [], [], None
         while o.on and frames < 40 * FPS:
             t = frames / FPS
             if o.words is not None and (not words or words[-1] != o.words.text):
@@ -84,10 +85,14 @@ def main():
             for k, a in enumerate(at):
                 if OUT and abs(t - a) < 0.5 / FPS:
                     screenshot(f"{OUT}/{L['key']}_{k + 1}.png")
+            if frames == 2 * FPS:
+                drawn = [selftest.words_drawn(app, w) for w in (o.words, o.skip)]
             harness.step(app, 1)
             frames += 1
         check(abs(frames / FPS - secs) < 0.5, f"it's as long as the host allows for it ({frames / FPS:.1f} s of {secs:.1f})")
         check(len(words) == len(shots) and not off, f"the words come up, and fit ({off})")
+        check(drawn is not None and min(drawn) > 0.03, "and they're on the screen, drawn as a Mac draws them "
+              f"({', '.join(f'{v:.0%}' for v in drawn or ())} of their boxes)")
         check(not inside, f"it's never filmed from inside anything ({inside[:3]})")
         check(not seen, f"nothing shows that shouldn't ({', '.join(sorted(seen))})")
         check(c.chuck.x == chuck[0] and c.chuck.z == chuck[1], "Chuck's waited")

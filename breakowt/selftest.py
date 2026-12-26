@@ -14,6 +14,31 @@ import traceback
 from pathlib import Path
 
 
+def words_drawn(app, words):
+    """How much of these words' own rectangle on the screen they fill: the same frame with and without them. 0: they
+    aren't on the screen, whatever the game thinks. (On a Mac the co-op openings had no words, and this said OK.)"""
+    import numpy as np
+    from ursina import camera
+    engine, win = app.graphicsEngine, app.win
+
+    def grab():
+        for _ in range(2):
+            engine.renderFrame()
+        t = win.getScreenshot()
+        return np.frombuffer(bytes(t.getRamImageAs("RGB")), np.uint8).reshape(
+            t.getYSize(), t.getXSize(), 3)[::-1].astype(int)
+    lo, hi = words.getTightBounds(camera.ui)
+    shown = grab()
+    words.hide()
+    without = grab()
+    words.show()
+    H, W = shown.shape[:2]
+    A = W / H
+    box = (slice(max(0, int((0.5 - hi.y) * H)), int((0.5 - lo.y) * H) + 1),
+           slice(max(0, int((lo.x / A + 0.5) * W)), int((hi.x / A + 0.5) * W) + 1))
+    return float((np.abs(shown - without).max(axis=2) > 40)[box].mean())
+
+
 def run(folder):
     out = Path(folder).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -182,6 +207,9 @@ def _steps(out, say):
     until(lambda: g.coop is not None and g.coop.opening.on, 20, "the level to open")
     frames(30)
     picture("coop_opening")
+    for w in (g.coop.opening.words, g.coop.opening.skip):
+        if words_drawn(app, w) < 0.03:
+            raise RuntimeError(f"the opening's words aren't on the screen: {w.text!r}")
     from .coopintro import SHOTS
     for shots in SHOTS.values():
         for n, s in enumerate(shots):

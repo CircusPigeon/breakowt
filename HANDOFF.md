@@ -61,6 +61,10 @@ the main co-op mode if it's any good. The six levels stay as they are. **COOP.md
   them down 9 cm. buildcheck finds it. **Change a roof or a sign, run buildcheck.**
 - **The herd's moos** hung over their heads for good in Everybody Out, one on top of another: `herd_draw` stood in for `HerdCow.update` and left them out
   (`HerdCow.speak` now). And everywhere, when two cows walk past each other the older moo goes. Found filming the trailer, before 1.4 went out.
+- **On a Mac the co-op openings had no words** (Moocrates' lines and "[Space] Skip"), and the self-test said OK: only its pictures showed it. The red
+  flash's pane is clear nearly always, but on a Mac (engine/coreprofile.py: one pass, back to front) a clear pane still hides whatever's at just its
+  depth, and the words were at -0.6 with it. It's switched off while it's clear now, and the words are in front of it. `selftest.words_drawn` looks for
+  words in the picture itself; the self-test and introcheck use it, and introcheck draws as a Mac does. **BREAKOWT_GL_CORE=1 draws like a Mac on this PC.**
 - Not tried: playing it with somebody. It's only had bots and one person's two cows.
 
 ### Round of Dec 25 (branch `items-and-words`, merged to main: "merge it into main once the checks pass"): items, words, co-op's list, and a sweep

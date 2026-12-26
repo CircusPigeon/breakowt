@@ -253,9 +253,9 @@ class Opening:
         from .ui import CREAM, say, text_width, txt
         ui = self.c.g.ui
         self.back = Entity(parent=ui.root, model=Quad(radius=0.3), color=color.rgba(0, 0, 0, 0.5), z=-0.55)
-        self.words = txt(ui.root, "", 0, 0, 1.05, color.rgba(1, 1, 0.92, 1), origin=(0, 0), z=-0.6)
+        self.words = txt(ui.root, "", 0, 0, 1.05, color.rgba(1, 1, 0.92, 1), origin=(0, 0), z=-0.65)
         hint = say("[Space] Skip")
-        self.skip = txt(ui.root, hint, ui.aspect / 2 - 0.03 - text_width(hint, 0.8), -0.4625, 0.8, CREAM, origin=(-0.5, 0), z=-0.6)
+        self.skip = txt(ui.root, hint, ui.aspect / 2 - 0.03 - text_width(hint, 0.8), -0.4625, 0.8, CREAM, origin=(-0.5, 0), z=-0.65)
         self.ents += [self.back, self.words, self.skip]
 
     def _say(self, text, n):

@@ -868,6 +868,7 @@ class UI:
 
     def flash(self, col, dur=0.3):
         self.flash_q.color = C(col[0], col[1], col[2], 0.45)
+        self.flash_q.enabled = True
         self.flash_t = dur
         self.flash_dur = dur
 
@@ -2076,6 +2077,8 @@ class UI:
             self.flash_t -= dt
             c = self.flash_q.color
             self.flash_q.color = C(c[0], c[1], c[2], 0.45 * max(0, self.flash_t / self.flash_dur))
+        elif self.flash_q.enabled:
+            self.flash_q.enabled = False        # (clear, it still hides whatever's at its depth on a Mac: the co-op openings' words)
         # letterbox
         self.lb += (self.lb_target - self.lb) * min(1, dt * 3)
         # each bar is a 0.12-tall quad parked just off screen; it slides in until LB_H of it shows
