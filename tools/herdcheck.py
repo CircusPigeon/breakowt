@@ -617,7 +617,7 @@ def main():
             break
     check(len(own.herd.cows) == len(g.herd) and c.phase == "play", "and starts over", True)
     c.chuck.set_on(False)
-    seen = {"wall": 0, "near": 9.0, "ms": []}
+    seen = {"wall": 0, "near": 9.0, "ms": [], "moos": 0}
     moo_t = [None]
 
     def frame():
@@ -631,6 +631,7 @@ def main():
         seen["ms"].append(time.perf_counter() - t)
         if len(seen["ms"]) % 10 == 0:
             cows = own.herd.cows
+            seen["moos"] = max(seen["moos"], sum(len(h.bubbles) for h in g.herd))
             seen["wall"] += sum(g.phys.blocked_at(k.x, k.z, 0.3) for k in cows if k.state != hm.OUT)
             seen["near"] = min(seen["near"], min(math.hypot(a.x - b.x, a.z - b.z) for a in cows for b in cows if a.i < b.i))
 
@@ -717,6 +718,11 @@ def main():
             run(0.2)
             shot("4_behind_you")
     lead = sorted(seen["ms"][n0:])
+    moo_t[0] = None
+    run(5.0)
+    left = sum(len(h.bubbles) for h in g.herd)
+    check(seen["moos"] > 0 and left == 0, f"their moos over their heads go away again ({seen['moos']} at once, then {left})")
+    moo_t[0] = 0.0
     check(walk(10.0, -84.0), "out through the hole")
     p.yaw = 0.0
     run(6.0)

@@ -730,6 +730,7 @@ class HerdLevel(OwnLevel):
             h.x, h.z, h.yaw = x, z, yaw
             h.y += (max(terrain_y(x, z) if off > 0 else 0.0, self.ground.up(x, z)) - h.y) * min(1.0, dt * 9.0)
             h._apply()
+            h.speak(dt)
             if not on:
                 continue
             m, d = h.model, math.hypot(cam.x - x, cam.z - z)

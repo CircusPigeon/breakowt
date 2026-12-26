@@ -54,6 +54,7 @@ class Bubble:
         # the newest line wins: drop the same speaker's last one, and any that would land on top of this one on screen
         self.n = len(text)
         self.parent = parent
+        self.at = None          # where on the screen it is, and half its width and height, once it's been placed
         Bubble.live = [b for b in Bubble.live if b.alive]
         try:
             sp, hw = self.ent.screen_position, self._half_width()
@@ -105,6 +106,7 @@ class Bubble:
             pass
         self.ent.scale = s
         self._keep_in_view()
+        self._over_others()
         if self.t > self.life:
             self.kill()
 
@@ -114,6 +116,7 @@ class Bubble:
         lens = cam.node().getLens()
         at = cam.getRelativePoint(scene, Point3(*self.ent.world_position))
         w, h = (at[2] * math.tan(math.radians(f / 2)) for f in (lens.getHfov(), lens.getVfov()))
+        self.at = None
         if at[2] < 0.3 or abs(at[0]) > w * 1.02:
             self.ent.visible = False        # she's behind you, or off to one side
             return
@@ -123,6 +126,17 @@ class Bubble:
         y = min(0.74 * h - 0.5 * Text.size * self.ent.world_scale_y, at[1])
         if abs(x - at[0]) + abs(y - at[1]) > 1e-4:
             self.ent.world_position = tuple(scene.getRelativePoint(cam, Point3(x, y, at[2])))
+        self.at = x / w, y / h, half / w, 0.5 * Text.size * self.ent.world_scale_y / h
+
+    def _over_others(self):
+        """The cows walk about, and two moos that began well apart come together: the older one goes."""
+        if self.at is None:
+            return
+        x, y, w, h = self.at
+        for b in Bubble.live:
+            if b is not self and b.t >= self.t and b.alive and b.at is not None and \
+                    abs(b.at[0] - x) < b.at[2] + w + 0.01 and abs(b.at[1] - y) < b.at[3] + h:
+                b.kill()
 
 
 class Walker:
@@ -458,6 +472,13 @@ class HerdCow(Walker):
         self.bubbles.append(Bubble(self.model, text, life=life))
         self.model.talk_t = 0.9
 
+    def speak(self, dt):
+        """What she's said, over her head till it's been read."""
+        if self.bubbles:
+            for b in self.bubbles:
+                b.update(dt)
+            self.bubbles = [b for b in self.bubbles if b.alive]
+
     def random_target(self):
         x0, x1, z0, z1 = self.area
         for _ in range(12):
@@ -568,9 +589,7 @@ class HerdCow(Walker):
                 self.model.graze_target = 1.0 if (spd < 0.1 and look is None and not self.lie) else 0.0
                 self.model.animate(self.anim_acc, spd, look, world_yaw=self.yaw)
                 self.anim_acc = 0.0
-            for b in self.bubbles:
-                b.update(dt)
-            self.bubbles = [b for b in self.bubbles if b.alive]
+            self.speak(dt)
             if random.random() < dt / 45:
                 self.g.audio.play(self.voice, vol=0.5, pitch=self.pitch, pos=(self.x, 1.4, self.z), rng=40, group="voice")
 

@@ -356,6 +356,30 @@ def main():
     check(not any(b.alive for b in Bubble.live) and mine[0].ent.is_empty(), "and they're gone when a scene starts")
     g.cutscene_end_now()
     steps(5)
+    # two of them apart, and then their cows walk past each other: never one moo on top of the other
+    from ursina import Entity, Vec3, application, camera, destroy
+    eye, ahead, side = Vec3(camera.world_position), Vec3(camera.forward), Vec3(camera.right)
+    cows = [Entity(position=eye + ahead * (12 + i) - side * 3 * (1 - 2 * i) - Vec3(0, 2.35, 0)) for i in (0, 1)]
+    moos = [Bubble(c, t, life=9.0) for c, t in zip(cows, ("Mooo.", "Moo?"))]
+    over = both = 0
+    for i in range(60):
+        for k, c in enumerate(cows):
+            c.position += side * 0.1 * (1 - 2 * k)
+        for b in moos:
+            b.update(1 / 30)
+        boxes = []
+        for b in moos:
+            if b.alive:
+                lo, hi = b.ent.getTightBounds(application.base.cam)
+                boxes.append((lo[0] / lo[2], hi[0] / hi[2]))
+        both += len(boxes) == 2
+        over += len(boxes) == 2 and boxes[0][0] < boxes[1][1] and boxes[1][0] < boxes[0][1]
+    check(both > 5 and over == 0 and [b.alive for b in moos].count(True) == 1,
+          f"two cows walking past each other: one moo gives way ({both} frames of both, {over} of them on top of each other)")
+    for b in moos:
+        b.kill()
+    for c in cows:
+        destroy(c)
 
     def sp_state():
         p = g.player

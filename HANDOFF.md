@@ -59,6 +59,8 @@ the main co-op mode if it's any good. The six levels stay as they are. **COOP.md
   light over again when the camera's jumped.
 - **The COWSHED sign** had its top edge behind the roof's edge again, in 1.3's downloads too: tidying the eaves (`2707ec1`) brought the board along
   them down 9 cm. buildcheck finds it. **Change a roof or a sign, run buildcheck.**
+- **The herd's moos** hung over their heads for good in Everybody Out, one on top of another: `herd_draw` stood in for `HerdCow.update` and left them out
+  (`HerdCow.speak` now). And everywhere, when two cows walk past each other the older moo goes. Found filming the trailer, before 1.4 went out.
 - Not tried: playing it with somebody. It's only had bots and one person's two cows.
 
 ### Round of Dec 25 (branch `items-and-words`, merged to main: "merge it into main once the checks pass"): items, words, co-op's list, and a sweep
