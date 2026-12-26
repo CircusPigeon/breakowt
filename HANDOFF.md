@@ -154,6 +154,10 @@ shit like what Ive told you today." So every place, prop and story scene was pho
   Chuck counting cows now (`s_headcount`; `s_aerial` is only for the page's big picture), and from the co-op card on it's a hoedown on the pasture's own tune
   (`trailer_music.py`, 120 beats a minute, so 15 frames a beat). **Every shot in that half is a whole number of beats long**: `soundtrack` stops if the tune's turns
   and the pictures' don't match. The shots' own noises (`noises`) go over it by frame. It's only been measured, never listened to by whoever wrote it.
+- Then: "the very ending "trim and a haircut, two cents" or whatever is cringe, but the ending song is great, can you similarly revamp the intro song just
+  slightly?" It ends on the tune's last chord now, and the story half has the same band playing the same tune (`trailer_music.opening`) up to the game's own
+  Sunday fight. The old recording (tools/trailer_audio.m4a) had the moos and engines baked in, so it's gone: while it films, `trailer.Director` writes down every
+  sound the game plays, next to each clip (`NN_name.json`), and `trailer_scenes.heard` puts them back under the picture. A clip needs its .json to be cut.
 - For the camera only: in the hay shot only cows already over it show their moos, since the others' were half hidden behind the ones on top.
 - `PAGE_ONLY` shots (the breaker and the cut fence) are filmed for the page's pictures and left out of the trailer.
 - On the page, Everybody Out has four tiles at the top of the co-op pictures (`coop-over`, `coop-rope`, `coop-ride`, `coop-hen`) and one sentence.

@@ -1,12 +1,15 @@
-"""The tune under the trailer's second half: a hoedown on the pasture's own melody (synth.PASTURE_A), at two beats a second,
-so that every cut in trailer_scenes.ALL lands on a beat. Banjo, bass and harmonica for the co-op levels; everything stops
-for Everybody Out's card and the herd has a chord to itself; then the lot of them, a tone higher; and it ends on the oldest
-joke in music, with cows for the last two notes.
+"""The trailer's music, played by the farm's band (breakowt/band.py): the pasture's own tune under the story half, at the pace it's
+cut to, and the same tune as a hoedown under the co-op half, at two beats a second, so that every cut in trailer_scenes.ALL
+lands on a beat in both.
 
-    python -B tools/trailer_music.py out.wav
+    python -B tools/trailer_music.py story.wav coop.wav
 
-It's written out in beats from where the co-op card comes up. The noises (a butt, a hen, a moo) go on the frames they happen
-on, which trailer_scenes gives it."""
+opening() starts on the title with a harmonica on its own. The band comes in on Chuck's headcount, stops dead for the barbecue, has the
+fiddle out for the middle of the week, goes quiet when it's dark, and stops again for Sunday; from the tractor on it's the game's
+Sunday fight. tune() is the co-op half: everything stops for Everybody Out's card and the herd has a chord to itself; then the lot
+of them, a tone higher, to the end of the tune.
+
+It's all written in beats. The noises (a butt, a hen, a moo) go on the frames they happen on, which trailer_scenes gives it."""
 from __future__ import annotations
 
 import math
@@ -18,103 +21,20 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from breakowt import synth as sy  # noqa: E402
+from breakowt.band import (CHORDS, FAST, PLAIN, ROLL, RUN, UP16, Band, banjo, clap, crash, hit, jig, rhythm,  # noqa: E402
+                           snare_roll, strum)
 
 SR = sy.SR
-FPS, BEAT_FRAMES = 30, 15
+FPS = 30
+# ---- the story half: 58 frames to a bar, as the old trailer was cut. In beats, what the pictures turn to
+STORY_FRAMES = 14.5
+CARD, COUNT, OAK = 4, 8, 24
+BBQ, HOLE, DUSK, HOUSE, FUSES, SUNDAY, FIGHT = (k + 1 / STORY_FRAMES for k in (36, 40, 56, 64, 72, 80, 86))      # (a frame late, all of them: so's the cut)
+# ---- the co-op half. In beats: the levels, everything stopping for the card, the herd, the run up to the end card, and the end
+BEAT_FRAMES = 15
 BEAT = BEAT_FRAMES / FPS
-# in beats: the co-op levels, everything stopping for the card, the herd, the run up to the end card, and the end
 LEVELS, STOP, HERD, RISE, END, LAST = 4, 24, 30, 54, 60, 70
 UP = 2                                      # semitones: the second half's key over the first's
-
-CHORDS = {"G": ("G2", "D2", ["G3", "B3", "D4", "G4"]), "C": ("C3", "G2", ["G3", "C4", "E4", "G4"]),
-          "D": ("D2", "A2", ["F#3", "A3", "D4", "F#4"]), "D7": ("D2", "A2", ["F#3", "C4", "D4", "A4"])}
-# the theme as it's played on the farm, and the same thing as a fiddler would
-PLAIN = [[("B4", 1), ("D5", 1), ("G5", 1.5), ("F#5", .5)], [("E5", 1.5), ("D5", .5), ("C5", 1), ("E5", 1)],
-         [("D5", 1.5), ("B4", .5), ("G4", 1), ("B4", 1)], [("A4", 2), ("D5", 1), ("C5", 1)]]
-RUN = [("A4", .5), ("B4", .5), ("C5", .5), ("D5", .5), ("E5", .5), ("F#5", .5), ("A5", .5), ("F#5", .5)]
-FAST = [[("B4", .5), ("D5", .5), ("G5", .5), ("F#5", .5), ("G5", .5), ("D5", .5), ("B4", .5), ("D5", .5)],
-        [("E5", .5), ("G5", .5), ("E5", .5), ("C5", .5), ("E5", .5), ("D5", .5), ("C5", .5), ("E5", .5)],
-        [("D5", .5), ("E5", .5), ("D5", .5), ("B4", .5), ("G4", .5), ("A4", .5), ("B4", .5), ("G4", .5)],
-        [("A4", .5), ("B4", .5), ("A4", .5), ("F#4", .5), ("A4", 1), ("D5", 1)],
-        [("C5", .5), ("E5", .5), ("G5", .5), ("E5", .5), ("D5", .5), ("F#5", .5), ("A5", .5), ("F#5", .5)],
-        [("G5", .5), ("D5", .5), ("B4", .5), ("D5", .5), ("G5", 1), ("B5", 1)]]
-ROLL = [0, 1, 3, 2, 0, 1, 3, 2, 1, 3, 2, 0, 1, 3, 2, 3]     # which string, sixteenth by sixteenth
-
-
-class Band:
-    def __init__(self):
-        n = round(LAST * BEAT * SR) + 2 * SR
-        self.left, self.right = np.zeros(n), np.zeros(n)
-        self.rng = np.random.default_rng(47)
-
-    def play(self, beat, x, gain=1.0, pan=0.0, loose=0.004):
-        """x at this beat. pan: -1 left to 1 right. loose: nobody's exactly on it (seconds)."""
-        i = max(0, round((beat * BEAT + self.rng.uniform(-loose, loose)) * SR))
-        x = x[:max(0, len(self.left) - i)]
-        a = (pan + 1) * math.pi / 4
-        self.left[i:i + len(x)] += x * gain * math.cos(a) * 1.414
-        self.right[i:i + len(x)] += x * gain * math.sin(a) * 1.414
-
-    def line(self, beat, notes, inst, gain, pan=0.0, up=0, gate=0.9):
-        for n, b in notes:
-            if n != "R":
-                self.play(beat, inst(sy.midi(sy.nm(n) + up), b * BEAT * gate, 1.0), gain, pan)
-            beat += b
-        return beat
-
-
-def clap():
-    t = sy.tt(0.16)
-    x = sum(sy.bandpass(sy.noise(len(t)), 900, 3200) * np.exp(-np.maximum(0, t - d) / 0.03) * (t >= d) for d in (0.0, 0.011, 0.023))
-    return x * 0.8
-
-
-def strum(tones, up, dur=0.13):
-    out = np.zeros(int((dur + 0.05) * SR))
-    for k, n in enumerate(tones):
-        x = sy.pluck(sy.midi(sy.nm(n) + 12 + up), dur, 1.0, bright=0.7, decay=0.985)
-        i = int(k * 0.006 * SR)
-        out[i:i + len(x)] += x[:len(out) - i]
-    return out
-
-
-def crash(dur=1.6):
-    return sy.highpass(sy.noise(int(dur * SR)), 4500) * np.exp(-sy.tt(dur) / 0.4)
-
-
-def rhythm(b, beat, chord, up=0, full=False, beats=4):
-    """A bar of the band behind the tune."""
-    root, fifth, tones = CHORDS[chord]
-    for k in range(beats):
-        n = sy.nm(root if k % 2 == 0 else fifth) + up
-        b.play(beat + k, sy.upright_bass(sy.midi(n), BEAT * 0.8, 1.0), 0.27 if k % 2 == 0 else 0.22)
-        if full:
-            b.play(beat + k, sy.tuba(sy.midi(n), BEAT * 0.4, 1.0), 0.19 if k % 2 == 0 else 0.15)
-        b.play(beat + k + 0.5, strum(tones, up), 0.34 if full else 0.26, 0.45)
-        if k % 2:
-            b.play(beat + k, clap(), 0.5 if full else 0.3, -0.15)
-        else:
-            b.play(beat + k, sy.kick(0.28, 1.0), 0.36 if full else 0.24)
-    strings = [sy.nm(t) + up for t in tones]
-    for i in range(beats * 4):
-        accent = 1.0 if i % 4 == 0 else 0.72
-        x = sy.pluck(sy.midi(strings[ROLL[i % 16]] + 12), 0.4, 1.0, bright=0.95, decay=0.99)
-        b.play(beat + i / 4 + (0.02 if i % 2 else 0.0), x, (0.4 if full else 0.34) * accent, -0.45)
-        if full:
-            b.play(beat + i / 4, sy.brush(1.0), 0.3 if i % 4 == 2 else 0.13, 0.2)
-
-
-def hit(b, beat, chord, up, gain=1.0):
-    """All together, once."""
-    root, _, tones = CHORDS[chord]
-    r = sy.midi(sy.nm(root) + up)
-    b.play(beat, sy.kick(0.4, 1.0), 0.55 * gain)
-    b.play(beat, sy.snare(0.3, 1.0), 0.42 * gain)
-    b.play(beat, sy.tuba(r, 0.35, 1.0), 0.3 * gain)
-    b.play(beat, sy.upright_bass(r, 0.5, 1.0), 0.28 * gain)
-    b.play(beat, strum(tones, up, 0.5), 0.6 * gain, -0.3)
-    for k, n in enumerate(tones[1:]):
-        b.play(beat, sy.fiddle(sy.midi(sy.nm(n) + 12 + up), 0.25, 1.0), 0.3 * gain, 0.2 + 0.15 * k)
 
 
 def herd(b, beat, notes, dur, gain):
@@ -126,9 +46,75 @@ def herd(b, beat, notes, dur, gain):
         b.play(beat + 0.03 * k, x / (np.abs(x).max() + 1e-9), gain, -0.6 + 1.2 * k / max(1, len(notes) - 1), loose=0.012)
 
 
+def opening():
+    """The story half as far as the fight: (2, n) samples, FIGHT beats of it."""
+    b = Band(FIGHT, STORY_FRAMES / FPS)
+    # the title: somebody with a harmonica, leaning on a gate
+    root = sy.midi(sy.nm("G2"))
+    b.play(0, sy.upright_bass(root, 3.6 * b.beat, 1.0), 0.3)
+    b.play(0, strum(CHORDS["G"][2], 0, 0.9), 0.55, -0.3)
+    b.line(0.5, [("B4", .5), ("D5", .5), ("G5", 1.5), ("F#5", .5), ("D5", .5)], sy.harmonica, 0.5, 0.15)
+    # the farm's sign: the banjo, a boot on the boards, and the tune's first two notes
+    banjo(b, CARD, "G", 0.5, beats=3)
+    banjo(b, CARD + 3, "D7", 0.5, beats=1)
+    for k in range(4):
+        b.play(CARD + k, sy.kick(0.28, 1.0), 0.32 + 0.05 * k)
+        if k % 2:
+            b.play(CARD + k, clap(), 0.22, -0.15)
+    b.line(COUNT - 1, [("D4", .5), ("F#4", .5)], sy.harmonica, 0.5, 0.2)
+    # Monday: the tune, and a fiddle under it from the oak on
+    for i, (c, bar) in enumerate(zip(["G", "C", "G", "D", "Em", "C", "D"], sy.PASTURE_A)):
+        at = COUNT + 4 * i
+        rhythm(b, at, c, level=1.0 if at < OAK else 1.1)
+        b.line(at, bar, sy.harmonica, 0.62, 0.15)
+        if at >= OAK:
+            b.second(at, bar, c, sy.fiddle, 0.42, 0.3)
+    # the barbecue: they stop, on the wrong chord, and it's the fiddler who starts them again
+    hit(b, BBQ, "Em", 0, 0.9)
+    b.play(BBQ, sy.tuba(sy.midi(sy.nm("E2")), 1.6 * b.beat, 1.0), 0.3)
+    for k, g in ((2, 0.3), (2.5, 0.25), (3, 0.4), (3.25, 0.3), (3.5, 0.5), (3.75, 0.5)):
+        b.play(BBQ + k, sy.snare(0.14, 1.0), g, 0.1)
+    b.line(BBQ + 2, [(n, .25) for n in ("G4", "A4", "B4", "C5", "D5", "E5", "F#5", "A5")], sy.fiddle, 0.7, 0.3, gate=1.0)
+    # the middle of the week: the tune's other half, on the fiddle
+    b.play(HOLE, crash(), 0.2, 0.2)
+    for i, (c, bar) in enumerate(zip(["C", "D", "Bm", "Em"], sy.PASTURE_B)):
+        at = HOLE + 4 * i
+        rhythm(b, at, c, full=True, level=0.9)
+        b.line(at, bar, sy.fiddle, 0.78, 0.3)
+        b.second(at, bar, c, sy.harmonica, 0.4, 0.05)
+    # it gets dark: the drums go home, and whoever's left goes on tiptoe
+    for i, (c, bar) in enumerate(zip(["C", "D", "Am", "D7"], sy.PASTURE_B[4:])):
+        at = DUSK + 4 * i
+        root, fifth, _ = CHORDS[c]
+        banjo(b, at, c, 0.26, dur=0.2, bright=0.6)
+        for k in range(4):
+            b.play(at + k, sy.upright_bass(sy.midi(sy.nm(root if k % 2 == 0 else fifth)), 0.45 * b.beat, 1.0), 0.28)
+            b.play(at + k + 0.5, sy.woodblock(950 if k % 2 == 0 else 720), 0.1, 0.4)
+        b.line(at, bar, sy.clarinet, 0.62, 0.1, up=-12)
+        if at >= HOUSE:
+            b.second(at, bar, c, sy.harmonica, 0.2, 0.3, up=-12)
+    # the fuse box: one note, over and over, and a drum coming
+    for i in range(16):
+        b.play(FUSES + i / 2, sy.upright_bass(sy.midi(sy.nm("E2")), 0.35 * b.beat, 1.0), 0.24 + 0.008 * i)
+    banjo(b, FUSES, "Em", 0.3)
+    banjo(b, FUSES + 4, "Bm", 0.42)
+    for k in range(8):
+        b.play(FUSES + k, sy.woodblock(950 if k % 2 == 0 else 720), 0.16, 0.4)
+    snare_roll(b, FUSES + 4, 4, 0.06, 0.5)
+    b.line(FUSES + 4, [("B4", 1), ("C5", 1), ("C#5", 1), ("D5", .5), ("D#5", .5)], sy.fiddle, 0.5, 0.3, gate=1.0)
+    # Sunday: down it comes, and then nothing but a boot
+    hit(b, SUNDAY, "Em", 0, 1.0)
+    b.play(SUNDAY, crash(2.2), 0.3, 0.2)
+    b.play(SUNDAY, sy.tuba(sy.midi(sy.nm("E2") - 12), 2.4 * b.beat, 1.0), 0.32)
+    for k, g in ((3, 0.35), (4, 0.42), (5, 0.5), (5.5, 0.55)):
+        b.play(SUNDAY + k, sy.kick(0.3, 1.0), g)
+    x = b.mix()[:, :round(FIGHT * b.beat * SR)]
+    return _ceiling(x)
+
+
 def tune(noises=()):
-    """The whole of it: (2, n) samples, from the co-op card coming up to the end. noises: [(seconds, samples, gain, pan)]."""
-    b = Band()
+    """The co-op half: (2, n) samples, from the co-op card coming up to the end. noises: [(seconds, samples, gain, pan)]."""
+    b = Band(LAST, BEAT)
     # the co-op card: a banjo on its own, a stamp, and somebody mooing over the fence
     for i in range(LEVELS * 4):
         s = sy.nm(CHORDS["G" if i < 12 else "D7"][2][ROLL[i % 16]]) + 12
@@ -158,59 +144,66 @@ def tune(noises=()):
     # the herd: everybody, a tone up
     b.play(HERD, crash(), 0.24, 0.2)
     for i, (c, bar) in enumerate(zip(["G", "C", "G", "D", "C", "G"], FAST)):
-        rhythm(b, HERD + 4 * i, c, UP, full=True)
-        b.line(HERD + 4 * i, bar, sy.fiddle, 0.86, 0.3, up=UP)
-        b.line(HERD + 4 * i, bar, sy.kazoo, 0.2, -0.1, up=UP)
-        b.line(HERD + 4 * i, bar, sy.harmonica, 0.32, 0.05, up=UP - 12)
-        for k in (0, 1.5, 3):
-            b.play(HERD + 4 * i + k, sy.bell808(0.3, 1.0), 0.2, 0.55)
+        jig(b, HERD + 4 * i, c, bar, UP)
     # the run up
-    rhythm(b, RISE, "D7", UP, full=True, beats=4)
+    rhythm(b, RISE, "D7", UP, full=True)
     for i in range(16):
         b.play(RISE + 2 + i / 4, sy.snare(0.12, 1.0), 0.14 + 0.03 * i, 0.1)
-    up16 = ["D4", "E4", "F#4", "A4", "D5", "C5", "A4", "F#4", "A4", "B4", "C5", "D5", "E5", "F#5", "G5", "A5"]
-    b.line(RISE, [(n, .25) for n in up16], sy.fiddle, 0.8, 0.3, up=UP, gate=1.0)
+    b.line(RISE, [(n, .25) for n in UP16], sy.fiddle, 0.8, 0.3, up=UP, gate=1.0)
     b.line(RISE + 4, [("A5", .5), ("B5", .5), ("C6", .5), ("C#6", .5)], sy.fiddle, 0.76, 0.3, up=UP)
     b.line(RISE, [("D3", 1), ("E3", 1), ("F#3", 1), ("A3", 1), ("B3", .5), ("C4", .5), ("C#4", .5), ("D4", .5)], sy.tuba, 0.2, 0.0, up=UP - 12)
     b.play(RISE + 4, sy.slide_whistle(420, 1500, 2 * BEAT), 0.24, -0.3)
-    # shave and a haircut...
-    b.play(END, crash(2.4), 0.3, 0.2)
-    tag = [(0, "G4", "G", 1.0), (1, "D4", "G", 0.6), (1.5, "D4", "G", 0.6), (2, "E4", "C", 0.8), (3, "D4", "G", 0.8)]
-    for k, n, c, g in tag:
-        hit(b, END + k, c, UP, 0.8 * g)
-        for inst, gain, o in ((sy.fiddle, 0.85, 12), (sy.kazoo, 0.2, 12), (sy.harmonica, 0.6, 0)):
-            b.play(END + k, inst(sy.midi(sy.nm(n) + UP + o), BEAT * 0.5, 1.0), gain * (0.6 + 0.4 * g), 0.15)
-    # ...two bits
-    herd(b, END + 5, [sy.nm(n) + UP for n in ("A3", "D4", "F#4", "D3")], 0.8 * BEAT, 0.42)
-    hit(b, END + 5, "D", UP, 0.45)
-    herd(b, END + 6, [sy.nm(n) + UP for n in ("G3", "B3", "D4", "G2", "G4")], 2.4 * BEAT, 0.36)
-    hit(b, END + 6, "G", UP, 1.0)
-    b.play(END + 6, crash(2.0), 0.2, 0.2)
-    b.play(END + 8.5, sy.bell808(0.5, 1.0), 0.16, 0.4)
-    x = np.stack([b.left, b.right])
-    # a barn's worth of room round it, and then the noises, dry
+    # the end card: once more down the tune, everybody, and home
+    b.play(END, crash(2.0), 0.28, 0.2)
+    last = [("D6", .5), ("B5", .5), ("G5", .5), ("B5", .5), ("A5", .5), ("F#5", .5), ("D5", .5), ("F#5", .5)]
+    rhythm(b, END, "G", UP, full=True, beats=2)
+    rhythm(b, END + 2, "D7", UP, full=True, beats=2)
+    b.line(END, last, sy.fiddle, 0.86, 0.3, up=UP)
+    b.line(END, last, sy.harmonica, 0.4, 0.05, up=UP - 12)
+    b.line(END, last, sy.kazoo, 0.16, -0.1, up=UP - 12)
+    home = END + 4
+    hit(b, home, "G", UP, 1.0)
+    b.play(home, crash(2.4), 0.3, 0.2)
+    root = sy.midi(sy.nm("G2") + UP)
+    b.play(home, sy.upright_bass(root, 5 * BEAT, 1.0), 0.32)
+    b.play(home, sy.tuba(root, 3.5 * BEAT, 1.0), 0.18)
+    b.play(home, strum(CHORDS["G"][2], UP, 2.2), 0.7, -0.2)
+    for n, pan in (("G5", 0.35), ("D5", 0.2), ("B4", 0.05)):
+        x = sy.fiddle(sy.midi(sy.nm(n) + UP), 4 * BEAT, 1.0)
+        b.play(home, x * np.minimum(1, np.linspace(1.5, 0, len(x))), 0.42, pan)
+    b.play(home, sy.harmonica(sy.midi(sy.nm("G4") + UP), 3.5 * BEAT, 1.0), 0.34, 0.1)
+    x = b.mix()
     n = x.shape[1]
-    wet = np.stack([sy.reverb(ch, decay=0.9, wet=1.0, tone=4500)[:n] for ch in x])
-    wet *= np.sqrt(np.mean(x ** 2)) / (np.sqrt(np.mean(wet ** 2)) + 1e-9)
-    x = x + 0.16 * wet
+    # the noises go on top, dry
     for secs, s, gain, pan in noises:
-        i = round(secs * SR)
-        s = s[:max(0, n - i)] / (np.abs(s).max() + 1e-9)
-        a = (pan + 1) * math.pi / 4
-        x[0, i:i + len(s)] += s * gain * math.cos(a) * 1.414
-        x[1, i:i + len(s)] += s * gain * math.sin(a) * 1.414
+        lay(x, secs, s / (np.abs(s).max() + 1e-9), gain, pan)
     x = x[:, :round(LAST * BEAT * SR)]
-    k = round(0.35 * SR)
+    k = round(0.6 * SR)
     x[:, -k:] *= np.linspace(1, 0, k)
-    return (np.tanh(x / np.abs(x).max() * 1.25) / math.tanh(1.25)).astype(np.float32)      # (a soft ceiling for the loudest hits)
+    return _ceiling(x)
+
+
+def lay(x, secs, s, gain, pan=0.0):
+    """One sound, mono, into x at that second."""
+    i = max(0, round(secs * SR))
+    s = s[:max(0, x.shape[1] - i)]
+    a = (pan + 1) * math.pi / 4
+    x[0, i:i + len(s)] += s * gain * math.cos(a) * 1.414
+    x[1, i:i + len(s)] += s * gain * math.sin(a) * 1.414
+
+
+def _ceiling(x):
+    """As loud as it goes, with a soft top for the loudest hits."""
+    return (np.tanh(x / np.abs(x).max() * 1.25) / math.tanh(1.25)).astype(np.float32)
 
 
 if __name__ == "__main__":
     import wave
-    a = tune()
-    with wave.open(sys.argv[1], "wb") as w:
-        w.setnchannels(2)
-        w.setsampwidth(2)
-        w.setframerate(SR)
-        w.writeframes((a.T * 0.9 * 32767).astype("<i2").tobytes())
-    print(f"{a.shape[1] / SR:.1f} s")
+    for path, a in ((sys.argv[1], opening()), (sys.argv[2], tune())):
+        with wave.open(path, "wb") as w:
+            w.setnchannels(2)
+            w.setsampwidth(2)
+            w.setframerate(SR)
+            w.writeframes((a.T * 0.9 * 32767).astype("<i2").tobytes())
+        print(f"{path}: {a.shape[1] / SR:.1f} s, by the bar", [round(float(10 * np.log10((a[:, i:i + SR * 2] ** 2).mean() + 1e-9)), 1)
+                                                             for i in range(0, a.shape[1] - SR // 2, SR * 2)])
