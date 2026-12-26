@@ -1432,19 +1432,22 @@ class UI:
         if controls:
             controls = PAD.rows(controls)
         Entity(parent=r, model="quad", color=C(0, 0, 0, 0.55), scale=(3, 2), z=0.1)
-        h = 0.2 + len(options) * 0.07
+        # (a line at a time: two in one text are both set by the first one's width, and the second ran under Resume)
+        rows = subtitle.split("\n") if subtitle else []
+        more = 0.03 * max(0, len(rows) - 1)
+        h = 0.2 + more + len(options) * 0.07
         ch = self.controls_layout(controls)[2] if controls else 0.0
         gap = 0.02 if controls else 0.0
         mid = (ch + gap) / 2          # the menu moves up so menu + controls sit in the middle together
         Entity(parent=r, model=Quad(radius=0.02, aspect=0.7 / h), scale=(0.7, h), color=PANEL, z=0.05, y=mid)
         txt(r, title, 0, mid + h / 2 - 0.04, 1.8, HEAD, origin=(0, 0.5), font=self.fonts.get("title"), heading=True)
-        if subtitle:
-            txt(r, subtitle, 0, mid + h / 2 - 0.11, 0.9, DIM, origin=(0, 0.5))
+        for i, row in enumerate(rows):
+            txt(r, row, 0, mid + h / 2 - 0.11 - i * 0.03, 0.9, DIM, origin=(0, 0.5))
         if controls:
             self.controls_panel(r, controls, mid - h / 2 - gap)
         buttons = []
         for i, (label, cb) in enumerate(options):
-            y = mid + h / 2 - 0.17 - i * 0.07
+            y = mid + h / 2 - 0.17 - more - i * 0.07
             b = Button(parent=r, z=-0.02, text=label, position=(0, y), scale=(0.5, 0.055), color=PANEL_LIGHT, radius=0.25)
             b.on_click = cb
             buttons.append(b)

@@ -184,6 +184,42 @@ def hint_moo(who, mode):
     check(loud > 0.8, f"{mode}: H, and you hear Moocrates moo ({loud:.2f} of full volume)")
 
 
+def waiting_check(app, g, steps):
+    """Waiting for somebody, on both sides of it: the join code or "Joining the host..." is in the middle of the screen, and
+    whatever's opened over it has to have the place to itself."""
+    from breakowt import coop
+    ui = g.ui
+
+    def middle():
+        return [e for e in (getattr(ui, "lobby", None), ui.center_text) if e is not None and (e is not ui.center_text or e.text)]
+    for role, words, level in (("host", "Waiting for another cow", 6), ("join", "Joining the host...", 0)):
+        coop.begin(g, role, "127.0.0.1:9", port=47999 if role == "host" else None, level=level)     # (nobody's home on port 9)
+        for _ in range(200):
+            steps(1)
+            if g.coop is not None and middle():
+                break
+        c = g.coop
+        steps(5)
+        said = [t.text for e in middle() for t in ([e] if e is ui.center_text else texts_under(e))]
+        check(words in said, f"co-op, {role}: {words!r} while they wait ({said})")
+        layout_check(f"co-op {role}, waiting", [ui.hud] + middle(), skip=(ui.compass,))
+        for key, what in (("escape", "menu"),) + ((("tab", "map & plan"),) if role == "host" else ()):
+            c.input(key)
+            steps(3)
+            check(ui.modal is not None and not middle(), f"co-op {role}, waiting: the {what} has the middle of the screen to itself")
+            layout_check(f"co-op {role}, waiting: the {what}", [ui.modal_root] + middle())
+            if key == "escape":
+                rows = [t for t in texts_under(ui.modal_root) if t.text.startswith("The others can still")]
+                bx = ui_box(rows[0]) if rows else (1, 0, 1, 0)
+                check(abs(bx[0] + bx[2]) < 0.01, f"co-op {role}, waiting: the menu's second line is in the middle too ({bx})")
+            harness.shot(app, f"waiting_{role}_{key}")
+            g._modal_input("escape")
+            steps(3)
+            check(ui.modal is None and middle(), f"co-op {role}, waiting: and it's back after")
+        c.leave()
+        steps(30)
+
+
 def main():
     app, g = harness.boot(size=(int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (1280, 720), fps=30)
     g.apply_quality("low")
@@ -626,6 +662,7 @@ def main():
     steps(30)
     check(g.state != "title" or not visible(ui.compass), "back from co-op: no compass over the title")
     check(ui.keys_hint.text == G.KEYS_HINT, "back from co-op: single player's key hint is back")
+    waiting_check(app, g, steps)
     print(f"\n{len(FAILS)} failure(s)" + "".join(f"\n  - {f}" for f in FAILS), flush=True)
     os._exit(1 if FAILS else 0)
 

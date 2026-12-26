@@ -3997,7 +3997,7 @@ class Coop:
             gs = core.game or {}
             if not gs:
                 self.no_host_t += dt
-                g.ui.set_center_text("Joining the host..." if self.no_host_t < 12 else
+                g.ui.set_center_text("" if g.ui.modal is not None else "Joining the host..." if self.no_host_t < 12 else
                                      "Can't reach the host. Check the code, and that they're hosting.")
                 if self.no_host_t > 20:
                     self.leave("Couldn't reach the co-op host.")
@@ -5427,9 +5427,9 @@ class Coop:
         if own is None:         # (the levels with a file of their own see to the corner themselves)
             hint = SOLO_HINT if self.solo else COOP_HINT
             g.ui.set_keys_hint(CARRY_HINT + hint if self.carrying(me) else hint)
-        lobby = ph == "wait" and self.host and not self.solo
+        lobby = ph == "wait" and self.host and not self.solo and g.ui.modal is None     # (it's over the menu and the map otherwise)
         g.ui.set_lobby("Waiting for another cow", *self._lobby_lines()) if lobby else g.ui.set_lobby()
-        g.ui.set_center_text("Waiting for the host to start..." if ph == "wait" and not lobby else "", 0.9)
+        g.ui.set_center_text("Waiting for the host to start..." if ph == "wait" and not (self.host or self.solo) else "", 0.9)
 
     def _intro_card(self, big, small, opens=None):
         """A level's title, the way single player opens a day (Story._run_day): the screen goes black, the title

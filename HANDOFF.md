@@ -65,6 +65,9 @@ the main co-op mode if it's any good. The six levels stay as they are. **COOP.md
   flash's pane is clear nearly always, but on a Mac (engine/coreprofile.py: one pass, back to front) a clear pane still hides whatever's at just its
   depth, and the words were at -0.6 with it. It's switched off while it's clear now, and the words are in front of it. `selftest.words_drawn` looks for
   words in the picture itself; the self-test and introcheck use it, and introcheck draws as a Mac does. **BREAKOWT_GL_CORE=1 draws like a Mac on this PC.**
+- **Waiting for a friend, Esc and Tab opened under the join code** (and under "Joining the host..." for whoever's joining), and the co-op menu's second
+  line ran beneath Resume. Whatever's in the middle of the screen goes while anything's open over it. Every check had practised alone, where nobody waits:
+  uicheck's `waiting_check` does it from both sides.
 - Not tried: playing it with somebody. It's only had bots and one person's two cows.
 
 ### Round of Dec 25 (branch `items-and-words`, merged to main: "merge it into main once the checks pass"): items, words, co-op's list, and a sweep
