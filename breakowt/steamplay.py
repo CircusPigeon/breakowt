@@ -86,7 +86,7 @@ class SteamPlay:
         elif self._busy():
             if not self.told:
                 self.told = True
-                g.ui.toast("You'll be in their game as soon as this is over.")
+                g.ui.toast("You'll join their game as soon as this scene's over.")
         elif g.state != "title":
             g.cancel_modal()
             if g.state == "paused":
